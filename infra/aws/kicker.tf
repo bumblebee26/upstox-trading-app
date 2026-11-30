@@ -134,16 +134,17 @@ locals {
   }
 }
 
-# Owner's pause (27 Nov): every job is stopped until the fixes are in. Set to false to start again.
+# Trading is off until go-live (owner, 27 Nov; the briefs and lakehouse jobs run again from 1 Dec). These
+# schedules stay DISABLED; remove a name from this list to start it.
 locals {
-  paused = true
+  trading_off = ["upx-morning-session", "upx-afternoon-session", "upx-pools-daily", "upx-long-term-weekly"]
 }
 
 resource "aws_scheduler_schedule" "kick" {
   #checkov:skip=CKV_AWS_297:a customer-managed KMS key costs $1 a month and KMS is not on the AWS free plan; AWS encrypts schedules
   for_each                     = local.kicks
   name                         = each.key
-  state                        = local.paused ? "DISABLED" : "ENABLED"
+  state                        = contains(local.trading_off, each.key) ? "DISABLED" : "ENABLED"
   schedule_expression          = each.value[0]
   schedule_expression_timezone = "Asia/Kolkata"
 
@@ -157,7 +158,8 @@ resource "aws_scheduler_schedule" "kick" {
     input    = jsonencode({ workflow = each.value[1], inputs = each.value[2] })
 
     retry_policy {
-      maximum_retry_attempts = 2
+      maximum_retry_attempts       = 2
+      maximum_event_age_in_seconds = 600 # never start a job hours late; GitHub's cron is the backup
     }
   }
 }
