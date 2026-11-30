@@ -119,8 +119,9 @@ UI changes come with light and dark screenshots.
 
 ## 6. Status and order of work (owner, 27 Nov 2026)
 
-The first live day (27 Nov) showed problems, so **trading is off until go-live**: every scheduled job and the
-five job workflows are paused (`local.paused` in `infra/aws/kicker.tf`); only the Telegram responder runs.
+The first live day (27 Nov) showed problems, so **trading is off until go-live**: the trading-session and pools
+schedules (`local.trading_off` in `infra/aws/kicker.tf`), their two workflows and the guardian are off. From 1 Dec the
+morning brief, NSE evening files, lakehouse jobs, shadows and the Telegram responder run again.
 Everything is built and tested first; then the system starts fresh.
 
 **Stage 1: fixes (from 27 Nov)**
@@ -150,5 +151,5 @@ Everything is built and tested first; then the system starts fresh.
 
 **Stage 4: fresh start (proposed Mon 7 Dec, owner to confirm)**
 1. The fresh-start script resets every pool and shadow ledger; NSE and history data are kept.
-2. `local.paused = false`, apply, and turn the five workflows back on.
+2. Empty `local.trading_off` and the guardian switch (`infra/aws/lambdas.tf`), apply, and turn the two trading workflows back on.
 3. Parallel run with the old system for 3 sessions, then the switch-over.
