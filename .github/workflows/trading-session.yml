@@ -1,6 +1,6 @@
 # The AI trading session (paper money). Morning 09:00-12:25 and afternoon 12:27-15:15 IST, Mon-Fri.
-# Started by hand from the Actions tab until PR 9's AWS kicker; the cron below is only a backup
-# (GitHub can run it late). Each phase runs once a day (scripts/claim_session.py).
+# Started by the AWS kicker; the cron below is only a backup, run only if GitHub starts it on time (morning
+# 08:45-09:30, afternoon 12:15-13:00 IST). Each phase runs once a day (scripts/claim_session.py).
 name: Trading session
 
 on:
@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 240
     env:
       PHASE: ${{ inputs.phase || (github.event.schedule == '30 3 * * 1-5' && 'morning' || 'afternoon') }}
+      WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '30 3 * * 1-5' && '08:45-09:30' || '12:15-13:00') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       UPX_DATA_DIR: data
       AWS_REGION: ap-southeast-2
@@ -51,7 +52,7 @@ jobs:
 
       - name: Claim today's phase (stops a second run)
         id: claim
-        run: python scripts/claim_session.py "$PHASE"
+        run: python scripts/claim_session.py "$PHASE" ${WINDOW:+--window "$WINDOW"}
 
       - name: Run the AI trader
         env:

@@ -1,6 +1,7 @@
 # The shadow strategies (paper tests, no Claude calls), after the close: every intraday variant in
 # docs/STRATEGIES.md on today's 1-minute candles, then the swing, long-term and NIFTYBEES shadows and the luck
-# lines. Started by the AWS kicker at 16:10 IST; the cron is a backup.
+# lines. Started by the AWS kicker at 16:10 IST; the cron is a backup that
+# runs only if GitHub starts it between 16:00 and 23:30 IST.
 name: Shadows
 
 on:
@@ -22,6 +23,7 @@ jobs:
     environment: trading
     timeout-minutes: 120
     env:
+      WINDOW: ${{ github.event_name == 'schedule' && '16:00-23:30' || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       AWS_REGION: ap-southeast-2
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -38,7 +40,7 @@ jobs:
 
       - name: Run today's shadows once
         run: |
-          if python scripts/claim_session.py shadows; then
+          if python scripts/claim_session.py shadows ${WINDOW:+--window "$WINDOW"}; then
             rc=0
             python -m shadows.run || rc=$?    # the daily shadows run even if the intraday ones fail
             python -m shadows.daily || rc=$?

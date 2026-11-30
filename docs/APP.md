@@ -23,7 +23,7 @@ shows "Not found".
 |---|---|---|
 | The page | `app/index.html` (one file: page, styles, script) | Uploaded to the `upx-app` bucket by Terraform on each apply |
 | The server | `lambdas/app_web.py`, `infra/aws/app.tf` | A Lambda function URL serves `/<secret>/<file>` from the bucket |
-| The data | `appdata/export.py` | The last step of the Lakehouse job, after the pipelines |
+| The data | `appdata/export.py` | The last step of every Lakehouse start (08:50 and 20:05 IST on weekdays while trading is off), after the pipelines |
 | Datasets | `appdata/queries/*.sql` | One file per dataset; the dashboard (B1c) reads the same files |
 
 Each export writes:

@@ -1,6 +1,7 @@
 # Copy the state bucket into the Databricks landing volume, then run the pipeline each start names, if its own
-# files are new (dummy-money paper trader). Started by the AWS kicker: trading 13:05 and 16:55, shadows 17:30,
-# market 20:05 IST. The cron line is a backup that only copies files.
+# files are new (dummy-money paper trader). Started by the AWS kicker, weekdays: 08:50 IST rebuilds the app's data
+# only; 20:05 IST runs trading, shadows and market. (13:05 and 16:55 trading starts come back with trading.)
+# Every start rebuilds the app's data. No GitHub cron: a failed AWS start is retried and reported on Telegram.
 name: Lakehouse
 
 on:
@@ -14,8 +15,6 @@ on:
         description: "Run the named pipelines even if no new file arrived"
         type: boolean
         default: false
-  schedule:
-    - cron: "35 11 * * 1-5"  # 17:05 IST backup
 
 permissions:
   contents: read
@@ -29,7 +28,7 @@ jobs:
     name: Sync to Databricks
     runs-on: ubuntu-latest
     environment: trading
-    timeout-minutes: 30
+    timeout-minutes: 60  # up to three pipelines, one after another
     env:
       UPX_STATE_BUCKET: upx-state-538498973473
       PYTHONUNBUFFERED: "1"

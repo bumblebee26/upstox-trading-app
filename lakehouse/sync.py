@@ -13,9 +13,10 @@ Only files whose content changed since the last upload are sent (lakehouse/manif
 
 Three pipelines, each run only at its own times and only if its folders got new files (Free Edition: one
 pipeline at a time, a daily compute quota). The AWS kicker names the pipeline for each start:
-  upx-trading   journal, pools, feed                         13:05 and 16:55 IST
-  upx-shadows   shadow_trades, shadow_status, shadow_ledgers  17:30 IST
+  upx-trading   journal, pools, feed                         20:05 IST (and 13:05, 16:55 once trading is live)
+  upx-shadows   shadow_trades, shadow_status, shadow_ledgers  20:05 IST
   upx-market    nse_* (and the copied history)               20:05 IST
+The 08:50 IST start names no pipeline: it copies files and rebuilds the app's data only.
 
   UPX_PIPELINES=trading python -m lakehouse.sync
 """

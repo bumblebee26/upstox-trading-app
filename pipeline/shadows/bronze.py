@@ -1,6 +1,6 @@
 """upx-shadows, bronze: the rule-based paper shadows' results, as raw lines.
 
-Runs at 17:30 IST (lakehouse/sync.py), after the shadows job, only when these folders got new files."""
+Runs at 20:05 IST (lakehouse/sync.py), after the shadows job, only when these folders got new files."""
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 
