@@ -1,7 +1,8 @@
 # NSE files and the morning brief (dummy-money paper trader; inputs only, never advice).
 #   evening (19:30 IST): save the day's delivery bhavcopy, bulk and block deals, filings and results calendar
 #   brief   (08:40 IST): the short morning message on Telegram
-# Started by the AWS kicker; the cron lines are backups (GitHub can run them late). Each runs once a day.
+# Started by the AWS kicker; the cron lines are backups that run only if GitHub starts them on time
+# (brief 08:30-09:15, evening 19:00-23:30 IST). Each runs once a day.
 name: NSE
 
 on:
@@ -30,6 +31,7 @@ jobs:
     timeout-minutes: 15
     env:
       JOB: ${{ inputs.job || (github.event.schedule == '0 14 * * 1-5' && 'evening' || 'brief') }}
+      WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * 1-5' && '19:00-23:30' || '08:30-09:15') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       AWS_REGION: ap-southeast-2
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -51,6 +53,6 @@ jobs:
             brief)   phase=brief; module=trader.brief ;;
             *) echo "job must be evening or brief"; exit 1 ;;
           esac
-          if python scripts/claim_session.py "$phase"; then
+          if python scripts/claim_session.py "$phase" ${WINDOW:+--window "$WINDOW"}; then
             python -m "$module"
           fi

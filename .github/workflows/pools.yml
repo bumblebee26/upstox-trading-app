@@ -1,6 +1,7 @@
 # The swing and long-term pools (paper money). Weekdays 15:50 IST after the close: fills at today's open,
 # stops on today's close, then the AI's plan reviewed by the full council. Saturdays 10:15: the long-term
-# weekly review. Started by the AWS kicker; the cron below is only a backup. Each pool runs once a day.
+# weekly review. Started by the AWS kicker; the cron below is only a backup, run only if GitHub starts it on time
+# (weekdays 15:45-23:30, Saturdays 10:00-14:00 IST). Each pool runs once a day.
 name: Pools
 
 on:
@@ -29,6 +30,7 @@ jobs:
     timeout-minutes: 60
     env:
       POOLS: ${{ inputs.pools || (github.event.schedule == '45 4 * * 6' && 'long_term' || 'swing long_term') }}
+      WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 4 * * 6' && '10:00-14:00' || '15:45-23:30') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       UPX_DATA_DIR: data
       AWS_REGION: ap-southeast-2
@@ -54,7 +56,7 @@ jobs:
           status=0
           for pool in $POOLS; do
             case "$pool" in swing|long_term) ;; *) echo "unknown pool $pool"; exit 1 ;; esac
-            if python scripts/claim_session.py "$pool"; then
+            if python scripts/claim_session.py "$pool" ${WINDOW:+--window "$WINDOW"}; then
               python -m trader.pools "$pool" || status=1
             fi
           done

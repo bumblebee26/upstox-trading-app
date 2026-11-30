@@ -77,7 +77,7 @@ class DueTest(unittest.TestCase):
         self.assertEqual(sync.pipeline_of("nse_bhav/2026-12-14.jsonl"), "market")
         pending = sync.mark_pending({}, ["journal/2026-12-14.jsonl", "feed/2026-12-14.jsonl"])
         self.assertEqual(pending, {"trading": True})
-        self.assertEqual(sync.due(pending, ["shadows"]), [])        # 17:30 slot: nothing new for shadows
+        self.assertEqual(sync.due(pending, ["shadows"]), [])        # nothing new for shadows
         self.assertEqual(sync.due(pending, ["trading"]), ["trading"])
         self.assertEqual(sync.due({}, ["market"], force=True), ["market"])
 

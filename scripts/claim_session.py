@@ -1,6 +1,10 @@
 """Claim today's session phase once, so the manual start, the kicker and the cron backup can't run it twice.
 
-Usage: python scripts/claim_session.py morning|afternoon|swing|long_term|shadows|nse|brief   (exit code 1 if already claimed today)
+Usage: python scripts/claim_session.py PHASE [--window HH:MM-HH:MM]   (exit code 1 if it must not run)
+PHASE: morning|afternoon|swing|long_term|shadows|nse|brief
+--window: only for starts by GitHub's backup cron, which can run hours late (10 h on 30 Nov). Outside the
+India-time window the run does nothing and claims nothing, so a late backup never sends a stale brief or
+runs after midnight as the next day (which would block that day's real run).
 """
 import sys
 from datetime import datetime, timedelta, timezone
@@ -10,11 +14,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core import storage  # noqa: E402
 
+IST = timezone(timedelta(hours=5, minutes=30))
+PHASES = ("morning", "afternoon", "swing", "long_term", "shadows", "nse", "brief")
+
+
+def outside(window, now):
+    """True if now (India time) is outside "HH:MM-HH:MM"; no window means always inside."""
+    if not window:
+        return False
+    start, end = (datetime.strptime(t, "%H:%M").time() for t in window.split("-"))
+    return not start <= now.time().replace(second=0, microsecond=0) <= end
+
+
 if __name__ == "__main__":
-    phase = sys.argv[1]
-    if phase not in ("morning", "afternoon", "swing", "long_term", "shadows", "nse", "brief"):
-        sys.exit("phase must be morning, afternoon, swing, long_term, shadows, nse or brief")
-    day = datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat()
+    args = sys.argv[1:]
+    phase = args[0] if args else ""
+    if phase not in PHASES:
+        sys.exit(f"phase must be one of {', '.join(PHASES)}")
+    window = args[args.index("--window") + 1] if "--window" in args else None
+    now = datetime.now(IST)
+    if outside(window, now):
+        print(f"{phase}: backup start at {now:%H:%M} is outside {window} IST; not running")
+        sys.exit(1)
+    day = now.date().isoformat()
     if storage.backend().claim(f"claims/{day}-{phase}"):
         print(f"claimed {day} {phase}")
     else:

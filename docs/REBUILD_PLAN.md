@@ -83,7 +83,9 @@ and description say paper trading). Short brief and proposals; detail behind ℹ
 **Databricks dashboard** mirrors the app: every dataset the app shows comes from one view that both read; pages
 Desk, Intraday, Swing, Long-term, Markets, Feed, Your calls; a CI check fails if the app reads a dataset the
 dashboard lacks. Three PySpark pipelines, each run only at its own time and only when its files are new:
-`upx-trading` (13:05, 16:55), `upx-shadows` (17:30), `upx-market` (20:05); `ai_summarize` once a day.
+all three at 20:05 IST while trading is off (`upx-trading` also 13:05 and 16:55 once trading is live; plan the
+starts again then); `ai_summarize` once a day. Every lakehouse start rebuilds the app's data; an extra start at
+08:50 does only that.
 
 ## 4. Limits
 
@@ -95,7 +97,8 @@ dashboard lacks. Three PySpark pipelines, each run only at its own time and only
 - **Databricks Free Edition:** one pipeline at a time and a daily compute quota; during the parallel run only the
   old lakehouse runs; the dashboard queries only when opened.
 - **GitHub:** public repo (free minutes, rulesets); scheduled workflows can run hours late, so time-critical runs
-  start from the AWS kicker.
+  start from the AWS kicker. The GitHub cron backups run only inside a time window (`scripts/claim_session.py
+  --window`), so a late one never sends a stale brief or runs after midnight as the next day.
 
 ## 5. Build order (stacked pull requests)
 

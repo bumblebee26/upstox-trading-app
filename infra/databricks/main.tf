@@ -9,8 +9,8 @@ locals {
   pipeline_files = fileset(local.repo_root, "pipeline/**/*.py")
   # Each pipeline is run by lakehouse/sync.py only at its own times and only when its folders got new files.
   pipelines = {
-    trading = "the real pools (journals, balances) and the Telegram feed; 13:05 and 16:55 IST"
-    shadows = "the rule-based paper shadows and NIFTYBEES benchmarks; 17:30 IST"
+    trading = "the real pools (journals, balances) and the Telegram feed; 20:05 IST (13:05 and 16:55 once trading is live)"
+    shadows = "the rule-based paper shadows and NIFTYBEES benchmarks; 20:05 IST"
     market  = "NSE files and the copied history; 20:05 IST"
   }
 }

@@ -126,18 +126,28 @@ locals {
     "upx-shadows-daily"     = ["cron(10 16 ? * MON-FRI *)", "shadows.yml", {}]
     "upx-nse-evening"       = ["cron(30 19 ? * MON-FRI *)", "nse.yml", { job = "evening" }]
     "upx-morning-brief"     = ["cron(40 8 ? * MON-FRI *)", "nse.yml", { job = "brief" }]
-    # The lakehouse: each start names its pipeline, which runs only if its own files are new.
+    # The lakehouse: each start names its pipelines, which run only if their own files are new. Every start also
+    # rebuilds the phone app's data. While trading is off there are two starts a day (owner, 1 Dec): 08:50 only
+    # rebuilds the app (fresh market values), 20:05 loads the day's feed, shadows and NSE files. Plan these
+    # again when trading goes live.
+    "upx-lakehouse-morning" = ["cron(50 8 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "" }]
     "upx-lakehouse-midday"  = ["cron(5 13 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
     "upx-lakehouse-close"   = ["cron(55 16 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
-    "upx-lakehouse-shadows" = ["cron(30 17 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "shadows" }]
-    "upx-lakehouse-evening" = ["cron(5 20 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "market" }]
+    "upx-lakehouse-evening" = ["cron(5 20 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading shadows market" }]
   }
 }
 
 # Trading is off until go-live (owner, 27 Nov; the briefs and lakehouse jobs run again from 1 Dec). These
 # schedules stay DISABLED; remove a name from this list to start it.
 locals {
-  trading_off = ["upx-morning-session", "upx-afternoon-session", "upx-pools-daily", "upx-long-term-weekly"]
+  trading_off = [
+    "upx-morning-session",
+    "upx-afternoon-session",
+    "upx-pools-daily",
+    "upx-long-term-weekly",
+    "upx-lakehouse-midday",
+    "upx-lakehouse-close",
+  ]
 }
 
 resource "aws_scheduler_schedule" "kick" {
