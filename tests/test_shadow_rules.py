@@ -1,7 +1,9 @@
 """shadows/rules.py: each shadow's rule in plain words, read from docs/STRATEGIES.md (app and dashboard)."""
+import re
 import unittest
+from pathlib import Path
 
-from shadows import intraday, longterm, rules, swing
+from shadows import daily, intraday, longterm, rules, swing
 
 DOC = """
 ### 1a. Entries
@@ -64,6 +66,20 @@ class RulesTest(unittest.TestCase):
             self.assertTrue(out[name]["name"], name)
         self.assertIn("15-20 normal", out["E02-O1"]["rule"])  # the India VIX ranges
         self.assertEqual(out["E02-O1"]["family"], "intraday overlays")
+
+
+class AppMatchesTheDocTest(unittest.TestCase):
+    page = (Path(__file__).resolve().parent.parent / "app" / "index.html").read_text()
+
+    def test_the_app_vix_levels_are_the_o1_ranges_in_the_doc(self):
+        levels = re.search(r"const VIX_LEVELS = (\[.*?\]);\n", self.page).group(1)
+        pairs = re.findall(r'\[(\d+|Infinity), "(\w+)"', levels)
+        self.assertEqual(pairs, [("15", "Calm"), ("20", "Normal"), ("25", "Nervous"), ("Infinity", "Fearful")])
+        self.assertIn("under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful", rules.DOC.read_text())
+
+    def test_the_app_benchmarks_are_ledgers_that_exist(self):
+        bench = re.search(r'const BENCH = \{swing: "([\w-]+)", long_term: "([\w-]+)"\}', self.page).groups()
+        self.assertEqual(set(bench) - set(daily.BENCHMARKS), set())
 
 
 if __name__ == "__main__":
