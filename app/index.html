@@ -34,9 +34,11 @@ h1{margin:0;font-size:19px;line-height:1.1;font-weight:700}
 .search input{width:100%;min-height:44px;padding:10px 12px 10px 38px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--fg);font:inherit;font-size:15px}
 .search svg{position:absolute;left:12px;top:13px}
 .sugg{position:absolute;left:0;right:0;top:48px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:6}
-.sub{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:12px;background:var(--soft);padding:4px;border-radius:12px}
+.sub{display:grid;grid-template-columns:1fr 2fr;gap:4px;margin-top:12px;background:var(--soft);padding:4px;border-radius:12px}
 .sub button{background:none;border:0;padding:0;min-height:38px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mute);cursor:pointer;transition:background .15s,color .15s}
 .sub button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sub .pick{display:grid;grid-template-columns:44px 1fr 44px;border-radius:9px}.sub .pick.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sub .pick button[aria-pressed=true]{background:none;box-shadow:none}.sub .pick.on button{color:var(--fg)}.sub .pick button[data-step]{font-size:17px}
 main{padding:12px;display:flex;flex-direction:column;gap:12px;flex:1;padding-bottom:84px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;min-width:0}
 .r small{display:block;font-size:11px;font-weight:400;color:var(--mute);text-align:right}
@@ -426,6 +428,33 @@ function rulesCompared() {
   return card("Rules compared (same trades)", row("Real", `${ds("trades").filter(r => r.pool === "intraday").length} trades, last 90 days`, srs(real), cls(real)) + topN("rules", rows), s);
 }
 
+// ---- Stocks › Shadows: each shadow's results and, on tap, its rule (shadows/rules.py, from docs/STRATEGIES.md) ----
+function shadowsPage() {
+  const [s, pick] = sw("shk", ["Intraday", "Swing", "Long-term"]), R = S.data.rules || {};
+  const fam = {Intraday: f => /^intraday|^AI/.test(f), Swing: f => /^swing/.test(f), "Long-term": f => f === "long-term"}[pick];
+  const sfx = pick === "Swing" ? "-swing" : "-long";
+  let scored;  // [{v, sub, right, c, value}] best first
+  if (pick === "Intraday") {
+    scored = ds("shadow_board").filter(r => !/^[SLB]\d/.test(r.variant)).sort((a, b) => b.net_rs - a.net_rs)
+      .map(r => ({v: r.variant, sub: `${r.trades} trades, ${r.status || ""}`, right: srs(r.net_rs), c: cls(r.net_rs), value: r.net_rs}));
+  } else {
+    const vals = ds("shadow_values"), latest = latestDay(vals);
+    scored = vals.filter(r => r.day === latest && (r.kind === (pick === "Swing" ? "swing" : "long-term") || (r.kind === "benchmark" && (!r.shadow.includes("-") || r.shadow.endsWith(sfx)))))
+      .sort((a, b) => b.gain_pct - a.gain_pct)
+      .map(r => ({v: r.shadow, sub: r.kind === "benchmark" ? "benchmark" : `${r.holdings} held, ${r.closed_trades} closed`, right: pct(r.gain_pct), c: cls(r.gain_pct), value: r.gain_pct, bench: r.kind === "benchmark"}));
+  }
+  const seen = new Set(scored.map(x => x.v));
+  const waiting = Object.keys(R).filter(v => !seen.has(v) && (fam(R[v].family) || (R[v].family === "benchmarks" && v.endsWith(sfx) && pick !== "Intraday"))).sort()
+    .map(v => ({v, sub: "no results yet", right: "–", c: "mute"}));
+  const best = scored.find(x => !x.bench);
+  const rows = scored.concat(waiting).map(x => {
+    const r = R[x.v] || {}, id = ("sr-" + x.v).replace(/[^\w-]/g, "_");
+    return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${x === best ? "★ " : ""}${esc(x.v)}`, `${esc(r.name || "")}${r.name ? ", " : ""}${esc(x.sub)}`, x.right, x.c)}</summary><p class="note" style="margin-top:6px">${esc(r.rule || r.name || "No rule written yet.")}</p></details>`;
+  });
+  let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), s);
+  return h + (best ? note(`★ Best shadow: ${esc(best.v)}${R[best.v] ? ` (${esc(R[best.v].name)})` : ""}, ${best.right}.`) : "");
+}
+
 // ---- Stocks › Swing and Long ---------------------------------------------------------------------------------
 function holdPool(pool) {
   const p = poolNow(pool);
@@ -705,11 +734,15 @@ function suggestions() {
   const hits = S.stocks.stocks.filter(s => s.s.startsWith(q)).concat(S.stocks.stocks.filter(s => !s.s.startsWith(q) && s.n.toUpperCase().includes(q))).slice(0, 8);
   return `<div class="sugg" role="listbox" aria-label="Matching stocks and indices">${idx}${hits.length || idx ? hits.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener" data-viewed="${esc(s.s)}" class="row" style="padding:8px 12px;color:var(--fg)"><span class="n"><b style="font-weight:600">${esc(s.s)}</b><span>${esc(s.n)}</span></span><span class="r" style="color:var(--accent);font-size:13px">Upstox ↗</span></a>`).join("") : `<p class="note" style="padding:12px">No stock or index matches “${esc(S.q)}”.</p>`}</div>`;
 }
+// Desk stays fixed; ‹ › steps through the other sections and the app remembers the last one (P.last).
+const SECTIONS = [["intraday", "Intraday"], ["swing", "Swing"], ["long", "Long"], ["shadows", "Shadows"]];
 function header() {
   const title = S.tab === "stocks" ? "Stocks" : TABS.find(t => t[0] === S.tab)[1];
   const dark = document.documentElement.dataset.theme === "dark";
   const upd = !S.data ? "" : liveOn() ? `Live, ${hm(S.live.updated_at)}` : `Updated ${dm(S.data.updated_at)}, ${hm(S.data.updated_at)}`;
-  const sub = S.tab === "stocks" ? `<div class="sub" role="group" aria-label="Stocks sections">${[["desk", "Desk"], ["intraday", "Intraday"], ["swing", "Swing"], ["long", "Long"]].map(([k, n]) => `<button data-sub="${k}" aria-pressed="${S.sub === k}">${n}</button>`).join("")}</div>` : "";
+  const on = S.sub !== "desk", cur = SECTIONS.find(x => x[0] === (on ? S.sub : P.last)) || SECTIONS[0];
+  const sub = S.tab === "stocks" ? `<div class="sub" role="group" aria-label="Stocks sections"><button data-sub="desk" aria-pressed="${!on}">Desk</button>
+    <div class="pick${on ? " on" : ""}"><button data-step="-1" aria-label="Previous section">‹</button><button data-sub="${cur[0]}" aria-pressed="${on}">${cur[1]}</button><button data-step="1" aria-label="Next section">›</button></div></div>` : "";
   return `<div class="hrow"><div class="brand"><img src="icon.svg" alt=""><div><h1>${title}</h1>${upd ? `<span class="upd">${esc(upd)}</span>` : ""}</div></div>
     <div class="hrow"><span class="pill${rehearsing() ? " amber" : ""}"><i></i>${rehearsing() ? "Rehearsal" : "Paper money"}</span>
     <button class="icon" id="theme" aria-label="Switch to ${dark ? "light" : "dark"} theme">${dark  // like the old app: a sun in dark mode, a moon in light
@@ -723,7 +756,7 @@ function render() {
   document.getElementById("nav").innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}" aria-label="${n}" title="${n}"${S.tab === k ? ' aria-current="page"' : ""}>${svgI(ICON[k], 24, S.tab === k ? 2.2 : 1.7)}</button>`).join("");
   let body;
   if (!S.data) body = card("", S.error ? `<h2>Couldn't load the data</h2>${note("Check the connection, then pull down or reopen the app to try again.")}` : note("Loading…"));
-  else if (S.tab === "stocks") body = S.sub === "desk" ? desk() : S.sub === "intraday" ? intraday() : holdPool(S.sub === "swing" ? "swing" : "long_term");
+  else if (S.tab === "stocks") body = S.sub === "desk" ? desk() : S.sub === "intraday" ? intraday() : S.sub === "shadows" ? shadowsPage() : holdPool(S.sub === "swing" ? "swing" : "long_term");
   else body = {markets: marketsTab, feed: feedTab, explore: exploreTab, ratings: ratingsTab}[S.tab]();
   if (S.data && S.offline) body = card("", note(`Showing the copy saved on this phone (${dm(S.data.updated_at)}, ${hm(S.data.updated_at)}); the latest couldn't load.`)) + body;
   document.getElementById("main").innerHTML = body;
@@ -742,7 +775,9 @@ document.addEventListener("click", e => {
   if (t.tagName === "A") return;
   if (t.id === "theme") { const dark = document.documentElement.dataset.theme !== "dark"; document.documentElement.dataset.theme = dark ? "dark" : "light"; P.theme = dark ? "dark" : "light"; save(); return render(); }
   if (d.tab) { S.tab = P.tab = d.tab; S.q = ""; S.page = null; save(); window.scrollTo(0, 0); return render(); }
-  if (d.sub) { S.sub = P.sub = d.sub; save(); return render(); }
+  if (d.sub) { S.sub = P.sub = d.sub; if (d.sub !== "desk") P.last = d.sub; save(); return render(); }
+  if (d.step) { const i = SECTIONS.findIndex(x => x[0] === (S.sub === "desk" ? P.last : S.sub));
+    S.sub = P.sub = P.last = SECTIONS[(Math.max(i, 0) + +d.step + SECTIONS.length) % SECTIONS.length][0]; save(); return render(); }
   if (d.sw) { P.sw = P.sw || {}; P.sw[d.sw] = ((P.sw[d.sw] || 0) + 1) % +d.n; save(); return render(); }
   if (d.seg) { P.seg = P.seg || {}; P.seg[d.seg] = d.v; save(); return render(); }
   if (d.more) { S.open[d.more] = !S.open[d.more]; return render(); }

@@ -10,6 +10,8 @@ it queries the warehouse only when opened.
 import json
 from pathlib import Path
 
+from shadows import rules
+
 ROOT = Path(__file__).resolve().parent.parent
 QUERIES = ROOT / "appdata" / "queries"
 FILE = ROOT / "infra" / "databricks" / "dashboard.lvdash.json"
@@ -22,7 +24,19 @@ POOL_DATASETS = ("trading_daily", "trades", "decisions", "by_setup", "forecast_t
 def _datasets():
     return [{"name": p.stem, "displayName": p.stem.replace("_", " ").capitalize(),
              "queryLines": [line + "\n" for line in p.read_text().split("\n")[:-1]]}
-            for p in sorted(QUERIES.glob("*.sql"))]
+            for p in sorted(QUERIES.glob("*.sql"))] + [_rules_dataset()]
+
+
+def _rules_dataset():
+    """Each shadow's rule as written in docs/STRATEGIES.md (shadows/rules.py), as a fixed list of rows."""
+    def q(text):
+        return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    rows = sorted(rules.all_rules().items())
+    lines = ["-- Each shadow's rule, from docs/STRATEGIES.md (shadows/rules.py); rebuilt with python -m appdata.dashboard.\n",
+             "SELECT * FROM VALUES\n"]
+    lines += [f"  ({q(k)}, {q(r['family'])}, {q(r['name'])}, {q(r['rule'])}){',' if i < len(rows) - 1 else ''}\n"
+              for i, (k, r) in enumerate(rows)]
+    return {"name": "shadow_rules", "displayName": "Shadow rules", "queryLines": lines + ["AS t(shadow, family, name, rule)\n"]}
 
 
 def _text(name, lines, y, h=1):
@@ -129,7 +143,9 @@ def build():
                    [("day", "Day"), ("shadow", "Shadow"), ("kind", "Kind"), ("value", "Value", "rs"),
                     ("gain_pct", "Gain %"), ("holdings", "Holdings")], 0, 10, 12, 7),
             _table("shadows-days", "shadow_intraday", "Intraday shadows by day",
-                   [("day", "Day"), ("variant", "Shadow"), ("trades", "Trades"), ("net_rs", "Net", "rs")], 0, 17, 12, 7)]),
+                   [("day", "Day"), ("variant", "Shadow"), ("trades", "Trades"), ("net_rs", "Net", "rs")], 0, 17, 12, 7),
+            _table("shadows-rules", "shadow_rules", "What each shadow does",
+                   [("shadow", "Shadow"), ("family", "Family"), ("name", "Name"), ("rule", "Rule")], 0, 24, 12, 10)]),
         _page("markets", "Markets", [
             _table("markets-eq", "eq_day", "Stocks, last trading day",
                    [("symbol", "Stock"), ("close", "Close ₹"), ("change_pct", "Change %"), ("turnover_cr", "Turnover ₹ cr"),
