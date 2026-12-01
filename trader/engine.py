@@ -349,6 +349,7 @@ class Engine:
         if timeline.get("first_look"):
             timeline["total_min"] = round(_secs(datetime.fromisoformat(timeline["first_look"]), now) / 60, 1)
         self._journal("exit", symbol=symbol, qty=p["qty"], price=fill, net_rs=net, reason=reason, why=why,
+                      at=now.isoformat(timespec="seconds"),
                       charges_rs=charges, charges_pending=charges is None, review_id=p.get("review_id"),
                       timeline=timeline)
         self.tg.send(messages.exit_note(symbol, p["qty"], fill, net, why or reason), reply_to=p.get("msg_id"))
