@@ -97,16 +97,28 @@ def _done(sig, fill_candle, entry, exit_candle, exit_price, reason, risk):
 def run_day(signals, candles_by_key, exit_rule, charges, five_vwap):
     """One strategy's day: take signals in time order within the caps, size, simulate, and cost each trade.
     charges(key, qty, side, price) -> rupees or None (then the trade is skipped, as for the real pools)."""
+    return book(simulate_all(signals, candles_by_key, exit_rule, five_vwap), charges)
+
+
+def simulate_all(signals, candles_by_key, exit_rule, five_vwap):
+    """[(signal, trade or None)]: each signal walked through its candles on its own (the backtests keep these
+    per stock and book a day later)."""
+    return [(sig, simulate_trade(sig, candles_by_key.get(sig.key) or [], exit_rule, (five_vwap or {}).get(sig.key)))
+            for sig in signals]
+
+
+def book(candidates, charges):
+    """The day's caps, sizing and costs over simulated signals, in signal-time order."""
     trades, open_until, used = [], [], set()  # open_until: (exit time, margin) of positions still open
-    for sig in sorted(signals, key=lambda s: s.signal_time):
+    for sig, t in sorted(candidates, key=lambda c: c[0].signal_time):
         if sig.symbol in used or len(trades) >= MAX_TRADES:
             continue
-        open_until = [(t, mg) for t, mg in open_until if t > sig.signal_time]
+        open_until = [(x, mg) for x, mg in open_until if x > sig.signal_time]
         if len(open_until) >= MAX_OPEN:
             continue
-        t = simulate_trade(sig, candles_by_key.get(sig.key) or [], exit_rule, (five_vwap or {}).get(sig.key))
         if t is None:
             continue
+        t = dict(t)  # booking adds size and costs; the simulated trade stays as it was
         free = CAPITAL - sum(mg for _, mg in open_until)
         qty = int(min(RISK_RS / t["risk_per_share"], CAPITAL * MAX_POSITION_PCT / 100 * LEVERAGE / t["entry"],
                       free * LEVERAGE / t["entry"]))

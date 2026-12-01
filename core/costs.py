@@ -32,6 +32,15 @@ def order(key, qty, pool, side, price):
     return round(total, 2)
 
 
+def intraday_estimate(qty, side, price):
+    """Upstox intraday charges for one order, worked out without the network (replays and backtests):
+    brokerage ₹20 or 0.1% (the lower), STT 0.025% on the sell, exchange and SEBI fees, stamp duty on the buy, GST
+    on brokerage and fees. shortcut: the formula as of Dec 2026; the live pools use Upstox's own figure (order)."""
+    t = qty * price
+    brokerage, fees = min(20.0, 0.001 * t), 0.0000297 * t + 0.000001 * t
+    return round(brokerage + fees + GST * (brokerage + fees) + (0.00025 * t if side == "SELL" else 0.00003 * t), 2)
+
+
 def round_trip(key, qty, pool, side, entry, exit_price):
     """Charges for opening (side) and closing (the opposite side) a position, or None."""
     close_side = "SELL" if side == "BUY" else "BUY"

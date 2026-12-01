@@ -1,0 +1,67 @@
+# Backtests (backtest/run.py, dummy-money paper trader): every intraday shadow rule on the minute history, one
+# job per year in parallel, then the report (train 2022-24, check 2025-26) in the run's summary and in
+# backtest/report.json in the state bucket. Run by hand from the Actions tab once the backfill is done.
+name: Backtest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+env:
+  UPX_STATE_BUCKET: upx-state-538498973473
+  PYTHONUNBUFFERED: "1"
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  year:
+    name: Year ${{ matrix.year }}
+    runs-on: ubuntu-latest
+    environment: trading
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        year: [2022, 2023, 2024, 2025, 2026]
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install boto3
+        run: python -m pip install --quiet boto3
+
+      - name: Every rule on the year
+        run: python -m backtest.run year ${{ matrix.year }}
+
+  report:
+    name: Report
+    needs: year
+    runs-on: ubuntu-latest
+    environment: trading
+    timeout-minutes: 20
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install boto3
+        run: python -m pip install --quiet boto3
+
+      - name: Train and check numbers for every rule
+        run: python -m backtest.run report | tee -a "$GITHUB_STEP_SUMMARY"

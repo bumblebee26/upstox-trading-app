@@ -140,6 +140,11 @@ in a log (`rehearsal/telegram-log/`). The real ledgers are never touched, nothin
 "Rehearsal:" line per session or pool (`scripts/rehearsal_report.py`) and failure alerts, and the guardian stays
 off. Go-live removes the two `UPX_REHEARSAL` lines (and the test that requires them).
 
+**Backtests (B2).** `backtest/run.py`, from Actions › **Backtest** once the backfill is in: every intraday shadow rule
+on the minute history with the shadows' own code and limits, one job per year, then a report per rule (trades, win %,
+average R, profit factor, net ₹, worst drawdown) for train 2022–24 and check 2025–26, and "holds up" when both
+periods show an edge on at least 30 trades each. Today's Nifty 500 only (survivorship bias); AI split rules left out.
+
 **Stage 1: fixes (from 27 Nov)**
 | # | Fix |
 |---|---|

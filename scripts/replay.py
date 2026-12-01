@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core import journal, storage, upstox  # noqa: E402
+from core import costs, journal, storage, upstox  # noqa: E402
 from lambdas import guardian  # noqa: E402
 from trader import engine, universe  # noqa: E402
 
@@ -39,11 +39,7 @@ TRADES = 6  # the shadow's first trades of the day
 
 
 def charges(key, qty, pool, side, price):
-    """Upstox intraday charges for one order: brokerage ₹20 or 0.1% (the lower), STT 0.025% on the sell, exchange
-    and SEBI fees, stamp duty on the buy, GST on brokerage and fees."""
-    t = qty * price
-    brokerage, fees = min(20.0, 0.001 * t), 0.0000297 * t + 0.000001 * t
-    return round(brokerage + fees + 0.18 * (brokerage + fees) + (0.00025 * t if side == "SELL" else 0.00003 * t), 2)
+    return costs.intraday_estimate(qty, side, price)
 
 
 def fixture_path(day):
