@@ -1,0 +1,155 @@
+"""Backtests (B2): every intraday shadow rule on the minute history, train 2022-24, check 2025-26.
+
+  python -m backtest.run year 2023     one year: every rule on every liquid Nifty 500 stock-day, booked under the
+                                       shadows' own limits; saved to backtest/results/<year>.json.gz
+  python -m backtest.run report        train and check numbers for every rule; backtest/report.json and a
+                                       Markdown table on stdout
+Run from Actions > Backtest once the backfill is done (one job per year, then the report).
+
+The same code as the daily shadows (shadows/intraday.py for contexts and signals, shadows/sim.py for fills, exits
+and the day's limits), so nothing new has to be trusted. Differences, all on the cautious side or stated:
+  charges     Upstox's intraday formula worked out offline (core/costs.intraday_estimate)
+  universe    today's Nifty 500 members (survivorship bias: stocks that left since 2022 are missing)
+  context     each day sees only daily candles before it; the AI split rules (A01, A02) are left out (no AI then)
+Needs UPX_STATE_BUCKET (the history/ files from backtest/backfill.py).
+"""
+import bisect
+import gzip
+import json
+import os
+import sys
+
+from backtest import backfill as bf
+from core import costs, storage
+from shadows import intraday as si
+from shadows import sim
+from shadows.run import MIN_PRICE, MIN_TURNOVER_CR
+from trader import universe
+
+VARIANTS = si.VARIANTS
+TRAIN_TO = "2024-12-31"
+MIN_TRADES = 30  # in each period, before a rule can be said to hold up
+
+
+def period(day):
+    return "train" if day <= TRAIN_TO else "check"
+
+
+def _rows(packed_days, day):
+    return [{"ts": f"{day}T{r[0]}:00+05:30", "open": r[1], "high": r[2], "low": r[3], "close": r[4], "volume": r[5]}
+            for r in packed_days.get(day) or []]
+
+
+def _daily(store, name):
+    body = store.get(f"history/daily/{name}.json.gz")
+    days = bf.unpack(body)["days"] if body else {}
+    rows = [r for d in sorted(days) for r in _rows(days, d)]
+    return [r["ts"][:10] for r in rows], rows
+
+
+def _charge(key, qty, side, price):
+    return costs.intraday_estimate(qty, side, price)
+
+
+def run_year(year, store, members=None):
+    """Every rule on every liquid stock-day of `year`; saves {variant: {day: {n, wins, net, r}}}."""
+    members = members if members is not None else universe.parse_members(
+        (store.get("universe/nifty500.csv") or b"").decode("utf-8"))
+    names = sorted(k.rsplit("/", 1)[1][:-8] for k in store.list(f"history/minutes/{year}/"))
+    index_days = {n[1:]: bf.unpack(store.get(f"history/minutes/{year}/{n}.json.gz"))["days"] for n in names if n.startswith("_")}
+    nifty_dates, nifty_daily = _daily(store, "_Nifty 50")
+    vix_dates, vix_daily = _daily(store, "_India VIX")
+    groups = {}
+    for name, (rule, exit_rule, overlay) in VARIANTS.items():
+        groups.setdefault((rule, overlay), []).append((name, exit_rule))
+    cands = {v: {} for v in VARIANTS}  # variant -> day -> [(signal, trade)]
+    stock_days = 0
+    for sym in (n for n in names if not n.startswith("_")):
+        days = bf.unpack(store.get(f"history/minutes/{year}/{sym}.json.gz"))["days"]
+        dates, daily = _daily(store, sym)
+        sector = universe.sector_index((members.get(sym) or {}).get("industry"))
+        for day in sorted(days):
+            past = daily[max(0, bisect.bisect_left(dates, day) - 400):bisect.bisect_left(dates, day)]
+            base = universe.baseline_row(past)
+            if not base or base["avg_turnover_cr"] < MIN_TURNOVER_CR or base["prev_close"] < MIN_PRICE:
+                continue  # yesterday's guardrails, as for the live screen
+            one = _rows(days, day)
+            n_past = bisect.bisect_left(nifty_dates, day)
+            closes = [r["close"] for r in nifty_daily[max(0, n_past - 200):n_past]]
+            above = closes[-1] > sum(closes) / 200 if len(closes) >= 200 else None
+            v_past = bisect.bisect_left(vix_dates, day)
+            c = si.build_context(sym, sym, one, past, nifty_one=_rows(index_days.get("Nifty 50", {}), day),
+                                 sector_one=_rows(index_days.get(sector, {}), day),
+                                 vix_prev=vix_daily[v_past - 1]["close"] if v_past else None, nifty_above_200=above)
+            stock_days += 1
+            five = {e[11:16]: v for e, v in zip(c.end, c.vwap)}
+            for (rule, overlay), named in groups.items():
+                for sig in si.signals(c, rule, overlay):
+                    for name, exit_rule in named:
+                        cands[name].setdefault(day, []).append((sig, sim.simulate_trade(sig, one, exit_rule, five)))
+    results = {}
+    for name, by_day in cands.items():
+        results[name] = {}
+        for day, cs in sorted(by_day.items()):
+            trades = sim.book(cs, _charge)
+            if trades:
+                results[name][day] = {"n": len(trades), "wins": sum(1 for t in trades if t["net_rs"] > 0),
+                                      "net": round(sum(t["net_rs"] for t in trades), 2), "r": [t["r"] for t in trades]}
+    store.put(f"backtest/results/{year}.json.gz", gzip.compress(json.dumps(results, separators=(",", ":")).encode()))
+    return {"year": year, "stocks": len([n for n in names if not n.startswith("_")]), "stock_days": stock_days,
+            "trades": sum(d["n"] for v in results.values() for d in v.values())}
+
+
+def load_results(store, year):
+    body = store.get(f"backtest/results/{year}.json.gz")
+    return json.loads(gzip.decompress(body)) if body else {}
+
+
+def stats(days):
+    """Trades, win %, average R, profit factor (on R), net ₹ and the worst drop from a high, over {day: {...}}."""
+    rs = [r for d in days.values() for r in d["r"]]
+    n, wins = len(rs), sum(d["wins"] for d in days.values())
+    gain, loss = sum(r for r in rs if r > 0), -sum(r for r in rs if r < 0)
+    run, peak, worst = 0.0, 0.0, 0.0
+    for day in sorted(days):
+        run += days[day]["net"]
+        peak, worst = max(peak, run), min(worst, run - peak)
+    return {"trades": n, "win_pct": round(100 * wins / n, 1) if n else None, "avg_r": round(sum(rs) / n, 2) if n else None,
+            "profit_factor": round(gain / loss, 2) if loss else None, "net_rs": round(run, 2),
+            "worst_drawdown_rs": round(worst, 2)}
+
+
+def holds(train, check):
+    """An edge in both periods (average R above 0 and profit factor above 1) on enough trades in each."""
+    return all(p["trades"] >= MIN_TRADES and (p["avg_r"] or 0) > 0 and (p["profit_factor"] or 0) > 1 for p in (train, check))
+
+
+def report(store, years):
+    merged = {v: {} for v in VARIANTS}
+    for y in years:
+        for v, days in load_results(store, y).items():
+            merged.setdefault(v, {}).update(days)
+    out = {}
+    for v, days in merged.items():
+        split = {p: {d: x for d, x in days.items() if period(d) == p} for p in ("train", "check")}
+        tr, ck = stats(split["train"]), stats(split["check"])
+        out[v] = {"train": tr, "check": ck, "holds": holds(tr, ck)}
+    store.put("backtest/report.json", json.dumps(out, indent=1).encode())
+    fmt = lambda x, suf="": "–" if x is None else f"{x}{suf}"  # noqa: E731
+    lines = ["| Rule | Train trades | Train win % | Train avg R | Train PF | Check trades | Check win % | Check avg R | "
+             "Check PF | Check net ₹ | Holds up |", "|---|" + "---|" * 10]
+    for v, r in sorted(out.items(), key=lambda kv: (not kv[1]["holds"], -((kv[1]["check"]["avg_r"]) or -9))):
+        t, c = r["train"], r["check"]
+        lines.append(f"| {v} | {t['trades']} | {fmt(t['win_pct'])} | {fmt(t['avg_r'])} | {fmt(t['profit_factor'])} | "
+                     f"{c['trades']} | {fmt(c['win_pct'])} | {fmt(c['avg_r'])} | {fmt(c['profit_factor'])} | "
+                     f"{c['net_rs']:,.0f} | {'yes' if r['holds'] else 'no'} |")
+    return out, "\n".join(lines)
+
+
+if __name__ == "__main__":
+    store = storage.S3(os.environ["UPX_STATE_BUCKET"])
+    if sys.argv[1] == "year":
+        print(json.dumps(run_year(int(sys.argv[2]), store)))
+    else:
+        out, table = report(store, range(2022, 2027))
+        print(f"{sum(1 for r in out.values() if r['holds'])} of {len(out)} rules hold up.\n\n{table}")
