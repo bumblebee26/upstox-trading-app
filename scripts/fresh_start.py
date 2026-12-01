@@ -75,7 +75,8 @@ if __name__ == "__main__":
     print(f"landing volume: {len(files)} files to delete ({', '.join(LANDING)})")
     print(f"forecasts: {sql.query(f'SELECT count(*) AS n FROM {forecast.TABLE}')[0]['n']} rows to delete")
     if not yes:
-        sys.exit("nothing changed (list only); run again with --yes")
+        print("nothing changed (list only); run again with --yes")
+        sys.exit(0)
     print(f"archived {archive(store, day, keys)} keys")
     clear_landing(files)
     print(f"deleted {len(files)} landing files")
