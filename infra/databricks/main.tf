@@ -93,10 +93,10 @@ resource "databricks_volume" "history" {
 # ---- Dashboard (B1c): the phone app's data, from the same query files (appdata/dashboard.py builds the JSON) ------
 data "databricks_sql_warehouses" "all" {}
 
+# The JSON is passed as text: with file_path the provider created an empty dashboard ("No pages", 2 Dec).
 resource "databricks_dashboard" "app" {
   display_name         = "upx paper trader"
   warehouse_id         = sort(tolist(data.databricks_sql_warehouses.all.ids))[0] # Free Edition has one warehouse
-  # The JSON is passed as text: with file_path the provider created an empty dashboard ("No pages", 2 Dec).
   serialized_dashboard = file("${path.module}/dashboard.lvdash.json")
   parent_path          = "/Workspace/Shared/upx"
   embed_credentials    = true
