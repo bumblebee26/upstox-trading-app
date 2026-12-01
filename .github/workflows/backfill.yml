@@ -1,6 +1,7 @@
 # Minute history for the backtests (backtest/backfill.py, dummy-money paper trader): Upstox 1-minute candles from
 # January 2022 for today's Nifty 500 and the indices, into history/ in the state bucket. Started by the AWS kicker
-# at 22:00 and 03:30 IST; each run stops by 06:00 and after 5.5 hours. Resumable; once everything is in, a run
+# at 22:00 and 03:30 IST (by hand for an extra night run); each run stops by 06:00 and after 5.5 hours, and a
+# run started between 06:00 and 22:00 ends at once. Resumable; once everything is in, a run
 # only checks and ends (the current year is fetched again after each month ends).
 name: Backfill
 

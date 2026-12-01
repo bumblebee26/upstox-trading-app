@@ -68,5 +68,14 @@ class Plan(unittest.TestCase):
         self.assertEqual((out["fetched"], out["left"]), (0, 12))
 
 
+class NightTest(unittest.TestCase):
+    def test_only_between_2200_and_0600(self):
+        self.assertEqual(bf.night_stop(datetime(2026, 12, 2, 1, 0)), datetime(2026, 12, 2, 6, 0))
+        self.assertEqual(bf.night_stop(datetime(2026, 12, 2, 22, 0)), datetime(2026, 12, 3, 3, 30))  # 5.5 hours
+        self.assertEqual(bf.night_stop(datetime(2026, 12, 3, 3, 30)), datetime(2026, 12, 3, 6, 0))
+        self.assertIsNone(bf.night_stop(datetime(2026, 12, 3, 6, 0)))  # queued behind a long run: no trading-day run
+        self.assertIsNone(bf.night_stop(datetime(2026, 12, 3, 21, 59)))
+
+
 if __name__ == "__main__":
     unittest.main()

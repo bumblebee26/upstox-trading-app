@@ -71,6 +71,16 @@ def jobs(today, stocks, indices):
     return out
 
 
+def night_stop(now):
+    """When a run started at `now` must stop: 06:00 IST or 5.5 hours, whichever comes first. None between 06:00
+    and 22:00: no run in the trading day (a run queued behind a long one may start late)."""
+    if STOP_AT[0] <= now.hour < 22:
+        return None
+    morning = (now + timedelta(days=1 if now.hour >= 22 else 0)).replace(hour=STOP_AT[0], minute=STOP_AT[1],
+                                                                       second=0, microsecond=0)
+    return min(morning, now + LONGEST)
+
+
 def run(today, store, ux, stocks, indices, now=None, stop_at=None):
     """Fetch every file still due, until stop_at. Returns {fetched, left, failed}."""
     now = now or (lambda: datetime.now(IST).replace(tzinfo=None))
@@ -91,9 +101,9 @@ def run(today, store, ux, stocks, indices, now=None, stop_at=None):
 
 if __name__ == "__main__":
     now = datetime.now(IST).replace(tzinfo=None)
-    morning = (now + timedelta(days=1 if now.hour >= STOP_AT[0] else 0)).replace(hour=STOP_AT[0], minute=STOP_AT[1],
-                                                                                second=0, microsecond=0)
-    stop = min(morning, now + LONGEST)
+    stop = night_stop(now)
+    if stop is None:
+        raise SystemExit(f"{now:%H:%M} IST is outside the night window (22:00-06:00); not running")
     store = storage.S3(os.environ["UPX_STATE_BUCKET"])
     ins = upstox.instruments()
     members = universe.nifty500(store=store)
