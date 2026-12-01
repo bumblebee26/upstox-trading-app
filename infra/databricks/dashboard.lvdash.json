@@ -1,0 +1,3495 @@
+{
+ "datasets": [
+  {
+   "name": "by_setup",
+   "displayName": "By setup",
+   "queryLines": [
+    "-- All-time results by pool and setup.\n",
+    "SELECT pool, setup, trades, win_pct, net_rs, first_day, last_day FROM upx.gold.trading_by_setup ORDER BY trades DESC\n"
+   ]
+  },
+  {
+   "name": "council",
+   "displayName": "Council",
+   "queryLines": [
+    "-- Every reviewed intraday trade of the last 90 days that closed: the council's and the AI's YES % against the result.\n",
+    "WITH r AS (SELECT review_id, raw:agent_yes_pct::double AS ai_yes_pct, raw:council.yes_pct::double AS council_yes_pct\n",
+    "           FROM upx.silver.trade_events WHERE event = 'review' AND trade_date >= date_sub(current_date(), 90)),\n",
+    "     x AS (SELECT review_id, net_rs FROM upx.silver.trade_events WHERE event = 'exit' AND review_id IS NOT NULL)\n",
+    "SELECT r.review_id, r.ai_yes_pct, r.council_yes_pct, x.net_rs FROM r JOIN x USING (review_id)\n"
+   ]
+  },
+  {
+   "name": "data_freshness",
+   "displayName": "Data freshness",
+   "queryLines": [
+    "-- When each lakehouse table last got new data: the app shows \"updated\" times from this.\n",
+    "SELECT * FROM upx.gold.data_freshness\n"
+   ]
+  },
+  {
+   "name": "deals",
+   "displayName": "Deals",
+   "queryLines": [
+    "-- Bulk and block deals of ₹1 crore and more, last 30 days.\n",
+    "SELECT day, kind, symbol, client, side, qty, price, value_cr FROM upx.gold.deals_board ORDER BY day DESC, value_cr DESC\n"
+   ]
+  },
+  {
+   "name": "decisions",
+   "displayName": "Decisions",
+   "queryLines": [
+    "-- What the AI did on the last 7 days: screens, reviews, fills, skips, passes, exits and the pools' decisions,\n",
+    "-- newest first. Reviews carry entry, stop, target and both YES % (the AI's own and the council's).\n",
+    "SELECT trade_date, pool, event, at_ist, written_at, symbol, side, setup, qty, price, net_rs, reason, review_id,\n",
+    "       raw:agent_yes_pct::double AS ai_yes_pct, raw:council.yes_pct::double AS council_yes_pct,\n",
+    "       raw:entry::double AS entry, raw:stop::double AS stop, raw:target::double AS target, raw:rr::double AS rr,\n",
+    "       raw:why::string AS why, to_json(raw:top) AS top, to_json(raw:final) AS final, to_json(raw:context.candidates) AS candidates\n",
+    "FROM upx.silver.trade_events\n",
+    "WHERE event IN ('screen', 'review', 'placed', 'fill', 'skipped', 'pass', 'not_approved', 'exit', 'decision')\n",
+    "  AND trade_date >= (SELECT date_sub(max(trade_date), 7) FROM upx.silver.trade_events)\n",
+    "ORDER BY written_at DESC\n"
+   ]
+  },
+  {
+   "name": "eq_day",
+   "displayName": "Eq day",
+   "queryLines": [
+    "-- Every NSE stock on the latest trading day, with its 52-week high and low: sectors, breadth, Explore's lists.\n",
+    "WITH last AS (SELECT max(day) AS day FROM upx.silver.nse_eq_daily),\n",
+    "     year AS (SELECT symbol, max(high) AS hi52, min(low) AS lo52 FROM upx.silver.nse_eq_daily\n",
+    "              WHERE day > (SELECT date_sub(day, 365) FROM last) GROUP BY symbol)\n",
+    "SELECT e.day, e.symbol, e.close, e.prev_close, round((e.close / e.prev_close - 1) * 100, 2) AS change_pct,\n",
+    "       e.volume, round(e.turnover_rs / 1e7, 2) AS turnover_cr, e.deliv_pct, y.hi52, y.lo52\n",
+    "FROM upx.silver.nse_eq_daily e JOIN last USING (day) LEFT JOIN year y USING (symbol)\n",
+    "WHERE e.series = 'EQ' AND e.prev_close > 0\n"
+   ]
+  },
+  {
+   "name": "feed",
+   "displayName": "Feed",
+   "queryLines": [
+    "-- The last 300 Telegram messages (TFeed tab), newest first.\n",
+    "SELECT sent_at, message_id, text, reply_to FROM upx.silver.feed ORDER BY sent_at DESC LIMIT 300\n"
+   ]
+  },
+  {
+   "name": "filings",
+   "displayName": "Filings",
+   "queryLines": [
+    "-- NSE filings of the last 3 days (Explore's \"In the news\").\n",
+    "SELECT symbol, filed_at, what, detail, link FROM upx.silver.filings\n",
+    "WHERE filed_at >= date_sub(current_date(), 3) ORDER BY filed_at DESC\n"
+   ]
+  },
+  {
+   "name": "forecast_check",
+   "displayName": "Forecast check",
+   "queryLines": [
+    "-- Forecast check (Scorecard): the forecast made when each trade was proposed against what happened, per pool and\n",
+    "-- point (intraday 30 min, 1 hour and at exit; swing and long-term day 1, 5, 10 and 20), last 30 days. Days with a\n",
+    "-- split or bonus issue are left out. For comparison only: the trading AI never sees forecasts.\n",
+    "SELECT pool, point, min(ord) AS ord, count(*) AS n,\n",
+    "       round(avg(CASE WHEN dir_right THEN 100.0 ELSE 0 END), 1) AS dir_pct,\n",
+    "       round(avg(CASE WHEN in_band THEN 100.0 ELSE 0 END), 1) AS band_pct,\n",
+    "       round(avg(width_pct), 2) AS width_pct,\n",
+    "       round(percentile(err_pct, 0.5), 2) AS miss_pct,\n",
+    "       round(percentile(naive_pct, 0.5), 2) AS naive_pct,\n",
+    "       round(avg(CASE WHEN beat THEN 100.0 ELSE 0 END), 1) AS beat_pct,\n",
+    "       sum(CASE WHEN ai_dir IS NOT NULL AND fc_dir <> ai_dir THEN 1 ELSE 0 END) AS disagreed,\n",
+    "       sum(CASE WHEN ai_dir IS NOT NULL AND fc_dir <> ai_dir AND fc_dir = act_dir THEN 1 ELSE 0 END) AS forecast_right,\n",
+    "       sum(CASE WHEN ai_dir IS NOT NULL AND fc_dir <> ai_dir AND ai_dir = act_dir THEN 1 ELSE 0 END) AS ai_right\n",
+    "FROM upx.gold.forecast_points\n",
+    "WHERE first AND actual IS NOT NULL AND NOT action AND point IS NOT NULL AND made_on >= date_sub(current_date(), 30)\n",
+    "GROUP BY pool, point\n",
+    "ORDER BY pool, ord\n"
+   ]
+  },
+  {
+   "name": "forecast_lines",
+   "displayName": "Forecast lines",
+   "queryLines": [
+    "-- The forecast lines for each trade's chart: the one made when it was proposed and the latest one, for items\n",
+    "-- forecast in the last 30 days.\n",
+    "SELECT pool, source, ref, symbol, side, stop, target, start_price, start_at, made_on, first, latest, unit, step,\n",
+    "       x, forecast, lower, upper, actual\n",
+    "FROM upx.gold.forecast_points\n",
+    "WHERE (first OR latest) AND (pool, source, ref) IN (\n",
+    "  SELECT pool, source, ref FROM upx.gold.forecasts GROUP BY pool, source, ref\n",
+    "  HAVING max(made_on) >= date_sub(current_date(), 30))\n",
+    "ORDER BY pool, source, ref, made_on, step\n"
+   ]
+  },
+  {
+   "name": "forecast_prices",
+   "displayName": "Forecast prices",
+   "queryLines": [
+    "-- Daily closes of the last 60 days for the swing and long-term stocks with a forecast, for the trade charts.\n",
+    "SELECT e.symbol, e.day, e.close\n",
+    "FROM upx.silver.nse_eq_daily e\n",
+    "WHERE e.series = 'EQ' AND e.day >= date_sub(current_date(), 60)\n",
+    "  AND e.symbol IN (SELECT symbol FROM upx.gold.forecasts WHERE unit = 'day' AND made_on >= date_sub(current_date(), 30))\n",
+    "ORDER BY e.symbol, e.day\n"
+   ]
+  },
+  {
+   "name": "forecast_trades",
+   "displayName": "Forecast trades",
+   "queryLines": [
+    "-- Each scored proposal of the last 30 days: the forecast at its last step (intraday exit, swing day 10,\n",
+    "-- long-term day 20) against the actual price, newest first.\n",
+    "SELECT made_on, pool, source, symbol, side, start_price, forecast, lower, upper, actual, in_band, err_pct, dir_right\n",
+    "FROM upx.gold.forecast_points\n",
+    "WHERE first AND step = last_step AND actual IS NOT NULL AND NOT action AND made_on >= date_sub(current_date(), 30)\n",
+    "ORDER BY made_on DESC, pool, symbol\n",
+    "LIMIT 200\n"
+   ]
+  },
+  {
+   "name": "pool_days",
+   "displayName": "Pool days",
+   "queryLines": [
+    "-- Each real pool's balance per day (last 400 days): the P&L blocks, Each pool and the P&L charts.\n",
+    "SELECT day, pool, balance, starting_capital, realized_today, open_positions\n",
+    "FROM upx.silver.pool_days WHERE day >= date_sub(current_date(), 400) ORDER BY day\n"
+   ]
+  },
+  {
+   "name": "shadow_board",
+   "displayName": "Shadow board",
+   "queryLines": [
+    "-- Every shadow on its latest day: family, trades, net, luck line and status.\n",
+    "SELECT day, variant, family, trades, net_rs, avg_trade_rs, luck_line, status FROM upx.gold.shadow_scoreboard\n"
+   ]
+  },
+  {
+   "name": "shadow_intraday",
+   "displayName": "Shadow intraday",
+   "queryLines": [
+    "-- Intraday shadows' net per day (last 400 days): the real vs shadows chart and Rules compared.\n",
+    "SELECT day, variant, sum(net_rs) AS net_rs, count(*) AS trades\n",
+    "FROM upx.silver.shadow_trades WHERE day >= date_sub(current_date(), 400) GROUP BY day, variant ORDER BY day\n"
+   ]
+  },
+  {
+   "name": "shadow_values",
+   "displayName": "Shadow values",
+   "queryLines": [
+    "-- Swing, long-term and NIFTYBEES benchmark shadow values per day (last 400 days).\n",
+    "SELECT day, shadow, kind, capital, value, gain_rs, gain_pct, holdings, closed_trades\n",
+    "FROM upx.gold.shadow_values WHERE day >= date_sub(current_date(), 400) ORDER BY day\n"
+   ]
+  },
+  {
+   "name": "timeline",
+   "displayName": "Timeline",
+   "queryLines": [
+    "-- Who took how long on each trade (last 90 days).\n",
+    "SELECT trade_date, pool, symbol, review_id, net_rs, facts_s, ai_decide_s, council_s, approval, approval_s,\n",
+    "       placing_s, fill_s, hold_min, total_min\n",
+    "FROM upx.gold.trade_timeline WHERE trade_date >= date_sub(current_date(), 90)\n"
+   ]
+  },
+  {
+   "name": "trades",
+   "displayName": "Trades",
+   "queryLines": [
+    "-- Closed real trades of the last 90 days, newest first: win rate, average R, profit factor and Today's trades.\n",
+    "SELECT trade_date, pool, symbol, qty, exit_price, net_rs, charges_rs, exit_reason, review_id, setup, rating, won\n",
+    "FROM upx.silver.trades WHERE trade_date >= date_sub(current_date(), 90) ORDER BY written_at DESC\n"
+   ]
+  },
+  {
+   "name": "trading_daily",
+   "displayName": "Trading daily",
+   "queryLines": [
+    "-- Each real pool per day: trades, wins, net after charges (last 400 days).\n",
+    "SELECT day, pool, trades, wins, net_rs, charges_rs, balance\n",
+    "FROM upx.gold.trading_daily WHERE day >= date_sub(current_date(), 400) ORDER BY day\n"
+   ]
+  },
+  {
+   "name": "your_calls",
+   "displayName": "Your calls",
+   "queryLines": [
+    "-- How often the owner's thumbs-up and thumbs-down were right, by pool.\n",
+    "SELECT pool, rating, trades, won, net_rs, call_right_pct FROM upx.gold.your_calls\n"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "name": "desk",
+   "displayName": "Desk",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "desk-title",
+      "multilineTextboxSpec": {
+       "lines": [
+        "# Paper Trader\n",
+        "\n",
+        "Dummy money, NSE. The same data as the phone app; the app stays the main screen.\n"
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "desk-balance",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "pool_days",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "sum(balance)",
+           "expression": "SUM(`balance`)"
+          },
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "line",
+       "encodings": {
+        "x": {
+         "fieldName": "day",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(balance)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Balance",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "INR",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 2
+          }
+         }
+        },
+        "color": {
+         "fieldName": "pool",
+         "scale": {
+          "type": "categorical"
+         },
+         "displayName": "Pool"
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Each pool's balance"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 2,
+      "width": 12,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "desk-net",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "sum(net_rs)",
+           "expression": "SUM(`net_rs`)"
+          },
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "day",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(net_rs)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Net",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "INR",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 2
+          }
+         }
+        },
+        "color": {
+         "fieldName": "pool",
+         "scale": {
+          "type": "categorical"
+         },
+         "displayName": "Pool"
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Net each day after charges"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 7,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "desk-fresh",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "data_freshness",
+         "fields": [
+          {
+           "name": "source",
+           "expression": "`source`"
+          },
+          {
+           "name": "newest_day",
+           "expression": "`newest_day`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "source",
+          "displayName": "Source"
+         },
+         {
+          "fieldName": "newest_day",
+          "displayName": "Newest day"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Newest data"
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 7,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "desk-decisions",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          },
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "at_ist",
+           "expression": "`at_ist`"
+          },
+          {
+           "name": "event",
+           "expression": "`event`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "side",
+           "expression": "`side`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "price",
+           "expression": "`price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "reason",
+           "expression": "`reason`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "pool",
+          "displayName": "Pool"
+         },
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "at_ist",
+          "displayName": "Time"
+         },
+         {
+          "fieldName": "event",
+          "displayName": "What"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "side",
+          "displayName": "Side"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "price",
+          "displayName": "Price ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "reason",
+          "displayName": "Reason"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Latest decisions"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 12,
+      "width": 12,
+      "height": 7
+     }
+    }
+   ]
+  },
+  {
+   "name": "intraday",
+   "displayName": "Intraday",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "intraday-title",
+      "multilineTextboxSpec": {
+       "lines": [
+        "## Intraday\n",
+        "\n",
+        "Paper money. Opens on this pool; the Pool box changes it.\n"
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-pool",
+      "queries": [
+       {
+        "name": "intraday_trading_daily",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "intraday_trades",
+        "query": {
+         "datasetName": "trades",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "intraday_decisions",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "intraday_by_setup",
+        "query": {
+         "datasetName": "by_setup",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "intraday_forecast_trades",
+        "query": {
+         "datasetName": "forecast_trades",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "filter-single-select",
+       "encodings": {
+        "fields": [
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "intraday_trading_daily"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "intraday_trades"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "intraday_decisions"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "intraday_by_setup"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "intraday_forecast_trades"
+         }
+        ]
+       },
+       "selection": {
+        "defaultSelection": {
+         "values": {
+          "dataType": "STRING",
+          "values": [
+           {
+            "value": "intraday"
+           }
+          ]
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Pool"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 2,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-daily",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "sum(net_rs)",
+           "expression": "SUM(`net_rs`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "day",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(net_rs)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Net",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "INR",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 2
+          }
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Net each day after charges"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 4,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-setups",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "by_setup",
+         "fields": [
+          {
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "trades",
+           "expression": "`trades`"
+          },
+          {
+           "name": "win_pct",
+           "expression": "`win_pct`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "trades",
+          "displayName": "Trades"
+         },
+         {
+          "fieldName": "win_pct",
+          "displayName": "Won %"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "By setup"
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 4,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-trades",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trades",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "exit_price",
+           "expression": "`exit_price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "charges_rs",
+           "expression": "`charges_rs`"
+          },
+          {
+           "name": "exit_reason",
+           "expression": "`exit_reason`"
+          },
+          {
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "rating",
+           "expression": "`rating`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "exit_price",
+          "displayName": "Exit ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "charges_rs",
+          "displayName": "Charges",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "exit_reason",
+          "displayName": "Why it closed"
+         },
+         {
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "rating",
+          "displayName": "Your call"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Closed trades"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 9,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-decisions",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "at_ist",
+           "expression": "`at_ist`"
+          },
+          {
+           "name": "event",
+           "expression": "`event`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "side",
+           "expression": "`side`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "price",
+           "expression": "`price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "reason",
+           "expression": "`reason`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "at_ist",
+          "displayName": "Time"
+         },
+         {
+          "fieldName": "event",
+          "displayName": "What"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "side",
+          "displayName": "Side"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "price",
+          "displayName": "Price ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "reason",
+          "displayName": "Reason"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Decisions"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 16,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-forecasts",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "forecast_trades",
+         "fields": [
+          {
+           "name": "made_on",
+           "expression": "`made_on`"
+          },
+          {
+           "name": "source",
+           "expression": "`source`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "forecast",
+           "expression": "`forecast`"
+          },
+          {
+           "name": "actual",
+           "expression": "`actual`"
+          },
+          {
+           "name": "in_band",
+           "expression": "`in_band`"
+          },
+          {
+           "name": "err_pct",
+           "expression": "`err_pct`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "made_on",
+          "displayName": "Made"
+         },
+         {
+          "fieldName": "source",
+          "displayName": "AI or shadow"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "forecast",
+          "displayName": "Forecast ₹"
+         },
+         {
+          "fieldName": "actual",
+          "displayName": "Actual ₹"
+         },
+         {
+          "fieldName": "in_band",
+          "displayName": "Inside the band"
+         },
+         {
+          "fieldName": "err_pct",
+          "displayName": "Miss %"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Forecast against what happened (comparison only)"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 23,
+      "width": 12,
+      "height": 6
+     }
+    },
+    {
+     "widget": {
+      "name": "intraday-timeline",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "timeline",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "facts_s",
+           "expression": "`facts_s`"
+          },
+          {
+           "name": "ai_decide_s",
+           "expression": "`ai_decide_s`"
+          },
+          {
+           "name": "council_s",
+           "expression": "`council_s`"
+          },
+          {
+           "name": "approval",
+           "expression": "`approval`"
+          },
+          {
+           "name": "fill_s",
+           "expression": "`fill_s`"
+          },
+          {
+           "name": "hold_min",
+           "expression": "`hold_min`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "facts_s",
+          "displayName": "Facts s"
+         },
+         {
+          "fieldName": "ai_decide_s",
+          "displayName": "AI s"
+         },
+         {
+          "fieldName": "council_s",
+          "displayName": "Council s"
+         },
+         {
+          "fieldName": "approval",
+          "displayName": "Approval"
+         },
+         {
+          "fieldName": "fill_s",
+          "displayName": "Fill s"
+         },
+         {
+          "fieldName": "hold_min",
+          "displayName": "Held min"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Time per trade"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 29,
+      "width": 12,
+      "height": 6
+     }
+    }
+   ]
+  },
+  {
+   "name": "swing",
+   "displayName": "Swing",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "swing-title",
+      "multilineTextboxSpec": {
+       "lines": [
+        "## Swing\n",
+        "\n",
+        "Paper money. Opens on this pool; the Pool box changes it.\n"
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "swing-pool",
+      "queries": [
+       {
+        "name": "swing_trading_daily",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "swing_trades",
+        "query": {
+         "datasetName": "trades",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "swing_decisions",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "swing_by_setup",
+        "query": {
+         "datasetName": "by_setup",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "swing_forecast_trades",
+        "query": {
+         "datasetName": "forecast_trades",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "filter-single-select",
+       "encodings": {
+        "fields": [
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "swing_trading_daily"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "swing_trades"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "swing_decisions"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "swing_by_setup"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "swing_forecast_trades"
+         }
+        ]
+       },
+       "selection": {
+        "defaultSelection": {
+         "values": {
+          "dataType": "STRING",
+          "values": [
+           {
+            "value": "swing"
+           }
+          ]
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Pool"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 2,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "swing-daily",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "sum(net_rs)",
+           "expression": "SUM(`net_rs`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "day",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(net_rs)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Net",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "INR",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 2
+          }
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Net each day after charges"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 4,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "swing-setups",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "by_setup",
+         "fields": [
+          {
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "trades",
+           "expression": "`trades`"
+          },
+          {
+           "name": "win_pct",
+           "expression": "`win_pct`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "trades",
+          "displayName": "Trades"
+         },
+         {
+          "fieldName": "win_pct",
+          "displayName": "Won %"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "By setup"
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 4,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "swing-trades",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trades",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "exit_price",
+           "expression": "`exit_price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "charges_rs",
+           "expression": "`charges_rs`"
+          },
+          {
+           "name": "exit_reason",
+           "expression": "`exit_reason`"
+          },
+          {
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "rating",
+           "expression": "`rating`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "exit_price",
+          "displayName": "Exit ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "charges_rs",
+          "displayName": "Charges",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "exit_reason",
+          "displayName": "Why it closed"
+         },
+         {
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "rating",
+          "displayName": "Your call"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Closed trades"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 9,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "swing-decisions",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "at_ist",
+           "expression": "`at_ist`"
+          },
+          {
+           "name": "event",
+           "expression": "`event`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "side",
+           "expression": "`side`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "price",
+           "expression": "`price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "reason",
+           "expression": "`reason`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "at_ist",
+          "displayName": "Time"
+         },
+         {
+          "fieldName": "event",
+          "displayName": "What"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "side",
+          "displayName": "Side"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "price",
+          "displayName": "Price ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "reason",
+          "displayName": "Reason"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Decisions"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 16,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "swing-forecasts",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "forecast_trades",
+         "fields": [
+          {
+           "name": "made_on",
+           "expression": "`made_on`"
+          },
+          {
+           "name": "source",
+           "expression": "`source`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "forecast",
+           "expression": "`forecast`"
+          },
+          {
+           "name": "actual",
+           "expression": "`actual`"
+          },
+          {
+           "name": "in_band",
+           "expression": "`in_band`"
+          },
+          {
+           "name": "err_pct",
+           "expression": "`err_pct`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "made_on",
+          "displayName": "Made"
+         },
+         {
+          "fieldName": "source",
+          "displayName": "AI or shadow"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "forecast",
+          "displayName": "Forecast ₹"
+         },
+         {
+          "fieldName": "actual",
+          "displayName": "Actual ₹"
+         },
+         {
+          "fieldName": "in_band",
+          "displayName": "Inside the band"
+         },
+         {
+          "fieldName": "err_pct",
+          "displayName": "Miss %"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Forecast against what happened (comparison only)"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 23,
+      "width": 12,
+      "height": 6
+     }
+    }
+   ]
+  },
+  {
+   "name": "long_term",
+   "displayName": "Long-term",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "long-term-title",
+      "multilineTextboxSpec": {
+       "lines": [
+        "## Long-term\n",
+        "\n",
+        "Paper money. Opens on this pool; the Pool box changes it.\n"
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "long-term-pool",
+      "queries": [
+       {
+        "name": "long-term_trading_daily",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "long-term_trades",
+        "query": {
+         "datasetName": "trades",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "long-term_decisions",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "long-term_by_setup",
+        "query": {
+         "datasetName": "by_setup",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       },
+       {
+        "name": "long-term_forecast_trades",
+        "query": {
+         "datasetName": "forecast_trades",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "filter-single-select",
+       "encodings": {
+        "fields": [
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "long-term_trading_daily"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "long-term_trades"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "long-term_decisions"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "long-term_by_setup"
+         },
+         {
+          "fieldName": "pool",
+          "displayName": "Pool",
+          "queryName": "long-term_forecast_trades"
+         }
+        ]
+       },
+       "selection": {
+        "defaultSelection": {
+         "values": {
+          "dataType": "STRING",
+          "values": [
+           {
+            "value": "long_term"
+           }
+          ]
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Pool"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 2,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "long-term-daily",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trading_daily",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "sum(net_rs)",
+           "expression": "SUM(`net_rs`)"
+          }
+         ],
+         "disaggregated": false
+        }
+       }
+      ],
+      "spec": {
+       "version": 3,
+       "widgetType": "bar",
+       "encodings": {
+        "x": {
+         "fieldName": "day",
+         "scale": {
+          "type": "temporal"
+         },
+         "displayName": "Day"
+        },
+        "y": {
+         "fieldName": "sum(net_rs)",
+         "scale": {
+          "type": "quantitative"
+         },
+         "displayName": "Net",
+         "format": {
+          "type": "number-currency",
+          "currencyCode": "INR",
+          "abbreviation": "compact",
+          "decimalPlaces": {
+           "type": "max",
+           "places": 2
+          }
+         }
+        }
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Net each day after charges"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 4,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "long-term-setups",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "by_setup",
+         "fields": [
+          {
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "trades",
+           "expression": "`trades`"
+          },
+          {
+           "name": "win_pct",
+           "expression": "`win_pct`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "trades",
+          "displayName": "Trades"
+         },
+         {
+          "fieldName": "win_pct",
+          "displayName": "Won %"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "By setup"
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 4,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "long-term-trades",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "trades",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "exit_price",
+           "expression": "`exit_price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "charges_rs",
+           "expression": "`charges_rs`"
+          },
+          {
+           "name": "exit_reason",
+           "expression": "`exit_reason`"
+          },
+          {
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "rating",
+           "expression": "`rating`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "exit_price",
+          "displayName": "Exit ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "charges_rs",
+          "displayName": "Charges",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "exit_reason",
+          "displayName": "Why it closed"
+         },
+         {
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "rating",
+          "displayName": "Your call"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Closed trades"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 9,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "long-term-decisions",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "decisions",
+         "fields": [
+          {
+           "name": "trade_date",
+           "expression": "`trade_date`"
+          },
+          {
+           "name": "at_ist",
+           "expression": "`at_ist`"
+          },
+          {
+           "name": "event",
+           "expression": "`event`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "side",
+           "expression": "`side`"
+          },
+          {
+           "name": "qty",
+           "expression": "`qty`"
+          },
+          {
+           "name": "price",
+           "expression": "`price`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "reason",
+           "expression": "`reason`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "trade_date",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "at_ist",
+          "displayName": "Time"
+         },
+         {
+          "fieldName": "event",
+          "displayName": "What"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "side",
+          "displayName": "Side"
+         },
+         {
+          "fieldName": "qty",
+          "displayName": "Shares"
+         },
+         {
+          "fieldName": "price",
+          "displayName": "Price ₹"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "reason",
+          "displayName": "Reason"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Decisions"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 16,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "long-term-forecasts",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "forecast_trades",
+         "fields": [
+          {
+           "name": "made_on",
+           "expression": "`made_on`"
+          },
+          {
+           "name": "source",
+           "expression": "`source`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "forecast",
+           "expression": "`forecast`"
+          },
+          {
+           "name": "actual",
+           "expression": "`actual`"
+          },
+          {
+           "name": "in_band",
+           "expression": "`in_band`"
+          },
+          {
+           "name": "err_pct",
+           "expression": "`err_pct`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "made_on",
+          "displayName": "Made"
+         },
+         {
+          "fieldName": "source",
+          "displayName": "AI or shadow"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "forecast",
+          "displayName": "Forecast ₹"
+         },
+         {
+          "fieldName": "actual",
+          "displayName": "Actual ₹"
+         },
+         {
+          "fieldName": "in_band",
+          "displayName": "Inside the band"
+         },
+         {
+          "fieldName": "err_pct",
+          "displayName": "Miss %"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Forecast against what happened (comparison only)"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 23,
+      "width": 12,
+      "height": 6
+     }
+    }
+   ]
+  },
+  {
+   "name": "shadows",
+   "displayName": "Shadows",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "shadows-title",
+      "multilineTextboxSpec": {
+       "lines": [
+        "## Shadows\n",
+        "\n",
+        "Rule-based paper tests; they never touch a real trade.\n"
+       ]
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 2
+     }
+    },
+    {
+     "widget": {
+      "name": "shadows-board",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "shadow_board",
+         "fields": [
+          {
+           "name": "variant",
+           "expression": "`variant`"
+          },
+          {
+           "name": "family",
+           "expression": "`family`"
+          },
+          {
+           "name": "trades",
+           "expression": "`trades`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "avg_trade_rs",
+           "expression": "`avg_trade_rs`"
+          },
+          {
+           "name": "luck_line",
+           "expression": "`luck_line`"
+          },
+          {
+           "name": "status",
+           "expression": "`status`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "variant",
+          "displayName": "Shadow"
+         },
+         {
+          "fieldName": "family",
+          "displayName": "Family"
+         },
+         {
+          "fieldName": "trades",
+          "displayName": "Trades"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "avg_trade_rs",
+          "displayName": "Per trade",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "luck_line",
+          "displayName": "Luck line",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "status",
+          "displayName": "Status"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Intraday shadows, latest day"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 2,
+      "width": 12,
+      "height": 8
+     }
+    },
+    {
+     "widget": {
+      "name": "shadows-values",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "shadow_values",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "shadow",
+           "expression": "`shadow`"
+          },
+          {
+           "name": "kind",
+           "expression": "`kind`"
+          },
+          {
+           "name": "value",
+           "expression": "`value`"
+          },
+          {
+           "name": "gain_pct",
+           "expression": "`gain_pct`"
+          },
+          {
+           "name": "holdings",
+           "expression": "`holdings`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "day",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "shadow",
+          "displayName": "Shadow"
+         },
+         {
+          "fieldName": "kind",
+          "displayName": "Kind"
+         },
+         {
+          "fieldName": "value",
+          "displayName": "Value",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "gain_pct",
+          "displayName": "Gain %"
+         },
+         {
+          "fieldName": "holdings",
+          "displayName": "Holdings"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Swing and long-term shadows"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 10,
+      "width": 12,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "shadows-days",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "shadow_intraday",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "variant",
+           "expression": "`variant`"
+          },
+          {
+           "name": "trades",
+           "expression": "`trades`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "day",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "variant",
+          "displayName": "Shadow"
+         },
+         {
+          "fieldName": "trades",
+          "displayName": "Trades"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Intraday shadows by day"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 17,
+      "width": 12,
+      "height": 7
+     }
+    }
+   ]
+  },
+  {
+   "name": "markets",
+   "displayName": "Markets",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "markets-eq",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "eq_day",
+         "fields": [
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "close",
+           "expression": "`close`"
+          },
+          {
+           "name": "change_pct",
+           "expression": "`change_pct`"
+          },
+          {
+           "name": "turnover_cr",
+           "expression": "`turnover_cr`"
+          },
+          {
+           "name": "deliv_pct",
+           "expression": "`deliv_pct`"
+          },
+          {
+           "name": "hi52",
+           "expression": "`hi52`"
+          },
+          {
+           "name": "lo52",
+           "expression": "`lo52`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "close",
+          "displayName": "Close ₹"
+         },
+         {
+          "fieldName": "change_pct",
+          "displayName": "Change %"
+         },
+         {
+          "fieldName": "turnover_cr",
+          "displayName": "Turnover ₹ cr"
+         },
+         {
+          "fieldName": "deliv_pct",
+          "displayName": "Delivery %"
+         },
+         {
+          "fieldName": "hi52",
+          "displayName": "52-week high"
+         },
+         {
+          "fieldName": "lo52",
+          "displayName": "52-week low"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Stocks, last trading day"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 8
+     }
+    },
+    {
+     "widget": {
+      "name": "markets-deals",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "deals",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "kind",
+           "expression": "`kind`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "client",
+           "expression": "`client`"
+          },
+          {
+           "name": "side",
+           "expression": "`side`"
+          },
+          {
+           "name": "value_cr",
+           "expression": "`value_cr`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "day",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "kind",
+          "displayName": "Kind"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "client",
+          "displayName": "Client"
+         },
+         {
+          "fieldName": "side",
+          "displayName": "Side"
+         },
+         {
+          "fieldName": "value_cr",
+          "displayName": "Value ₹ cr"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Bulk and block deals"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 8,
+      "width": 6,
+      "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "markets-filings",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "filings",
+         "fields": [
+          {
+           "name": "filed_at",
+           "expression": "`filed_at`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "what",
+           "expression": "`what`"
+          },
+          {
+           "name": "detail",
+           "expression": "`detail`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "filed_at",
+          "displayName": "Filed"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "what",
+          "displayName": "What"
+         },
+         {
+          "fieldName": "detail",
+          "displayName": "Detail"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Filings, last 3 days"
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 8,
+      "width": 6,
+      "height": 7
+     }
+    }
+   ]
+  },
+  {
+   "name": "feed",
+   "displayName": "Feed",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "feed-messages",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "feed",
+         "fields": [
+          {
+           "name": "sent_at",
+           "expression": "`sent_at`"
+          },
+          {
+           "name": "text",
+           "expression": "`text`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "sent_at",
+          "displayName": "Sent"
+         },
+         {
+          "fieldName": "text",
+          "displayName": "Message"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Every Telegram message"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 12
+     }
+    }
+   ]
+  },
+  {
+   "name": "scorecard",
+   "displayName": "Scorecard",
+   "pageType": "PAGE_TYPE_CANVAS",
+   "layoutVersion": "GRID_V1",
+   "layout": [
+    {
+     "widget": {
+      "name": "score-calls",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "your_calls",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          },
+          {
+           "name": "rating",
+           "expression": "`rating`"
+          },
+          {
+           "name": "trades",
+           "expression": "`trades`"
+          },
+          {
+           "name": "won",
+           "expression": "`won`"
+          },
+          {
+           "name": "call_right_pct",
+           "expression": "`call_right_pct`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "pool",
+          "displayName": "Pool"
+         },
+         {
+          "fieldName": "rating",
+          "displayName": "Your call"
+         },
+         {
+          "fieldName": "trades",
+          "displayName": "Trades"
+         },
+         {
+          "fieldName": "won",
+          "displayName": "Won"
+         },
+         {
+          "fieldName": "call_right_pct",
+          "displayName": "Right %"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Your calls"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 0,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "score-council",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "council",
+         "fields": [
+          {
+           "name": "review_id",
+           "expression": "`review_id`"
+          },
+          {
+           "name": "ai_yes_pct",
+           "expression": "`ai_yes_pct`"
+          },
+          {
+           "name": "council_yes_pct",
+           "expression": "`council_yes_pct`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "review_id",
+          "displayName": "Trade"
+         },
+         {
+          "fieldName": "ai_yes_pct",
+          "displayName": "AI yes %"
+         },
+         {
+          "fieldName": "council_yes_pct",
+          "displayName": "Council yes %"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Council against the result"
+       }
+      }
+     },
+     "position": {
+      "x": 6,
+      "y": 0,
+      "width": 6,
+      "height": 5
+     }
+    },
+    {
+     "widget": {
+      "name": "score-forecasts",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "forecast_check",
+         "fields": [
+          {
+           "name": "pool",
+           "expression": "`pool`"
+          },
+          {
+           "name": "point",
+           "expression": "`point`"
+          },
+          {
+           "name": "n",
+           "expression": "`n`"
+          },
+          {
+           "name": "dir_pct",
+           "expression": "`dir_pct`"
+          },
+          {
+           "name": "band_pct",
+           "expression": "`band_pct`"
+          },
+          {
+           "name": "width_pct",
+           "expression": "`width_pct`"
+          },
+          {
+           "name": "miss_pct",
+           "expression": "`miss_pct`"
+          },
+          {
+           "name": "naive_pct",
+           "expression": "`naive_pct`"
+          },
+          {
+           "name": "beat_pct",
+           "expression": "`beat_pct`"
+          },
+          {
+           "name": "disagreed",
+           "expression": "`disagreed`"
+          },
+          {
+           "name": "forecast_right",
+           "expression": "`forecast_right`"
+          },
+          {
+           "name": "ai_right",
+           "expression": "`ai_right`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "pool",
+          "displayName": "Pool"
+         },
+         {
+          "fieldName": "point",
+          "displayName": "Point"
+         },
+         {
+          "fieldName": "n",
+          "displayName": "Scored"
+         },
+         {
+          "fieldName": "dir_pct",
+          "displayName": "Direction right %"
+         },
+         {
+          "fieldName": "band_pct",
+          "displayName": "Inside the band %"
+         },
+         {
+          "fieldName": "width_pct",
+          "displayName": "Band width %"
+         },
+         {
+          "fieldName": "miss_pct",
+          "displayName": "Typical miss %"
+         },
+         {
+          "fieldName": "naive_pct",
+          "displayName": "\"No change\" miss %"
+         },
+         {
+          "fieldName": "beat_pct",
+          "displayName": "Beat \"no change\" %"
+         },
+         {
+          "fieldName": "disagreed",
+          "displayName": "Disagreed with the AI"
+         },
+         {
+          "fieldName": "forecast_right",
+          "displayName": "Forecast right"
+         },
+         {
+          "fieldName": "ai_right",
+          "displayName": "AI right"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Forecast check, last 30 days (comparison only)"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 5,
+      "width": 12,
+      "height": 6
+     }
+    }
+   ]
+  }
+ ],
+ "uiSettings": {
+  "theme": {
+   "canvasBackgroundColor": {
+    "light": "#F5F5F5",
+    "dark": "#000000"
+   },
+   "widgetBackgroundColor": {
+    "light": "#FFFFFF",
+    "dark": "#121212"
+   },
+   "widgetBorderColor": {
+    "light": "#FFFFFF",
+    "dark": "#121212"
+   },
+   "fontColor": {
+    "light": "#111111",
+    "dark": "#F5F5F5"
+   },
+   "selectionColor": {
+    "light": "#15803D",
+    "dark": "#4ADE80"
+   },
+   "visualizationColors": [
+    "#2563EB",
+    "#D97706",
+    "#7C3AED",
+    "#0891B2",
+    "#DB2777",
+    "#64748B",
+    "#0D9488"
+   ],
+   "widgetHeaderAlignment": "LEFT"
+  }
+ }
+}
