@@ -103,3 +103,33 @@ class UntilGoLiveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShowRehearsalTest(unittest.TestCase):
+    """Until go-live the app, the live file, the forecasts and the lakehouse show the rehearsals (owner, 2 Dec)."""
+
+    def setUp(self):
+        self.base = storage.Local(tempfile.mkdtemp())
+        self.base.put("state/intraday.json", b'{"day": "2026-12-02", "balance": 1}')  # the old test ledger
+        self.base.put("rehearsal/state/intraday.json", b'{"day": "2026-12-02", "balance": 2}')
+        self.base.put("rehearsal/journal/2026-12-02.jsonl", b'{"event": "review"}\n')
+
+    def test_the_switch_picks_where_trading_state_is_read(self):
+        with mock.patch.dict(os.environ, {"UPX_SHOW_REHEARSAL": "1"}):
+            self.assertEqual(storage.get_json("state/intraday.json", store=storage.trading(self.base))["balance"], 2)
+            self.assertTrue(storage.showing_rehearsal())
+        with mock.patch.dict(os.environ, {"UPX_SHOW_REHEARSAL": ""}):
+            self.assertIs(storage.trading(self.base), self.base)
+            self.assertFalse(storage.showing_rehearsal())
+
+    def test_the_lakehouse_loads_the_rehearsal_journal_and_ledgers(self):
+        from datetime import date
+        from lakehouse import sync
+        with mock.patch.dict(os.environ, {"UPX_SHOW_REHEARSAL": "1"}):
+            out = sync.landing_files(self.base, date(2026, 12, 2), back_days=0)
+        self.assertIn("journal/2026-12-02.jsonl", out)
+        self.assertIn(b'"balance": 2', out["pools/2026-12-02-intraday.jsonl"])
+
+    def test_the_jobs_that_show_it_say_so_until_go_live(self):  # remove at go-live, with UPX_REHEARSAL
+        for wf in ("lakehouse.yml", "live.yml"):
+            self.assertIn('UPX_SHOW_REHEARSAL: "1"', (ROOT / ".github/workflows" / wf).read_text(), wf)

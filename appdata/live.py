@@ -58,7 +58,7 @@ def build(now, events, state, prices, previous, new_rows):
               "price": e.get("price"), "net_rs": e.get("net_rs"), "reason": e.get("reason"), "review_id": e.get("review_id"),
               "entry": e.get("entry"), "stop": e.get("stop"), "target": e.get("target")}
              for e in events if e.get("event") in SHOWN]
-    return {"day": day, "updated_at": now.isoformat(timespec="seconds"),
+    return {"day": day, "updated_at": now.isoformat(timespec="seconds"), "rehearsal": storage.showing_rehearsal(),
             "indices": {k: prices[k] for k in markets.INDICES if prices.get(k) is not None},
             "intraday": {"balance": state.get("balance"), "positions": held}, "events": shown, "forecasts": forecasts,
             "done": sorted(set(prev.get("done") or []) | {r["ref"] for r in new_rows})}
@@ -89,8 +89,9 @@ def run(now, state_store, app_store, query=sql.query, ux=upstox, tg=telegram):
     if not in_market(now):
         return {"skipped": f"{now:%a %H:%M} is outside market hours"}
     day = now.date()
-    events = _journal(state_store, day)
-    state = storage.get_json("state/intraday.json", store=state_store) or {}
+    trading = storage.trading(state_store)  # the rehearsal's ledger and journal until go-live
+    events = _journal(trading, day)
+    state = storage.get_json("state/intraday.json", store=trading) or {}
     previous = storage.get_json(LIVE, store=app_store)
     done = set((previous or {}).get("done") or []) if (previous or {}).get("day") == day.isoformat() else set()
     todo = items(ready(events, done))

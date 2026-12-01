@@ -26,6 +26,7 @@ header{background:var(--card);padding:12px 16px;position:sticky;top:0;z-index:5;
 h1{margin:0;font-size:19px;line-height:1.1;font-weight:700}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}.brand img{width:34px;height:34px;border-radius:9px}
 .upd{display:block;font-size:11px;color:var(--mute);margin-top:2px}
+.pill.amber{color:#B45309;background:color-mix(in srgb,#D97706 14%,transparent)}.pill.amber i{background:#D97706}:root[data-theme=dark] .pill.amber{color:#FBBF24}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:999px;padding:6px 10px;white-space:nowrap}
 .pill i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .icon{width:40px;height:40px;border-radius:50%;border:0;background:var(--soft);color:var(--fg);display:grid;place-items:center;cursor:pointer;padding:0}
@@ -141,6 +142,7 @@ const POOL = {intraday: "Intraday", swing: "Swing", long_term: "Long-term"};
 // ---- Live (appdata/live.py): in market hours the phone reads data/live.json every 60 s and lays it over the data --
 const istNow = () => new Date(Date.now() + 5.5 * 36e5);  // read with the getUTC... methods
 const istDay = () => istNow().toISOString().slice(0, 10);
+const rehearsing = () => !!((S.data && S.data.rehearsal) || (S.live && S.live.rehearsal));  // until go-live (Mon 7 Dec)
 const liveOn = () => !!(S.live && S.live.day === istDay() && Date.now() - new Date(S.live.updated_at) < 30 * 6e4);
 const LIVE_DS = {  // today's intraday events and live forecasts, newer than the last full update
   decisions: rows => S.live.events.slice().reverse().concat(rows.filter(r => !(r.pool === "intraday" && r.trade_date === S.live.day))),
@@ -620,12 +622,12 @@ function forecastChart(id, it) {
 function forecastCard(pool) {
   const items = forecastItems(pool);
   if (!items.length) return "";
-  const rows = items.map(it => {
+  const rows = items.map((it, i) => {
     const m = it.meta, last = (it.latest.length ? it.latest : it.first).slice(-1)[0] || {}, id = `fc-${pool}-${m.source}-${m.ref}`.replace(/[^\w-]/g, "_");
     const when = m.unit === "day" ? `by ${dm(last.x)}` : `by ${hm(last.x)}`;
     const sub = `${m.source === "shadow" ? "★ Shadow" : "AI"} ${m.side === "SELL" ? "sell" : "buy"}, ${m.unit === "day" ? "from " + dm(m.made_on) : "at " + hm(String(m.start_at).replace(" ", "T"))}; forecast ${rs(last.forecast, 2)} ${when}`;
     const chg = last.forecast != null && m.start_price ? (last.forecast / m.start_price - 1) * 100 : null;
-    return `<details class="fc"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>${row(`${esc(m.symbol)} ${link(m.symbol)}`, sub, pct(chg), cls(chg))}</summary>${forecastChart(id, it)}</details>`;
+    return `<details class="fc"${(S.open["lg:" + id + ":row"] ?? i === 0) ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${esc(m.symbol)} ${link(m.symbol)}`, sub, pct(chg), cls(chg))}</summary>${forecastChart(id, it)}</details>`;
   });
   return card("Forecasts", topN("fc" + pool, rows));
 }
@@ -709,7 +711,7 @@ function header() {
   const upd = !S.data ? "" : liveOn() ? `Live, ${hm(S.live.updated_at)}` : `Updated ${dm(S.data.updated_at)}, ${hm(S.data.updated_at)}`;
   const sub = S.tab === "stocks" ? `<div class="sub" role="group" aria-label="Stocks sections">${[["desk", "Desk"], ["intraday", "Intraday"], ["swing", "Swing"], ["long", "Long"]].map(([k, n]) => `<button data-sub="${k}" aria-pressed="${S.sub === k}">${n}</button>`).join("")}</div>` : "";
   return `<div class="hrow"><div class="brand"><img src="icon.svg" alt=""><div><h1>${title}</h1>${upd ? `<span class="upd">${esc(upd)}</span>` : ""}</div></div>
-    <div class="hrow"><span class="pill"><i></i>Paper money</span>
+    <div class="hrow"><span class="pill${rehearsing() ? " amber" : ""}"><i></i>${rehearsing() ? "Rehearsal" : "Paper money"}</span>
     <button class="icon" id="theme" aria-label="Switch to ${dark ? "light" : "dark"} theme">${dark  // like the old app: a sun in dark mode, a moon in light
       ? svgI('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 18, 2)
       : svgI('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', 18, 2)}</button></div></div>

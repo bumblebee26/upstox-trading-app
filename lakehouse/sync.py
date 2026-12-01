@@ -46,11 +46,11 @@ def _jsonl(rows):
 
 def landing_files(store, today, back_days=3):
     """{landing path: JSON-lines body} for today and the `back_days` days before."""
-    out = {}
+    out, trading = {}, storage.trading(store)  # the rehearsals' journals and ledgers until go-live
     for back in range(back_days + 1):
         day = (today - timedelta(days=back)).isoformat()
-        for key in store.list(f"journal/{day}"):
-            out[key] = store.get(key)
+        for key in trading.list(f"journal/{day}"):
+            out[key] = trading.get(key)
         feed = [storage.get_json(k, store=store) for k in store.list(f"feed/{day}/")]
         if feed:
             out[f"feed/{day}.jsonl"] = _jsonl(feed)
@@ -82,7 +82,7 @@ def landing_files(store, today, back_days=3):
              "holdings": len(led.get("holdings") or {}), "closed": len(led.get("closed") or [])}
             for i, led in sorted(book["ledgers"].items()))
     for pool in POOLS:
-        st = storage.get_json(f"state/{pool}.json", store=store)
+        st = storage.get_json(f"state/{pool}.json", store=trading)
         if st and st.get("day"):
             out[f"pools/{st['day']}-{pool}.jsonl"] = _jsonl([
                 {"day": st["day"], "pool": pool, "balance": st.get("balance"),
