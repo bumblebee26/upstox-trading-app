@@ -69,7 +69,7 @@ Exit variants X2-X7 run on the four core entries E02, E04, E05, E09 (24 variants
 ### 1c. Regime overlays (on E02, E04, E05, E09; 12 variants)
 | ID | Only trade when |
 |---|---|
-| O1 | India VIX's previous close is under 20 |
+| O1 | India VIX's previous close is under 20. India VIX is the swing the market expects in the Nifty 50 over the next 30 days, as a yearly %: under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful |
 | O2 | Longs: Nifty 50 above its 200-day average; shorts: below |
 | O3 | Nifty 50 since the open is moving the same way as the trade |
 
@@ -107,8 +107,12 @@ charges with the DP charge on sells; idle cash stays cash.
 | S24 | Big buyers | A bulk or block BUY of ₹5 crore or more, then the next 2 closes above the deal price; stop at the deal price; trail 2 ATR; out after 20 days. Promoter and insider buying is left out: those disclosures come from an NSE feed we don't fetch |
 | S25 | Long build-up in stock futures | Price and futures open interest both up 2 days in a row (information only; no futures trades) |
 
-Exit variants for swing (on S01, S02, S05): chandelier exit (3 ATR under the highest high), parabolic SAR,
-time stop at 10 days.
+Exit variants for swing (on S01, S02, S05; 9 variants, named like S01-CH):
+| ID | Exit |
+|---|---|
+| CH | Chandelier exit: the stop trails 3 ATR under the highest high |
+| SAR | Out when the parabolic SAR turns down |
+| T10 | Time stop: out after 10 days |
 
 ## 3. Long-term (built in PR 8, except L11-L14)
 Common: pool ₹1,00,000; at most 10 holdings, at most 15% each, at most 2 per industry; rebalance after the

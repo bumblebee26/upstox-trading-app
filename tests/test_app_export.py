@@ -75,6 +75,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(desk["markets"][0]["item"], "petrol")
         self.assertIn("data_freshness", desk["datasets"])
         self.assertEqual(desk["failed"], ["markets: cng"])
+        self.assertIn("Stop:", desk["rules"]["E02-X1"]["rule"])  # the Shadows page's rules (shadows/rules.py)
         self.assertEqual(out["failed"], desk["failed"])
         listed = storage.get_json("app/data/stocks.json", store=self.app)
         self.assertEqual(listed["stocks"][0]["s"], "SBIN")

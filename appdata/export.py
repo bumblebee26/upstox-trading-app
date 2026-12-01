@@ -17,6 +17,7 @@ from pathlib import Path
 
 from appdata import markets, sql, state, stocks
 from core import http, storage, upstox
+from shadows import rules
 
 IST = timezone(timedelta(hours=5, minutes=30))
 QUERIES = Path(__file__).parent / "queries"
@@ -85,7 +86,7 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     payload = {"updated_at": datetime.now(IST).isoformat(timespec="seconds"), "datasets": datasets,
                "markets": markets.rows(book), "pools": pools, "charts": charts,
                "world": {"days": globe.get("days", []), "series": globe.get("series", {})}, "failed": failed,
-               "rehearsal": storage.showing_rehearsal()}
+               "rehearsal": storage.showing_rehearsal(), "rules": rules.all_rules()}
     storage.put_json(DESK, payload, store=app)
     return {"datasets": len(datasets), "markets": len(payload["markets"]), "failed": failed}
 

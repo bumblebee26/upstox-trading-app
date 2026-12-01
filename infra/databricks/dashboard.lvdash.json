@@ -215,6 +215,130 @@
     "-- How often the owner's thumbs-up and thumbs-down were right, by pool.\n",
     "SELECT pool, rating, trades, won, net_rs, call_right_pct FROM upx.gold.your_calls\n"
    ]
+  },
+  {
+   "name": "shadow_rules",
+   "displayName": "Shadow rules",
+   "queryLines": [
+    "-- Each shadow's rule, from docs/STRATEGIES.md (shadows/rules.py); rebuilt with python -m appdata.dashboard.\n",
+    "SELECT * FROM VALUES\n",
+    "  ('A01', 'AI vs rules', 'AI entries, rule exits', 'The AI\\'s real intraday entries with exit X1 (rules manage the exit): the next 1-minute open after the real fill, the stop the AI reviewed.'),\n",
+    "  ('A02', 'AI vs rules', 'AI entries, rule exits', 'The AI\\'s real intraday entries with exit X3.'),\n",
+    "  ('B01-long', 'benchmarks', 'NIFTYBEES bought on day 1 and held', ''),\n",
+    "  ('B01-swing', 'benchmarks', 'NIFTYBEES bought on day 1 and held', ''),\n",
+    "  ('B02-long', 'benchmarks', 'NIFTYBEES monthly SIP (a twelfth of the pool on the first trading day of each month, so fully in after a year)', ''),\n",
+    "  ('B02-swing', 'benchmarks', 'NIFTYBEES monthly SIP (a twelfth of the pool on the first trading day of each month, so fully in after a year)', ''),\n",
+    "  ('E01-X1', 'intraday entries', 'Opening range breakout 5', 'Close above the 09:15-09:20 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop, or target at 2R (default).'),\n",
+    "  ('E02-O1', 'intraday overlays', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop, or target at 2R (default). Only trade when India VIX\\'s previous close is under 20. India VIX is the swing the market expects in the Nifty 50 over the next 30 days, as a yearly %: under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful.'),\n",
+    "  ('E02-O2', 'intraday overlays', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop, or target at 2R (default). Only trade when longs: Nifty 50 above its 200-day average; shorts: below.'),\n",
+    "  ('E02-O3', 'intraday overlays', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop, or target at 2R (default). Only trade when Nifty 50 since the open is moving the same way as the trade.'),\n",
+    "  ('E02-X1', 'intraday entries', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop, or target at 2R (default).'),\n",
+    "  ('E02-X2', 'intraday exits', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: target at 1.5R.'),\n",
+    "  ('E02-X3', 'intraday exits', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: no target; from +1R the stop trails 1R behind the best price.'),\n",
+    "  ('E02-X4', 'intraday exits', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop to breakeven at +1R, target 2R.'),\n",
+    "  ('E02-X5', 'intraday exits', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: time stop: out after 60 minutes if the target isn\\'t hit.'),\n",
+    "  ('E02-X6', 'intraday exits', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop only, held to 15:10.'),\n",
+    "  ('E02-X7', 'intraday exits', 'Opening range breakout 15', 'Close above the 09:15-09:30 high, volume up. Stop: range low (at most 1.5 ATR). Exit: out on the first 5-minute close back through VWAP.'),\n",
+    "  ('E03-X1', 'intraday entries', 'Opening range breakout 30', 'Close above the 09:15-09:45 high, volume up. Stop: range low (at most 1.5 ATR). Exit: stop, or target at 2R (default).'),\n",
+    "  ('E04-O1', 'intraday overlays', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: stop, or target at 2R (default). Only trade when India VIX\\'s previous close is under 20. India VIX is the swing the market expects in the Nifty 50 over the next 30 days, as a yearly %: under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful.'),\n",
+    "  ('E04-O2', 'intraday overlays', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: stop, or target at 2R (default). Only trade when longs: Nifty 50 above its 200-day average; shorts: below.'),\n",
+    "  ('E04-O3', 'intraday overlays', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: stop, or target at 2R (default). Only trade when Nifty 50 since the open is moving the same way as the trade.'),\n",
+    "  ('E04-X1', 'intraday entries', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E04-X2', 'intraday exits', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: target at 1.5R.'),\n",
+    "  ('E04-X3', 'intraday exits', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: no target; from +1R the stop trails 1R behind the best price.'),\n",
+    "  ('E04-X4', 'intraday exits', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: stop to breakeven at +1R, target 2R.'),\n",
+    "  ('E04-X5', 'intraday exits', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: time stop: out after 60 minutes if the target isn\\'t hit.'),\n",
+    "  ('E04-X6', 'intraday exits', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: stop only, held to 15:10.'),\n",
+    "  ('E04-X7', 'intraday exits', 'VWAP reclaim / loss', 'Previous close under VWAP, this close above it, volume up. Stop: lowest low of the last 3 bars. Exit: out on the first 5-minute close back through VWAP.'),\n",
+    "  ('E05-O1', 'intraday overlays', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: stop, or target at 2R (default). Only trade when India VIX\\'s previous close is under 20. India VIX is the swing the market expects in the Nifty 50 over the next 30 days, as a yearly %: under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful.'),\n",
+    "  ('E05-O2', 'intraday overlays', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: stop, or target at 2R (default). Only trade when longs: Nifty 50 above its 200-day average; shorts: below.'),\n",
+    "  ('E05-O3', 'intraday overlays', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: stop, or target at 2R (default). Only trade when Nifty 50 since the open is moving the same way as the trade.'),\n",
+    "  ('E05-X1', 'intraday entries', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E05-X2', 'intraday exits', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: target at 1.5R.'),\n",
+    "  ('E05-X3', 'intraday exits', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: no target; from +1R the stop trails 1R behind the best price.'),\n",
+    "  ('E05-X4', 'intraday exits', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: stop to breakeven at +1R, target 2R.'),\n",
+    "  ('E05-X5', 'intraday exits', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: time stop: out after 60 minutes if the target isn\\'t hit.'),\n",
+    "  ('E05-X6', 'intraday exits', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: stop only, held to 15:10.'),\n",
+    "  ('E05-X7', 'intraday exits', 'Previous day high / low break', 'First close above yesterday\\'s high. Stop: this bar\\'s low. Exit: out on the first 5-minute close back through VWAP.'),\n",
+    "  ('E06-X1', 'intraday entries', 'Gap and go', 'Gap up 1%+, first close above the 15-minute range high. Stop: 15-minute range low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E07-X1', 'intraday entries', 'Gap fade', 'Gap down 3%+ that closes back above the 15-minute range high before 11:00 (shorts: the old gap-up fade). Stop: day low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E08-X1', 'intraday entries', 'Opening drive', 'First 15 minutes up 1%+, closing in the top fifth of the range: enter at 09:30. Stop: 15-minute range midpoint. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E09-O1', 'intraday overlays', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: stop, or target at 2R (default). Only trade when India VIX\\'s previous close is under 20. India VIX is the swing the market expects in the Nifty 50 over the next 30 days, as a yearly %: under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful.'),\n",
+    "  ('E09-O2', 'intraday overlays', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: stop, or target at 2R (default). Only trade when longs: Nifty 50 above its 200-day average; shorts: below.'),\n",
+    "  ('E09-O3', 'intraday overlays', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: stop, or target at 2R (default). Only trade when Nifty 50 since the open is moving the same way as the trade.'),\n",
+    "  ('E09-X1', 'intraday entries', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E09-X2', 'intraday exits', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: target at 1.5R.'),\n",
+    "  ('E09-X3', 'intraday exits', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: no target; from +1R the stop trails 1R behind the best price.'),\n",
+    "  ('E09-X4', 'intraday exits', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: stop to breakeven at +1R, target 2R.'),\n",
+    "  ('E09-X5', 'intraday exits', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: time stop: out after 60 minutes if the target isn\\'t hit.'),\n",
+    "  ('E09-X6', 'intraday exits', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: stop only, held to 15:10.'),\n",
+    "  ('E09-X7', 'intraday exits', 'First pullback', 'Close above a rising EMA 20 with EMA 9 above it; a bar touches EMA 9 or VWAP and closes up. Stop: that bar\\'s low. Exit: out on the first 5-minute close back through VWAP.'),\n",
+    "  ('E10-X1', 'intraday entries', 'Inside bar breakout', 'Close above the mother bar, EMA 20 rising. Stop: mother bar low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E11-X1', 'intraday entries', 'NR7 day breakout', 'Yesterday was the narrowest of 7 days; close above yesterday\\'s high. Stop: yesterday\\'s midpoint. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E12-X1', 'intraday entries', 'Camarilla L3 fade', 'Low under L3, close back above it. Stop: l4. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E13-X1', 'intraday entries', 'Camarilla H4 break', 'Close above H4. Stop: h3. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E14-X1', 'intraday entries', 'Pivot bounce', 'Low touches S1 (within 0.1%), close above S1. Stop: 0.3% under S1. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E15-X1', 'intraday entries', 'RSI(2) extreme', '5-minute RSI(2) under 5 while the close is above the daily EMA 20; target VWAP (no R:R rule). Stop: 1 ATR. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E16-X1', 'intraday entries', 'EMA 9/20 cross', 'EMA 9 crosses above EMA 20 with ADX over 20. Stop: this bar\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E17-X1', 'intraday entries', 'Supertrend flip', 'Supertrend (10, 3) turns up. Stop: supertrend line. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E18-X1', 'intraday entries', 'Bollinger squeeze breakout', 'Band width in the lowest fifth of today\\'s bars, then a close above the upper band. Stop: middle band. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E19-X1', 'intraday entries', 'Volume spike', 'Volume 3x average, close in the top quarter of the bar, bar up 0.5%+. Stop: this bar\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E20-X1', 'intraday entries', 'Strength vs sector', 'After 10:00, the stock is 1%+ ahead of its sector index since the open and above VWAP. Stop: VWAP minus 0.2%. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E21-X1', 'intraday entries', 'Reversal candle at support', 'Bullish engulfing, hammer or morning star within 0.3% of yesterday\\'s low, VWAP lower band, S1, L3 or the value-area low. Stop: pattern low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E22-X1', 'intraday entries', 'Round-number break', 'Close crosses above a round number, volume up. Stop: this bar\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E23-X1', 'intraday entries', 'Value-area break', 'After 10:30, close above today\\'s value-area high. Stop: point of control. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E24-X1', 'intraday entries', 'Lag behind the index', 'Nifty up 0.5%+ since the open, the stock flat or down but above VWAP, close above the last bar\\'s high. Stop: day low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E25-X1', 'intraday entries', 'Fibonacci pullback', 'After a 1%+ morning move up, price pulls back to 61.8% of it and closes up. Stop: 78.6% level. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E26-X1', 'intraday entries', 'Heikin-Ashi trend', 'Three green Heikin-Ashi bars with no lower wick, above EMA 20. Stop: third bar\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E27-X1', 'intraday entries', 'Bull flag break', '`bull_flag` (core/patterns.py) on 5-minute bars and a close above the flag high. Stop: flag low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E28-X1', 'intraday entries', 'Triangle breakout', '`triangle` on 5-minute bars, then a close above its high, volume up. Stop: triangle low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E29-X1', 'intraday entries', 'Marubozu continuation', 'Bullish marubozu above VWAP with volume up. Stop: bar midpoint. Exit: stop, or target at 2R (default).'),\n",
+    "  ('E30-X1', 'intraday entries', 'Three white soldiers', '`three_white_soldiers` above EMA 20. Stop: first soldier\\'s low. Exit: stop, or target at 2R (default).'),\n",
+    "  ('L01', 'long-term', 'Quality (old shadow)', 'ROCE 15%+, debt under 0.5x equity, positive operating cash flow 3 of 4 years, 10%+ revenue and profit growth over 3 years, P/E in the cheaper half; top 10. The debt check is not applied yet (no debt ratio in the Upstox data).'),\n",
+    "  ('L02', 'long-term', 'Momentum 30 (old shadow)', 'Top 10 (the pool\\'s cap) by 6- and 12-month return per unit of volatility (the Nifty Momentum 30 method), profitable companies only. The debt check is not applied yet.'),\n",
+    "  ('L03', 'long-term', 'Concentrated momentum (old shadow)', 'Top 5 of L02.'),\n",
+    "  ('L04', 'long-term', 'Value', 'Lowest P/E among stocks with ROCE 15%+.'),\n",
+    "  ('L05', 'long-term', 'Growth at a reasonable price', 'PEG under 1 with profit growth 15%+.'),\n",
+    "  ('L06', 'long-term', 'Magic Formula', 'Rank by earnings yield plus return on capital; top 10.'),\n",
+    "  ('L07', 'long-term', 'Dividend yield', 'Top dividend yields over the last 12 months. The payout check is not applied yet.'),\n",
+    "  ('L08', 'long-term', 'Low volatility', 'Lowest 1-year volatility among quality stocks.'),\n",
+    "  ('L09', 'long-term', 'Quality + momentum', 'L01\\'s list ranked by 6-month return.'),\n",
+    "  ('L10', 'long-term', 'Shareholding changes', 'Promoter or FII holding up 1 percentage point or more over the last quarter.'),\n",
+    "  ('L15', 'long-term', 'Equal-weight Nifty Next 50', 'Hold all 50 equally; rebalance in January, April, July and October.'),\n",
+    "  ('L16', 'long-term', 'Equal-weight Nifty 50', 'Hold all 50 equally; rebalance in January, April, July and October.'),\n",
+    "  ('S01', 'swing', 'Momentum (the old live rules)', 'Top 7 momentum ranks (trader/rank.py); stop 2 ATR, trail 2 ATR under the highest close; out after 20 days. The old boost for a fresh positive filing is left out: calling a filing positive needs judgment, and shadows are plain rules.'),\n",
+    "  ('S01-CH', 'swing exits', 'Momentum (the old live rules)', 'Top 7 momentum ranks (trader/rank.py); stop 2 ATR, trail 2 ATR under the highest close; out after 20 days. The old boost for a fresh positive filing is left out: calling a filing positive needs judgment, and shadows are plain rules. Exit instead: chandelier exit: the stop trails 3 ATR under the highest high.'),\n",
+    "  ('S01-SAR', 'swing exits', 'Momentum (the old live rules)', 'Top 7 momentum ranks (trader/rank.py); stop 2 ATR, trail 2 ATR under the highest close; out after 20 days. The old boost for a fresh positive filing is left out: calling a filing positive needs judgment, and shadows are plain rules. Exit instead: out when the parabolic SAR turns down.'),\n",
+    "  ('S01-T10', 'swing exits', 'Momentum (the old live rules)', 'Top 7 momentum ranks (trader/rank.py); stop 2 ATR, trail 2 ATR under the highest close; out after 20 days. The old boost for a fresh positive filing is left out: calling a filing positive needs judgment, and shadows are plain rules. Exit instead: time stop: out after 10 days.'),\n",
+    "  ('S02', 'swing', '52-week-high breakout', 'Close at a new 52-week high on 1.5x volume; stop 2 ATR; trail 2 ATR; out after 20 days.'),\n",
+    "  ('S02-CH', 'swing exits', '52-week-high breakout', 'Close at a new 52-week high on 1.5x volume; stop 2 ATR; trail 2 ATR; out after 20 days. Exit instead: chandelier exit: the stop trails 3 ATR under the highest high.'),\n",
+    "  ('S02-SAR', 'swing exits', '52-week-high breakout', 'Close at a new 52-week high on 1.5x volume; stop 2 ATR; trail 2 ATR; out after 20 days. Exit instead: out when the parabolic SAR turns down.'),\n",
+    "  ('S02-T10', 'swing exits', '52-week-high breakout', 'Close at a new 52-week high on 1.5x volume; stop 2 ATR; trail 2 ATR; out after 20 days. Exit instead: time stop: out after 10 days.'),\n",
+    "  ('S03', 'swing', '20-day breakout (Donchian)', 'Close above the 20-day high; exit on a close under the 10-day low.'),\n",
+    "  ('S04', 'swing', 'Turtle 55-day', 'Close above the 55-day high; exit under the 20-day low.'),\n",
+    "  ('S05', 'swing', 'Pullback to EMA 20', 'Uptrend (above EMA 50 and 200), the day\\'s low touches EMA 20 and it closes above it and up on the day; stop the 5-day low; trail 2 ATR; out after 20 days.'),\n",
+    "  ('S05-CH', 'swing exits', 'Pullback to EMA 20', 'Uptrend (above EMA 50 and 200), the day\\'s low touches EMA 20 and it closes above it and up on the day; stop the 5-day low; trail 2 ATR; out after 20 days. Exit instead: chandelier exit: the stop trails 3 ATR under the highest high.'),\n",
+    "  ('S05-SAR', 'swing exits', 'Pullback to EMA 20', 'Uptrend (above EMA 50 and 200), the day\\'s low touches EMA 20 and it closes above it and up on the day; stop the 5-day low; trail 2 ATR; out after 20 days. Exit instead: out when the parabolic SAR turns down.'),\n",
+    "  ('S05-T10', 'swing exits', 'Pullback to EMA 20', 'Uptrend (above EMA 50 and 200), the day\\'s low touches EMA 20 and it closes above it and up on the day; stop the 5-day low; trail 2 ATR; out after 20 days. Exit instead: time stop: out after 10 days.'),\n",
+    "  ('S06', 'swing', 'Pullback to EMA 50', 'As S05 at EMA 50.'),\n",
+    "  ('S07', 'swing', 'RSI(2) mean reversion', 'Above EMA 200, RSI(2) under 10; exit when the close is above the 5-day average.'),\n",
+    "  ('S08', 'swing', 'Bollinger mean reversion', 'Above EMA 200, close under the lower band; exit at the middle band.'),\n",
+    "  ('S09', 'swing', 'MACD cross', 'MACD crosses above its signal while above EMA 50; exit on the opposite cross.'),\n",
+    "  ('S10', 'swing', 'Golden cross', 'EMA 50 crosses above EMA 200; exit on the opposite cross.'),\n",
+    "  ('S11', 'swing', 'Tight base', '20-day range at most 10% of the price, within 5% of the 52-week high, close above the 20-day high on 1.5x volume; stop the 20-day low; trail 2 ATR; out after 20 days.'),\n",
+    "  ('S12', 'swing', 'Post-results drift', 'On the board meeting\\'s day (NSE results calendar) or the next trading day (results often come after the close): opens 3%+ above yesterday\\'s close and closes above its open; stop under that day\\'s low; out after 20 days.'),\n",
+    "  ('S13', 'swing', 'Delivery build-up', 'Delivery % (NSE bhavcopy) above its own 20-day average on each of the last 3 days, while the close rose each of those days; stop 2 ATR; trail 2 ATR; out after 20 days. Needs 23 trading days of saved files (first signals about 30 Dec 2026).'),\n",
+    "  ('S14', 'swing', 'Sector rotation', 'Buy the 2 strongest stocks of the 2 strongest sectors over 1 month; rebalance weekly.'),\n",
+    "  ('S15', 'swing', 'Relative strength rank', 'Top 7 by 3-month return relative to Nifty; rebalance weekly.'),\n",
+    "  ('S16', 'swing', 'News breakout (old shadow)', 'Filing within 2 days, close above the 20-day high on 2x volume, up 2%+, above EMA 50; stop 5-day low (at most 8%); target 2R; 10 days.'),\n",
+    "  ('S17', 'swing', 'Technical scanner (old shadow)', 'Above EMA 20/50/200, RSI 50-65, MACD above signal, ADX over 20 and rising, volume 1.5x; stop the 10-day low; target 2R; out after 15 days.'),\n",
+    "  ('S18', 'swing', 'Concentrated momentum (old shadow)', 'Top 3 of S01 at 3% risk.'),\n",
+    "  ('S20', 'swing', 'Weinstein stage 2', 'Close above a rising 30-week average after a base; exit under the average.'),\n",
+    "  ('S21', 'swing', 'Ichimoku', 'Close above the cloud with Tenkan over Kijun; exit under the Kijun.'),\n",
+    "  ('S22', 'swing', 'Elder triple screen', 'Weekly trend up (MACD histogram rising), daily RSI(14) crosses back above 30; stop 2 ATR; trail 2 ATR; out after 10 days.'),\n",
+    "  ('S24', 'swing', 'Big buyers', 'A bulk or block BUY of ₹5 crore or more, then the next 2 closes above the deal price; stop at the deal price; trail 2 ATR; out after 20 days. Promoter and insider buying is left out: those disclosures come from an NSE feed we don\\'t fetch.')\n",
+    "AS t(shadow, family, name, rule)\n"
+   ]
   }
  ],
  "pages": [
@@ -2845,6 +2969,72 @@
       "y": 17,
       "width": 12,
       "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "shadows-rules",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "shadow_rules",
+         "fields": [
+          {
+           "name": "shadow",
+           "expression": "`shadow`"
+          },
+          {
+           "name": "family",
+           "expression": "`family`"
+          },
+          {
+           "name": "name",
+           "expression": "`name`"
+          },
+          {
+           "name": "rule",
+           "expression": "`rule`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "shadow",
+          "displayName": "Shadow"
+         },
+         {
+          "fieldName": "family",
+          "displayName": "Family"
+         },
+         {
+          "fieldName": "name",
+          "displayName": "Name"
+         },
+         {
+          "fieldName": "rule",
+          "displayName": "Rule"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "What each shadow does"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 24,
+      "width": 12,
+      "height": 10
      }
     }
    ]

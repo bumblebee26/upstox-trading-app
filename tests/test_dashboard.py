@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from appdata import dashboard
+from shadows import rules
 
 ROOT = Path(__file__).resolve().parent.parent
 # Each query's columns, as the warehouse returned them on 2 Dec (scripts run against the real tables).
@@ -23,6 +24,7 @@ COLUMNS = {
     "pool_days": "day pool balance starting_capital realized_today open_positions",
     "shadow_board": "day variant family trades net_rs avg_trade_rs luck_line status",
     "shadow_intraday": "day variant net_rs trades",
+    "shadow_rules": "shadow family name rule",
     "shadow_values": "day shadow kind capital value gain_rs gain_pct holdings closed_trades",
     "timeline": "trade_date pool symbol review_id net_rs facts_s ai_decide_s council_s approval approval_s placing_s fill_s "
                 "hold_min total_min",
@@ -45,10 +47,12 @@ class DashboardTest(unittest.TestCase):
     def test_every_dataset_the_app_reads_is_in_the_dashboard(self):
         app = set(re.findall(r'ds\("([a-z_]+)"\)', (ROOT / "app" / "index.html").read_text()))
         self.assertEqual(app - self.names, set())
-        self.assertEqual(self.names, {p.stem for p in (ROOT / "appdata" / "queries").glob("*.sql")})
+        self.assertEqual(self.names, {p.stem for p in (ROOT / "appdata" / "queries").glob("*.sql")} | {"shadow_rules"})
 
     def test_the_datasets_are_the_query_files_word_for_word(self):
         for ds in self.d["datasets"]:
+            if ds["name"] == "shadow_rules":  # built from docs/STRATEGIES.md, not a query file
+                continue
             text = (ROOT / "appdata" / "queries" / f"{ds['name']}.sql").read_text()
             self.assertEqual("".join(ds["queryLines"]), text)
             self.assertTrue(all(line.endswith("\n") for line in ds["queryLines"]))  # lines are joined as they are
@@ -88,6 +92,17 @@ class DashboardTest(unittest.TestCase):
             p = next(x for x in self.d["pages"] if x["name"] == page)
             f = next(i["widget"] for i in p["layout"] if i["widget"].get("spec", {}).get("widgetType") == "filter-single-select")
             self.assertEqual(f["spec"]["selection"]["defaultSelection"]["values"]["values"], [{"value": pool}])
+
+    def test_the_rules_dataset_lists_every_shadow_with_its_rule(self):
+        ds = next(d for d in self.d["datasets"] if d["name"] == "shadow_rules")
+        text = "".join(ds["queryLines"])
+        self.assertTrue(all(line.endswith("\n") for line in ds["queryLines"]))
+        for name in rules.all_rules():
+            self.assertIn(f"('{name}', ", text)
+        self.assertIn("India VIX\\'s previous close", text)  # quotes are escaped for Databricks SQL
+        self.assertTrue(text.rstrip().endswith("AS t(shadow, family, name, rule)"))
+        p = next(x for x in self.d["pages"] if x["name"] == "shadows")
+        self.assertIn("shadows-rules", [i["widget"]["name"] for i in p["layout"]])
 
     def test_the_committed_file_is_up_to_date(self):  # run: python -m appdata.dashboard
         self.assertEqual(json.loads(dashboard.FILE.read_text()), self.d)
