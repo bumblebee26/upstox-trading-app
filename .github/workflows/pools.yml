@@ -33,6 +33,10 @@ jobs:
       WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 4 * * 6' && '10:00-14:00' || '15:45-23:30') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       UPX_DATA_DIR: data
+      # Rehearsal until the fresh start (Mon 7 Dec, owner's Plan B): live data, but every write goes under
+      # rehearsal/ in the state bucket and Telegram is kept in a log (core/storage.py, trader/telegram.py).
+      # Remove this line at go-live.
+      UPX_REHEARSAL: "1"
       AWS_REGION: ap-southeast-2
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -58,10 +62,11 @@ jobs:
             case "$pool" in swing|long_term) ;; *) echo "unknown pool $pool"; exit 1 ;; esac
             if python scripts/claim_session.py "$pool" ${WINDOW:+--window "$WINDOW"}; then
               python -m trader.pools "$pool" || status=1
+              if [ -n "$UPX_REHEARSAL" ]; then python scripts/rehearsal_report.py "$pool" || true; fi
             fi
           done
           exit $status
 
       - name: Tell Telegram if a pool failed
         if: failure()
-        run: python -c "from trader import telegram; telegram.send('⚠️ The pools job ($POOLS) stopped with an error; check the Actions log. Holdings keep their stops.')"
+        run: python -c "from trader import telegram; telegram.notify('⚠️ The pools job ($POOLS) stopped with an error; check the Actions log. Holdings keep their stops.')"

@@ -139,14 +139,11 @@ locals {
   }
 }
 
-# Trading is off until go-live (owner, 27 Nov; the briefs and lakehouse jobs run again from 1 Dec). These
-# schedules stay DISABLED; remove a name from this list to start it.
+# Trading is off until go-live (owner, 27 Nov). From 2 Dec the sessions and pools run as rehearsals (UPX_REHEARSAL
+# in their workflows: live data, nothing real written) until the fresh start, Mon 7 Dec. These schedules stay
+# DISABLED; remove a name from this list to start it.
 locals {
   trading_off = [
-    "upx-morning-session",
-    "upx-afternoon-session",
-    "upx-pools-daily",
-    "upx-long-term-weekly",
     "upx-lakehouse-midday",
     "upx-lakehouse-close",
   ]

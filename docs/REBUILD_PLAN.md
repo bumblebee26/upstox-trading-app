@@ -133,6 +133,13 @@ schedules (`local.trading_off` in `infra/aws/kicker.tf`), their two workflows an
 morning brief, NSE evening files, lakehouse jobs, shadows and the Telegram responder run again.
 Everything is built and tested first; then the system starts fresh.
 
+**Rehearsals (owner, 1 Dec: Plan B).** From 2 Dec until the fresh start, the trading sessions and pools run on
+their normal schedules as rehearsals: live data and the real AI, but `UPX_REHEARSAL` in both workflows sends every
+write (ledgers, journal, claims, feed, session records) under `rehearsal/` in the state bucket and keeps Telegram
+in a log (`rehearsal/telegram-log/`). The real ledgers are never touched, nothing reaches the owner except one
+"Rehearsal:" line per session or pool (`scripts/rehearsal_report.py`) and failure alerts, and the guardian stays
+off. Go-live removes the two `UPX_REHEARSAL` lines (and the test that requires them).
+
 **Stage 1: fixes (from 27 Nov)**
 | # | Fix |
 |---|---|
