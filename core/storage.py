@@ -70,7 +70,33 @@ class S3:
             raise
 
 
+class Prefixed:
+    """Another store with every key under a prefix. Rehearsals (UPX_REHEARSAL) write under rehearsal/ in the
+    same bucket, so the real ledgers, journal, claims and feed are never touched."""
+
+    def __init__(self, store, prefix):
+        self.store, self.prefix = store, prefix
+
+    def get(self, key):
+        return self.store.get(self.prefix + key)
+
+    def put(self, key, body):
+        self.store.put(self.prefix + key, body)
+
+    def list(self, prefix):
+        return [k[len(self.prefix):] for k in self.store.list(self.prefix + prefix)]
+
+    def claim(self, key):
+        return self.store.claim(self.prefix + key)
+
+
+REHEARSAL = "rehearsal/"
 _backend = None
+
+
+def rehearsal():
+    """True in a rehearsal run: live data, nothing real written, Telegram captured (trader/telegram.py)."""
+    return bool(os.environ.get("UPX_REHEARSAL"))
 
 
 def backend():
@@ -78,6 +104,8 @@ def backend():
     if _backend is None:
         bucket = os.environ.get("UPX_STATE_BUCKET")
         _backend = S3(bucket) if bucket else Local(os.environ.get("UPX_DATA_DIR", "data"))
+        if rehearsal():
+            _backend = Prefixed(_backend, REHEARSAL)
     return _backend
 
 

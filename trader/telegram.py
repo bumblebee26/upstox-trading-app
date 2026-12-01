@@ -2,9 +2,14 @@
 to the state bucket under feed/<day>/ for the app's Feed tab.
 
 Until switch-over this is the second bot (/upx/telegram-bot-token-v2); UPX_TELEGRAM_TOKEN_PARAM changes it.
+In a rehearsal (UPX_REHEARSAL) nothing is sent: each message is kept under telegram-log/<day>/ in the
+rehearsal store, no updates come in (auto mode places the would-be trades), and only notify() reaches the
+owner, marked "Rehearsal:".
 """
+import itertools
 import json
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 from core import http, ssm, storage
@@ -33,7 +38,30 @@ def _markup(buttons):
     return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]}
 
 
+_ids = itertools.count(1)
+
+
+def _capture(kind, **fields):
+    """A rehearsal's message, kept in the log instead of sent; returns a stand-in message id."""
+    mid = next(_ids)
+    now = datetime.now(IST)
+    storage.put_json(f"telegram-log/{now:%Y-%m-%d}/{now:%H%M%S}-{mid:04d}.json",
+                     {"kind": kind, "ts": now.isoformat(timespec="seconds"), "id": mid, **fields})
+    return mid
+
+
+def notify(text):
+    """A message that always reaches the owner (rehearsal summaries and failures), marked in a rehearsal."""
+    return _send(("Rehearsal: " if storage.rehearsal() else "") + text)
+
+
 def send(text, buttons=None, reply_to=None, now_ist=None):
+    if storage.rehearsal():
+        return _capture("send", text=text, buttons=buttons, reply_to=reply_to)
+    return _send(text, buttons, reply_to, now_ist)
+
+
+def _send(text, buttons=None, reply_to=None, now_ist=None):
     params = {"chat_id": _chat_id(), "text": text[:4000], "disable_web_page_preview": True}
     if buttons:
         params["reply_markup"] = _markup(buttons)
@@ -47,6 +75,9 @@ def send(text, buttons=None, reply_to=None, now_ist=None):
 
 
 def edit(message_id, text, buttons=None):
+    if storage.rehearsal():
+        _capture("edit", message_id=message_id, text=text)
+        return
     params = {"chat_id": _chat_id(), "message_id": message_id, "text": text[:4000]}
     if buttons is not None:
         params["reply_markup"] = _markup(buttons)
@@ -54,11 +85,16 @@ def edit(message_id, text, buttons=None):
 
 
 def answer_button(callback_id, text=""):
+    if storage.rehearsal():
+        return
     _api("answerCallbackQuery", callback_query_id=callback_id, text=text)
 
 
 def poll(offset, wait=25):
     """New updates from the owner's chat only: commands, button taps, reactions. Returns (updates, next offset)."""
+    if storage.rehearsal():
+        time.sleep(wait)  # nothing comes in; keep the session's pace
+        return [], offset
     raw = _api("getUpdates", offset=offset, timeout=wait,
                allowed_updates=["message", "callback_query", "message_reaction"])
     owner = str(_chat_id())
