@@ -80,6 +80,9 @@ main{padding:12px;display:flex;flex-direction:column;gap:12px;flex:1;padding-bot
 .tip{position:absolute;top:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:12px;line-height:1.35;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12);max-width:70%}
 details.lgd summary{min-height:36px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--mute);cursor:pointer;list-style:none}
 details.lgd summary::-webkit-details-marker{display:none}
+details.fc>summary{list-style:none;cursor:pointer}details.fc>summary::-webkit-details-marker{display:none}
+details.fc[open]>summary .n b::after{content:" ▴";color:var(--mute);font-weight:400}details.fc:not([open])>summary .n b::after{content:" ▾";color:var(--mute);font-weight:400}
+.bare{display:flex;flex-direction:column;gap:6px;padding:4px 0 10px}
 .lg{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--soft);font-size:12px;margin:0 6px 6px 0;cursor:pointer}
 .lg i{width:14px;height:3px;border-radius:2px;display:inline-block}
 .lg[aria-pressed=true]{border-color:var(--accent);background:var(--card)}
@@ -192,23 +195,25 @@ function hero(label, value, chg, chgPct, sub) {
 const RANGES = ["1D", "1W", "1M", "3M", "6M", "1Y", "All"], RDAYS = {"1D": 1, "1W": 7, "1M": 31, "3M": 92, "6M": 183, "1Y": 366, "All": 1e5};
 const COLORS = ["#2563EB", "#D97706", "#7C3AED", "#0891B2", "#DB2777", "#64748B", "#DC2626", "#0D9488"];
 const CH = {};
-function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = false) {
+function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = false, opts = {}) {
   // series: [{name, pts: [[day, value]], real, dash, home}]; values are ₹ or % (unit).
   // rebase: show each line as its % change from the first day in view (prices on different scales).
+  // opts.price: the scale fits the prices (no zero line); opts.bare: no card around it;
+  // opts.label: x values are names (each label(x) shown, no range switch); x values with a time read as HH:MM.
   if (!series.some(s => s.pts.length)) return "";
-  if (rebase && (P.sw || {})[id + ":k"] == null) { P.sw = P.sw || {}; P.sw[id + ":k"] = 1; }  // starts as Line
+  if ((rebase || opts.price || opts.label) && (P.sw || {})[id + ":k"] == null) { P.sw = P.sw || {}; P.sw[id + ":k"] = 1; }  // starts as Line
   const [kSw, kind] = sw(id + ":k", ["Bar", "Line", "Area"]);
   const ri = (P.sw || {})[id + ":r"]; if (ri == null) { P.sw = P.sw || {}; P.sw[id + ":r"] = RANGES.indexOf(defaultRange); }
-  const [rSw, range] = sw(id + ":r", RANGES);
+  const [rSw, range] = opts.label ? ["", "All"] : sw(id + ":r", RANGES);
   const end = series.reduce((m, s) => s.pts.length && s.pts[s.pts.length - 1][0] > m ? s.pts[s.pts.length - 1][0] : m, "");
-  const from = new Date(new Date(end).getTime() - RDAYS[range] * 864e5).toISOString().slice(0, 10);
-  const shown = series.map((s, i) => ({...s, color: s.real ? "var(--accent)" : COLORS[i % COLORS.length], pts: s.pts.filter(p => p[0] > from || range === "1D" && p[0] >= end)}));
+  const from = opts.label ? "" : new Date(new Date(end.slice(0, 10)).getTime() - RDAYS[range] * 864e5).toISOString().slice(0, 10);
+  const shown = series.map((s, i) => ({...s, color: s.color || (s.real ? "var(--accent)" : COLORS[i % COLORS.length]), pts: s.pts.filter(p => p[0] > from || range === "1D" && p[0] >= end)}));
   if (rebase) shown.forEach(s => { const b = s.pts.length && s.pts[0][1]; s.pts = b ? s.pts.map(p => [p[0], (p[1] / b - 1) * 100]) : []; });
   const last = s => s.pts.length ? s.pts[s.pts.length - 1][1] : null, others = shown.filter(s => !s.home && last(s) != null);  // home: the lines being compared (India here)
   const read = rebase && shown.find(s => s.real) && others.length ? note(`${esc(shown.find(s => s.real).name)} ${pct(last(shown.find(s => s.real)))} vs world average ${pct(others.reduce((t, s) => t + last(s), 0) / others.length)}.`) : "";
   const days = [...new Set(shown.flatMap(s => s.pts.map(p => p[0])))].sort();
   if (!days.length) return "";
-  const vals = shown.flatMap(s => s.pts.map(p => p[1])).concat([0]);
+  const vals = shown.flatMap(s => s.pts.map(p => p[1])).concat(opts.price ? [] : [0]);
   let lo = Math.min(...vals), hi = Math.max(...vals); if (hi === lo) { hi += 1; lo -= 1; }
   const W = 340, H = 150, pad = 14, x = i => days.length === 1 ? W / 2 : pad + i * (W - 2 * pad) / (days.length - 1), y = v => H - pad - (v - lo) * (H - 2 * pad) / (hi - lo);
   const hl = (P.hl || {})[id];
@@ -225,25 +230,27 @@ function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = 
     if (kind === "Area") svg += `<polygon points="${x(idx.get(s.pts[0][0]))},${y(lo)} ${pts} ${x(idx.get(s.pts[s.pts.length - 1][0]))},${y(lo)}" fill="${s.color}" opacity="${0.12 * dim}"/>`;
     svg += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.real ? 2.5 : 1.6}" ${s.dash ? 'stroke-dasharray="5 4"' : ""} opacity="${dim}" stroke-linejoin="round"/>`;
   });
-  CH[id] = {days, shown, unit, W, H, x, y};
+  const lab = opts.label || (d => String(d).length > 10 ? hm(d) : dm(d));
+  CH[id] = {days, shown, unit, W, H, x, y, lab, price: opts.price};
   // axis values as page text (the drawing stretches to the card width, so text inside it would stretch too)
-  const ax = v => unit === "%" ? pct(v, Math.abs(hi - lo) < 10 ? 1 : 0) : srs(v), at = v => (y(v) / H * 100).toFixed(1) + "%";
-  const long = days.length > 1 && (new Date(days[days.length - 1]) - new Date(days[0])) > 400 * 864e5;
-  const dl = d => dm(d) + (long ? " '" + d.slice(2, 4) : "");
+  const ax = v => unit === "%" ? pct(v, Math.abs(hi - lo) < 10 ? 1 : 0) : opts.price ? rs(v, hi - lo < 50 ? 1 : 0) : srs(v), at = v => (y(v) / H * 100).toFixed(1) + "%";
+  const long = !opts.label && days.length > 1 && (new Date(days[days.length - 1]) - new Date(days[0])) > 400 * 864e5;
+  const dl = d => lab(d) + (long ? " '" + d.slice(2, 4) : "");
   const yAxis = [hi, (hi + lo) / 2, lo].map(v => `<span class="ya" style="top:${at(v)}">${ax(v)}</span>`).join("");
   const xAxis = `<div class="xa"><span>${dl(days[0])}</span>${days.length > 2 ? `<span>${dl(days[Math.floor(days.length / 2)])}</span>` : ""}${days.length > 1 ? `<span>${dl(days[days.length - 1])}</span>` : ""}</div>`;
   const legend = shown.length > 1 ? `<details class="lgd"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>Legend (${shown.length}) ▾</summary>${shown.map(s => `<button class="lg" data-hl="${id}" data-name="${esc(s.name)}" aria-pressed="${hl === s.name}"><i style="background:${s.color}"></i>${esc(s.name)}</button>`).join("")}</details>` : "";
-  return card(title, `${top}<div class="cw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-chart="${id}" role="img" aria-label="${esc(title)} chart; tap to read values">${svg}</svg>${yAxis}<div class="ov" id="ov-${id}"></div></div>${xAxis}<div class="rd" id="tip-${id}" hidden></div>${read}${legend}`, `<span>${kSw}&nbsp;${rSw}</span>`);
+  const body = `${top}<div class="cw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-chart="${id}" role="img" aria-label="${esc(title)} chart; tap to read values">${svg}</svg>${yAxis}<div class="ov" id="ov-${id}"></div></div>${xAxis}<div class="rd" id="tip-${id}" hidden></div>${read}${legend}`, right = `<span>${kSw}${rSw ? "&nbsp;" + rSw : ""}</span>`;
+  return opts.bare ? `<div class="bare"><div style="display:flex;justify-content:flex-end">${right}</div>${body}</div>` : card(title, body, right);
 }
 function readChart(id, evt) {  // a guide line at the nearest day, a dot on each line, and every value there
   const c = CH[id], svg = document.querySelector(`svg[data-chart="${id}"]`), tip = document.getElementById("tip-" + id), ov = document.getElementById("ov-" + id);
   if (!c || !svg || !tip || !ov) return;
   const r = svg.getBoundingClientRect(), px = (evt.clientX - r.left) / r.width * c.W;
   let best = 0; c.days.forEach((d, i) => { if (Math.abs(c.x(i) - px) < Math.abs(c.x(best) - px)) best = i; });
-  const day = c.days[best], fmt = v => c.unit === "%" ? pct(v) : srs(v), left = c.x(best) / c.W * 100;
+  const day = c.days[best], fmt = v => c.unit === "%" ? pct(v) : c.price ? rs(v, 2) : srs(v), left = c.x(best) / c.W * 100;
   const at = c.shown.map(s => ({s, p: s.pts.find(q => q[0] === day)})).filter(o => o.p).sort((a, b) => b.p[1] - a.p[1]);
   ov.innerHTML = `<i class="gl" style="left:${left}%"></i>` + at.map(o => `<i class="dot" style="left:${left}%;top:${c.y(o.p[1]) / c.H * 100}%;background:${o.s.color}"></i>`).join("");
-  ov.innerHTML += `<span class="gd" style="left:${left}%;transform:translateX(${left > 80 ? -100 : left < 20 ? 0 : -50}%)">${dm(day)}</span>`;
+  ov.innerHTML += `<span class="gd" style="left:${left}%;transform:translateX(${left > 80 ? -100 : left < 20 ? 0 : -50}%)">${c.lab(day)}</span>`;
   tip.innerHTML = at.map(o => `<div class="tl"><i style="background:${o.s.color}"></i>${esc(o.s.name)}<b>${fmt(o.p[1])}</b></div>`).join("");
   tip.hidden = false;  // the values sit under the chart so they never hide the lines
 }
@@ -316,7 +323,7 @@ function intraday() {
     c.would_have === "stop" ? "would have lost" : c.would_have === "target" ? "would have won" : "neither hit", c.would_have === "stop" ? "up" : c.would_have === "target" ? "dn" : "mute"));
   const passes = ev.filter(e => e.event === "pass").map(e => row(esc(e.symbol), "passed", esc((e.reason || "").slice(0, 48)), "mute"));
   if (exits.length || passes.length || ideas.length) h += card(`Today's trades · ${dm(day)}`, topN("itr", exits.concat(ideas, passes)));
-  h += intradayPlan(day) + rulesCompared() + councilTest() + autoBar();
+  h += forecastCard("intraday") + intradayPlan(day) + rulesCompared() + councilTest() + autoBar();
   return h + star();
 }
 function candleChart(c, exit) {  // 5-minute bars with entry, stop, target and exit lines; ‹ Candles › or Line
@@ -432,6 +439,7 @@ function holdPool(pool) {
       c.close ? rs(c.close, 2) : ""));
     if (rowsB.length || rowsC.length) h += card(`Suggested · ${dm(dec.trade_date)}`, topN("sug" + pool, rowsB.concat(rowsC)));
   }
+  h += forecastCard(pool);
   const news = new Set(ds("filings").map(f => f.symbol));
   const brk = ds("eq_day").filter(r => news.has(r.symbol) && r.change_pct >= 3).sort((a, b) => b.change_pct - a.change_pct);
   if (brk.length) h += card("News breakouts", topN("news" + pool, brk.map(r => { const f = ds("filings").find(x => x.symbol === r.symbol);
@@ -561,6 +569,70 @@ function exploreTab() {
   return h;
 }
 
+// ---- Forecasts (appdata/forecast.py): a price forecast for each proposed trade and holding, for comparison only --
+const FPOOL = {intraday: "Intraday", swing: "Swing", long_term: "Long-term"};
+const pc0 = v => v == null ? "–" : num(v, 0) + "%";
+function forecastItems(pool) {  // [{meta, first: rows, latest: rows}], newest first
+  const by = {};
+  ds("forecast_lines").filter(r => r.pool === pool).forEach(r => {
+    const k = r.source + "|" + r.ref, it = by[k] = by[k] || {meta: r, first: [], latest: [], made: r.made_on};
+    if (r.first) it.first.push(r);
+    if (r.latest && !r.first) it.latest.push(r);
+    if (r.made_on > it.made) it.made = r.made_on;
+  });
+  return Object.values(by).sort((a, b) => b.made.localeCompare(a.made) || a.meta.symbol.localeCompare(b.meta.symbol));
+}
+function forecastChart(id, it) {
+  const m = it.meta, day = m.unit === "day", start = day ? m.made_on : String(m.start_at).slice(0, 16);
+  const line = rows => [[start, m.start_price]].concat(rows.map(r => [r.x, r.forecast]));
+  const xs = it.first.map(r => r.x).concat(it.latest.map(r => r.x));
+  const price = day ? ds("forecast_prices").filter(r => r.symbol === m.symbol).map(r => [r.day, r.close])
+                    : [[start, m.start_price]].concat(it.first.filter(r => r.actual != null).map(r => [r.x, r.actual]));
+  const flat = (v, name, color) => v == null ? [] : [{name, color, dash: true, pts: [start].concat(xs).map(x => [x, v])}];
+  const series = [{name: "Price", real: true, color: "var(--fg)", pts: price}, {name: `Forecast, ${dm(m.made_on)}`, dash: true, pts: line(it.first)}]
+    .concat(it.latest.length ? [{name: `Forecast, ${dm(it.latest[0].made_on)}`, dash: true, pts: line(it.latest)}] : [])
+    .concat([{name: "Low", dash: true, color: "#94A3B8", pts: it.first.map(r => [r.x, r.lower])}, {name: "High", dash: true, color: "#94A3B8", pts: it.first.map(r => [r.x, r.upper])}])
+    .concat(flat(m.stop, "Stop", "var(--dn)"), flat(m.target, "Target", "var(--up)"));
+  return chart(id, m.symbol, series, "₹", day ? "3M" : "1D", "", false, {price: true, bare: true});
+}
+function forecastCard(pool) {
+  const items = forecastItems(pool);
+  if (!items.length) return "";
+  const rows = items.map(it => {
+    const m = it.meta, last = (it.latest.length ? it.latest : it.first).slice(-1)[0] || {}, id = `fc-${pool}-${m.source}-${m.ref}`.replace(/[^\w-]/g, "_");
+    const when = m.unit === "day" ? `by ${dm(last.x)}` : `by ${hm(last.x)}`;
+    const sub = `${m.source === "shadow" ? "★ Shadow" : "AI"} ${m.side === "SELL" ? "sell" : "buy"}, ${m.unit === "day" ? "from " + dm(m.made_on) : "at " + hm(String(m.start_at).replace(" ", "T"))}; forecast ${rs(last.forecast, 2)} ${when}`;
+    const chg = last.forecast != null && m.start_price ? (last.forecast / m.start_price - 1) * 100 : null;
+    return `<details class="fc"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>${row(`${esc(m.symbol)} ${link(m.symbol)}`, sub, pct(chg), cls(chg))}</summary>${forecastChart(id, it)}</details>`;
+  });
+  return card("Forecasts", topN("fc" + pool, rows));
+}
+function forecastCheck() {
+  const rows = ds("forecast_check"), trades = ds("forecast_trades");
+  if (!rows.length && !trades.length) return "";
+  const [s, pick] = sw("fcpool", Object.values(FPOOL)), pool = Object.keys(FPOOL).find(k => FPOOL[k] === pick);
+  const pr = rows.filter(r => r.pool === pool).sort((a, b) => a.ord - b.ord), head = pr[pr.length - 1];
+  let h = "";
+  if (!head) h = note(`No ${pick.toLowerCase()} forecasts scored yet.`);
+  else if (head.n < 20) h = row("Too few to judge", `${head.n} of 20 forecasts scored ${head.point === "At exit" ? "at exit" : "at " + head.point.toLowerCase()}, last 30 days`, "–", "mute");
+  else {
+    const right = Math.round(head.dir_pct * head.n / 100), d = head.disagreed;
+    h = row("Direction right", `${right} of ${head.n} forecasts, ${head.point === "At exit" ? "at exit" : head.point.toLowerCase()}`, pc0(head.dir_pct), head.dir_pct > 50 ? "up" : "dn")
+      + row("Inside the band", "aim: about 80%", pc0(head.band_pct), head.band_pct >= 70 && head.band_pct <= 90 ? "up" : "dn")
+      + row("Band width", "average low to high", num(head.width_pct, 1) + "%", "mute")
+      + row("Typical miss", `"no change" misses by ${num(head.naive_pct, 1)}%`, num(head.miss_pct, 1) + "%", head.miss_pct < head.naive_pct ? "up" : "dn")
+      + row('Beat "no change"', "closer than the price staying put", pc0(head.beat_pct), head.beat_pct > 50 ? "up" : "dn")
+      + row("Forecast vs AI", d ? `disagreed on ${d}: forecast right ${head.forecast_right}, AI right ${head.ai_right}` : "they agreed every time", d ? `${d}` : "–", "mute");
+    h += chart("fcmiss" + pool, "", [{name: "Forecast", real: true, pts: pr.map(r => [String(r.ord).padStart(2, "0"), r.miss_pct])},
+                                     {name: '"No change"', dash: true, pts: pr.map(r => [String(r.ord).padStart(2, "0"), r.naive_pct])}],
+                "%", "All", `<span class="lbl">Typical miss by point</span>`, false, {bare: true, label: k => (pr.find(r => String(r.ord).padStart(2, "0") === k) || {}).point || k});
+  }
+  const t = trades.filter(r => r.pool === pool).map(r => row(`${esc(r.symbol)} ${link(r.symbol)}`,
+    `${r.source === "shadow" ? "★ Shadow, " : ""}${dm(r.made_on)}: forecast ${rs(r.forecast, 2)}, actual ${rs(r.actual, 2)}`, r.in_band ? "inside" : "outside", r.in_band ? "up" : "dn"));
+  if (t.length) h += `<span class="lbl" style="margin-top:6px">Scored trades</span>` + topN("fct" + pool, t);
+  return card("Forecast check", h + note("Last 30 days. For comparison only: the AI never sees these forecasts."), s);
+}
+
 // ---- Scorecard (ratings and performance) ---------------------------------------------------------------------
 function ratingsTab() {
   const calls = ds("your_calls"), sum = r => calls.filter(c => c.rating === r).reduce((a, c) => ({t: a.t + c.trades, w: a.w + (r === "up" ? c.won : c.trades - c.won)}), {t: 0, w: 0});
@@ -570,6 +642,7 @@ function ratingsTab() {
     return `<div class="call"><div class="ct"><span>When you said ${said}<small>${x.t ? `${x.w} of ${x.t} ${how}` : "no trades yet"}</small></span><b>${p == null ? "–" : p + "%"}</b></div><div class="meter"><i style="width:${p || 0}%"></i></div></div>`; };
   if (calls.length) h += card("Your calls", call("Yes", u, "made money") + call("No", d, "lost money, so you were right")
     + (un.t ? note(`${un.t} trade${un.t === 1 ? "" : "s"} went ahead without your call.`) : ""));
+  h += forecastCheck();
   const daily = ds("trading_daily");
   if (daily.length) {
     const series = Object.keys(POOL).map(p => ({name: POOL[p], pts: cumulative(daily.filter(r => r.pool === p).map(r => [r.day, r.net_rs]))})).filter(s => s.pts.length);
