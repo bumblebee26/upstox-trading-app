@@ -138,7 +138,10 @@ their normal schedules as rehearsals: live data and the real AI, but `UPX_REHEAR
 write (ledgers, journal, claims, feed, session records) under `rehearsal/` in the state bucket and keeps Telegram
 in a log (`rehearsal/telegram-log/`). The real ledgers are never touched, nothing reaches the owner except one
 "Rehearsal:" line per session or pool (`scripts/rehearsal_report.py`) and failure alerts, and the guardian stays
-off. Go-live removes the two `UPX_REHEARSAL` lines (and the test that requires them).
+off. Until go-live the app, the live file, the forecasts and the lakehouse show the rehearsals' ledgers and journals
+(`UPX_SHOW_REHEARSAL` in `lakehouse.yml` and `live.yml`, `core/storage.trading`), and the app's header says
+"Rehearsal". Go-live removes the two `UPX_REHEARSAL` and the two `UPX_SHOW_REHEARSAL` lines (and the tests that
+require them); the fresh start has already cleared what the rehearsals loaded.
 
 **Backtests (B2).** `backtest/run.py`, from Actions › **Backtest** once the backfill is in: every intraday shadow rule
 on the minute history with the shadows' own code and limits, one job per year, then a report per rule (trades, win %,

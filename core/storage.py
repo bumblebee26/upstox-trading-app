@@ -110,6 +110,17 @@ def rehearsal():
     return bool(os.environ.get("UPX_REHEARSAL"))
 
 
+def showing_rehearsal():
+    """True while the app and the lakehouse show the rehearsals (UPX_SHOW_REHEARSAL, until go-live)."""
+    return bool(os.environ.get("UPX_SHOW_REHEARSAL"))
+
+
+def trading(store):
+    """Where the pools' ledgers and journals are read for the app, the live file, the forecasts and the
+    lakehouse: the rehearsal area while it is being shown, else the store itself."""
+    return Prefixed(store, REHEARSAL) if showing_rehearsal() else store
+
+
 def backend():
     global _backend
     if _backend is None:

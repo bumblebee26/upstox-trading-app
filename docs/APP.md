@@ -81,8 +81,9 @@ A card whose data does not exist yet stays hidden (no empty boxes). Where the ca
 | Holdings now | The pools' saved state, with today's close |
 | Suggested | The pool's last decision: its ranked candidates and chosen buys |
 | News breakouts | Stocks with an NSE filing that rose 3% or more |
+| Rehearsal (until go-live) | The header says "Rehearsal" instead of "Paper money": every pool page shows the rehearsals' ledgers, trades and forecasts (`UPX_SHOW_REHEARSAL`) |
 | Open now (Intraday) | The live file: each open intraday position at its live price, with its profit or loss so far |
-| Forecasts (Intraday, Swing and Long-term) | `appdata/forecast.py` at 20:05 IST: a Databricks `ai_forecast` (version 2, 80% band) for each AI proposal and holding and the ★ best shadow's picks; tap a row for its chart (price, the forecast made when it was proposed, the latest one, the band, stop and target). An AI intraday trade gets its forecast live, within about 10 minutes of being decided (never before your YES/NO), with one Telegram line; the 20:05 run fills in its actual prices |
+| Forecasts (Intraday, Swing and Long-term) | `appdata/forecast.py` at 20:05 IST: a Databricks `ai_forecast` (version 2, 80% band) for each AI proposal and holding and the ★ best shadow's picks; the first row's chart is open; tap a row for its chart (price, the forecast made when it was proposed, the latest one, the band, stop and target). An AI intraday trade gets its forecast live, within about 10 minutes of being decided (never before your YES/NO), with one Telegram line; the 20:05 run fills in its actual prices |
 | Forecast check (Scorecard) | `forecast_check.sql` and `forecast_trades.sql`: per pool, the proposal-day forecast against what happened over the last 30 days (direction right, inside the band, band width, typical miss, beat "no change", forecast vs AI), shown from 20 scored forecasts. The trading AI never reads forecasts (`tests/test_forecast.py`) |
 
 The Auto bar card shows today's limits only: there is no record of past limit changes yet (a "ladder" of versions

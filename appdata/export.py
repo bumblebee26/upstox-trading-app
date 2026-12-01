@@ -62,7 +62,7 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     datasets, failed = run_queries(previous, query=query)
     closes = {r["symbol"]: r.get("close") for r in (datasets.get("eq_day") or {}).get("rows", []) if "symbol" in r}
     try:  # the pools' holdings and limits, read from the trader's state bucket (read-only here)
-        pools = state.pools(trader or storage.backend(), closes)
+        pools = state.pools(storage.trading(trader or storage.backend()), closes)
     except Exception as err:  # noqa: BLE001 - keep the last good copy
         print(f"pools failed: {err}")
         failed.append("pools")
@@ -84,7 +84,8 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     failed += [f"markets: {m}" for m in missing] + [f"index: {i}" for i in index_failed]
     payload = {"updated_at": datetime.now(IST).isoformat(timespec="seconds"), "datasets": datasets,
                "markets": markets.rows(book), "pools": pools, "charts": charts,
-               "world": {"days": globe.get("days", []), "series": globe.get("series", {})}, "failed": failed}
+               "world": {"days": globe.get("days", []), "series": globe.get("series", {})}, "failed": failed,
+               "rehearsal": storage.showing_rehearsal()}
     storage.put_json(DESK, payload, store=app)
     return {"datasets": len(datasets), "markets": len(payload["markets"]), "failed": failed}
 

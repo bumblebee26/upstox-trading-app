@@ -265,7 +265,7 @@ def run(day, store, query=sql.query, ux=upstox):
         raw:stop::double AS stop, raw:target::double AS target, to_json(raw:final) AS final
         FROM upx.silver.trade_events WHERE trade_date = DATE'{day}'
           AND ((pool = 'intraday' AND event = 'review') OR event = 'decision') ORDER BY written_at""")
-    states = {p: storage.get_json(f"state/{p}.json", store=store) or {} for p in STEPS}
+    states = {p: storage.get_json(f"state/{p}.json", store=storage.trading(store)) or {} for p in STEPS}
     book = (storage.get_json("shadows/ledgers.json", store=store) or {}).get("ledgers") or {}
 
     def best(prefix):  # the shadow ledger with the best return, as the app's ★
