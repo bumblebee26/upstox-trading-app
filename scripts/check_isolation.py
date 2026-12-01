@@ -1,7 +1,7 @@
 """Fail if code or infra refers to a resource owned by the old repos.  # isolation-ok
 
 Removing the old stacks must not break this repo, so nothing outside docs/ may name an old bucket,
-Lambda, role or SSM parameter. A line that must (the one-time copy job) ends with "# isolation-ok".
+Lambda, role or SSM parameter. A line that only looks like one (an Upstox URL, a test) ends with "# isolation-ok".
 Usage: python scripts/check_isolation.py
 """
 import re

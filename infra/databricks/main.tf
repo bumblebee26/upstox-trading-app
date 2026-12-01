@@ -87,27 +87,5 @@ resource "databricks_volume" "history" {
   }
 }
 
-resource "databricks_workspace_file" "history_copy" {
-  source = "${local.repo_root}/lakehouse/history_copy.py"
-  path   = "/Workspace/Shared/upx/lakehouse/history_copy.py"
-}
-
-# Run by hand from GitHub (.github/workflows/history.yml); removed once the copy is checked.
-resource "databricks_job" "history_copy" {
-  name = "upx-history-copy"
-
-  environment {
-    environment_key = "default"
-    spec {
-      client = "2"
-    }
-  }
-
-  task {
-    task_key        = "copy"
-    environment_key = "default"
-    spark_python_task {
-      python_file = databricks_workspace_file.history_copy.path
-    }
-  }
-}
+# The files were copied once on 27 Nov; the copy job (upx-history-copy) was removed on 1 Dec. The volume keeps
+# them for upx-market.

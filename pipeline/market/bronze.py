@@ -42,7 +42,7 @@ def nse_calendar_raw():
     return raw_lines("nse_calendar")
 
 
-# ---- History (files copied once by lakehouse/history_copy.py; read once, then nothing new arrives) ------------
+# ---- History (files copied once from the old system on 27 Nov; read once, then nothing new arrives) ----------
 
 def history(folder, fmt, **options):
     """A history folder's files with where each came from and its trading day (from the date=YYYY-MM-DD folder)."""
