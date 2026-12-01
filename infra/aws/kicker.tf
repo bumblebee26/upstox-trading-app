@@ -128,9 +128,9 @@ locals {
     "upx-morning-brief"     = ["cron(40 8 ? * MON-FRI *)", "nse.yml", { job = "brief" }]
     # The app's live file and live intraday forecasts, every 10 minutes in market hours (appdata/live.py).
     "upx-live" = ["cron(5/10 9-15 ? * MON-FRI *)", "live.yml", {}]
-    # Minute history for the backtests, at night (backtest/backfill.py).
-    "upx-backfill-evening" = ["cron(0 22 * * ? *)", "backfill.yml", {}]
-    "upx-backfill-night"   = ["cron(30 3 * * ? *)", "backfill.yml", {}]
+    # Minute history for the backtests (backtest/backfill.py): a start every hour at :30; it works only inside its
+    # windows (outside the trading day and the other Upstox jobs) and ends at once otherwise.
+    "upx-backfill" = ["cron(30 * * * ? *)", "backfill.yml", {}]
     # The lakehouse: each start names its pipelines, which run only if their own files are new. Every start also
     # rebuilds the phone app's data. While trading is off there are two starts a day (owner, 1 Dec): 08:50 only
     # rebuilds the app (fresh market values), 20:05 loads the day's feed, shadows and NSE files. Plan these
