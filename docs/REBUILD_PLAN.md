@@ -166,6 +166,10 @@ off. Go-live removes the two `UPX_REHEARSAL` lines (and the test that requires t
 | T6 | `terraform plan` shows no changes; Checkov and the isolation check pass | AWS and Databricks match the code |
 
 **Stage 4: fresh start (proposed Mon 7 Dec, owner to confirm)**
-1. The fresh-start script resets every pool and shadow ledger; NSE and history data are kept.
+1. The fresh-start script resets every pool and shadow ledger; NSE and history data are kept. Run it from
+   Actions › **Fresh start (one-off)**: first with "list" (changes nothing), then "yes" (`scripts/fresh_start.py`).
+   It archives the test state (journals, ledgers, session records, shadows, claims, rehearsals) to
+   `archive/<day>/` in the state bucket, deletes those files from the lakehouse landing volume, empties the
+   forecasts and fully refreshes upx-trading and upx-shadows. The Feed, NSE and history data stay.
 2. Empty `local.trading_off` and the guardian switch (`infra/aws/lambdas.tf`), apply, and turn the two trading workflows back on.
 3. Parallel run with the old system for 3 sessions, then the switch-over.
