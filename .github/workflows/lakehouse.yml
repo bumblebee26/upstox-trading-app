@@ -52,6 +52,13 @@ jobs:
       - name: Sync, run the pipeline and wait for it
         run: python -m lakehouse.sync
 
+      # Price forecasts for proposed trades and holdings (appdata/forecast.py), once a day with the 20:05 IST start,
+      # for comparison only. A failure never stops the app's data.
+      - name: Make the day's forecasts
+        if: always() && contains(inputs.pipelines, 'market')
+        continue-on-error: true
+        run: python -m appdata.forecast
+
       # The phone app's data: the datasets (appdata/queries), today's market values and the stock list. Runs
       # even if a pipeline failed, so the market values still refresh; a failed dataset keeps its last rows.
       - name: Build the app's data

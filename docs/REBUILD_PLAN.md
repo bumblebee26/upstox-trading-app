@@ -86,6 +86,10 @@ dashboard lacks. Three PySpark pipelines, each run only at its own time and only
 all three at 20:05 IST while trading is off (`upx-trading` also 13:05 and 16:55 once trading is live; plan the
 starts again then); `ai_summarize` once a day. Every lakehouse start rebuilds the app's data; an extra start at
 08:50 does only that.
+The 20:05 start also makes the day's price forecasts (`appdata/forecast.py`, Databricks `ai_forecast` v2) for every
+proposal and holding (intraday to the 15:15 exit, swing 10 and long-term 20 trading days ahead), saved in
+`upx.gold.forecasts` and scored in the view `upx.gold.forecast_points` by the day each forecast step lands. They are
+for comparison only: nothing under `trader/` or `shadows/` reads them.
 
 ## 4. Limits
 

@@ -80,6 +80,8 @@ A card whose data does not exist yet stays hidden (no empty boxes). Where the ca
 | Holdings now | The pools' saved state, with today's close |
 | Suggested | The pool's last decision: its ranked candidates and chosen buys |
 | News breakouts | Stocks with an NSE filing that rose 3% or more |
+| Forecasts (Intraday, Swing and Long-term) | `appdata/forecast.py` at 20:05 IST: a Databricks `ai_forecast` (version 2, 80% band) for each AI proposal and holding and the ★ best shadow's picks; tap a row for its chart (price, the forecast made when it was proposed, the latest one, the band, stop and target) |
+| Forecast check (Scorecard) | `forecast_check.sql` and `forecast_trades.sql`: per pool, the proposal-day forecast against what happened over the last 30 days (direction right, inside the band, band width, typical miss, beat "no change", forecast vs AI), shown from 20 scored forecasts. The trading AI never reads forecasts (`tests/test_forecast.py`) |
 
 The Auto bar card shows today's limits only: there is no record of past limit changes yet (a "ladder" of versions
 needs each change logged, which can start at a review).
