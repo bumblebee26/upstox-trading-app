@@ -159,7 +159,7 @@ off. Go-live removes the two `UPX_REHEARSAL` lines (and the test that requires t
 | # | Test | Proves |
 |---|---|---|
 | T1 | Unit tests and CI on every pull request | each piece works |
-| T2 | Rehearsal day: a real past day replayed minute by minute through the intraday engine (stops, square-off, guardian) into a test folder, Telegram captured to a log | the day runs end to end, no Claude usage |
+| T2 | Rehearsal day: a real past day replayed minute by minute through the intraday engine (stops, square-off, guardian) into a test folder, Telegram captured to a log | the day runs end to end, no Claude usage <br>Built: `scripts/replay.py` (record a day once, then replay it offline) and `tests/test_replay.py` in CI, on 1 Dec |
 | T3 | One real AI rehearsal on the replayed day | the AI gets usable facts from 09:15 and can propose |
 | T4 | Dry run of every job (pools, shadows, NSE, brief, lakehouse, guardian, responder) on real data into the test folder | every job works with the live APIs |
 | T5 | The three lakehouse pipelines on the test data | tables load |

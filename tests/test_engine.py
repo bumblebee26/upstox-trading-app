@@ -160,6 +160,7 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn("ABC", self.e.state["positions"])
         ex = self.events("exit")[0]
         self.assertEqual(ex["reason"], "stop")
+        self.assertEqual(ex["at"], "2026-12-14T10:00:00")  # the trading time, like a fill's
         self.assertAlmostEqual(ex["net_rs"], round((494.75 - 500.25) * ex["qty"] - 10.0, 2))
         self.assertTrue(self.e.report()["reconciled"])
 

@@ -5,12 +5,16 @@
   python scripts/replay.py run 2026-11-27      the replay and its report; no network, nothing real touched
 
 The stand-in for the AI replays that day's real AI reviews (their time, side and stop; target 2R), or, on a day
-without them, the day's best intraday shadow's first trades. They go through review_trade and place_trade. Around the engine, everything is a stand-in:
+without them, the day's best intraday shadow's first trades. They go through review_trade and place_trade. When the
+risk gate blocks a stop as too tight for the costs, the stand-in tries once more with the stop 1% away, as the AI
+would; both tries are in the report. Around the engine, everything is a stand-in:
 recorded 1-minute prices (a quote is the last finished minute), a clock that moves only when the engine waits,
-Telegram kept in a list, a council that says 60% yes, and ₹20 an order for charges (shortcut: a flat stand-in
-for Upstox's charges, which need the network; upgrade if the replay starts checking rupee charges).
+Telegram kept in a list, a council that says 60% yes, and Upstox's intraday charge formula worked out here
+(shortcut: the real charges come from Upstox's API, which needs the network; upgrade if the replay starts checking
+rupee charges exactly).
 
 Checks, each pass or fail in the report (tests/test_replay.py runs them in CI):
+  trades       at least one trade was filled and closed (so the other checks are not passing on nothing)
   proposals    every proposal went through the risk gate and was journaled
   stops        every stop exit happened in a minute whose price touched the stop, at the stop or worse
   square_off   nothing was open after 15:10, and every exit was by 15:11
@@ -32,7 +36,14 @@ from trader import engine, universe  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 TRADES = 6  # the shadow's first trades of the day
-CHARGE = 20.0
+
+
+def charges(key, qty, pool, side, price):
+    """Upstox intraday charges for one order: brokerage ₹20 or 0.1% (the lower), STT 0.025% on the sell, exchange
+    and SEBI fees, stamp duty on the buy, GST on brokerage and fees."""
+    t = qty * price
+    brokerage, fees = min(20.0, 0.001 * t), 0.0000297 * t + 0.000001 * t
+    return round(brokerage + fees + 0.18 * (brokerage + fees) + (0.00025 * t if side == "SELL" else 0.00003 * t), 2)
 
 
 def fixture_path(day):
@@ -198,7 +209,7 @@ def _engine(data, clock, folder):
     ux, tg = ReplayUx(data, clock), ListTg()
     members = {s: {"industry": v["industry"], "isin": v.get("isin")} for s, v in data["stocks"].items()}
     e = engine.Engine(store=store, data_dir=folder, now=clock, ux=ux, tg=tg, council_fn=_council,
-                      charges=lambda key, qty, pool, side, price: CHARGE, sleep=clock.sleep, members=members,
+                      charges=charges, sleep=clock.sleep, members=members,
                       filings=lambda symbol: [])
     return e, store, ux, tg
 
@@ -230,11 +241,16 @@ def _session(data, day, folder, die_at=None):
         if not q:
             continue
         price, sign = q["last_price"], 1 if o["side"] == "BUY" else -1
-        r = e.review_trade(o["symbol"], o["side"], f"{data['variant']} (replay)", price,
-                           round(price - sign * o["risk"], 2), round(price + sign * 2 * o["risk"], 2),
-                           "the shadow's signal", "a replay", 60, "the stop")
+        tries = []
+        for risk in (o["risk"], max(o["risk"], round(price * 0.01, 2))):
+            r = e.review_trade(o["symbol"], o["side"], f"{data['variant']} (replay)", price,
+                               round(price - sign * risk, 2), round(price + sign * 2 * risk, 2),
+                               "the signal", "a replay", 60, "the stop")
+            tries.append(r)
+            if r.get("allowed") or "cost" not in str(r.get("reason")) or risk == o["risk"] and len(tries) == 2:
+                break
         placed = e.place_trade(r["review_id"], "replay") if r.get("allowed") else {"status": "blocked", "reason": r.get("reason")}
-        done.append(dict(o, review=r, placed=placed))
+        done.append(dict(o, review=r, placed=placed, tries=len(tries), first=tries[0]))
     if die_at:
         if die_at > clock():
             e.wait_until(die_at)
@@ -252,7 +268,9 @@ def run(day):
         events = journal.read(day, base_dir=folder)
         by = lambda name: [x for x in events if x["event"] == name]  # noqa: E731
         fills, exits = by("fill"), by("exit")
-        checks["proposals"] = len(by("review")) + len(by("blocked_by_risk_gate")) == len(done) > 0
+        checks["trades"] = bool(fills) and bool(exits)
+        attempts = sum(o["tries"] for o in done)
+        checks["proposals"] = len(by("review")) + len([x for x in by("blocked_by_risk_gate") if x.get("at") != "place"]) == attempts > 0
         bad = []
         for x in (x for x in exits if x.get("reason") == "stop"):
             p = next(f for f in fills if f["symbol"] == x["symbol"])
@@ -272,19 +290,22 @@ def run(day):
                   f"{len(fills)} filled, {len(by('missed'))} missed, {len(exits)} closed "
                   f"(net ₹{sum(x.get('net_rs') or 0 for x in exits):,.2f}); {len(tg.sent)} Telegram messages."]
         lines += [f"  {o['at']:%H:%M} {o['side']} {o['symbol']}: "
+                  + (f"its own stop blocked ({o['first'].get('reason')}); with a 1% stop: " if o["tries"] > 1 else "")
                   + (o['placed'].get('status') or '') + (f" ({o['placed'].get('reason')})" if o['placed'].get('reason') else "")
                   for o in done]
         lines += [f"  exit {x['symbol']} {x['at'][11:16]} {x.get('reason')} at ₹{x['price']:,.2f}, net ₹{x.get('net_rs', 0):,.2f}"
                   for x in exits]
         if bad:
             lines.append(f"  stops that did not match the prices: {', '.join(bad)}")
+        if not any(x.get("reason") == "stop" for x in exits):
+            lines.append("  No stop was touched this day; the stop path is covered by tests/test_engine.py.")
     with tempfile.TemporaryDirectory() as folder:  # the guardian scenario
         die = datetime.fromisoformat(f"{day}T11:00")
         e, store, ux, tg, clock, done = _session(data, day, folder, die_at=die)
         held = sorted(e.state["positions"])
         clock.t = datetime.fromisoformat(f"{day}T15:12")
         out = guardian.run(now=clock(), store=store, data_dir=folder, ux=ux, tg=tg,
-                           charges=lambda key, qty, pool, side, price: CHARGE)
+                           charges=charges)
         after = storage.get_json(engine.STATE_KEY, store=store)["positions"]
         checks["guardian"] = out.get("closed", []) == held and not after
         lines.append(f"Guardian: the session stopped at 11:00 holding {', '.join(held) or 'nothing'}; at 15:12 the "
