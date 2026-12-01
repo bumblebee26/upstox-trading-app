@@ -100,6 +100,21 @@ class SqlTest(unittest.TestCase):
         self.assertEqual(forecast.lit(None), "NULL")
 
 
+class LiveAndEveningTest(unittest.TestCase):
+    def test_a_forecast_already_saved_is_never_saved_again(self):  # the live job and the 20:05 run share the table
+        q = forecast.intraday_sql(DAY, [{"k": "i0", "pool": "intraday", "source": "ai", "ref": "R1", "symbol": "TCS",
+                                         "side": "BUY", "stop": None, "target": None, "start_at": "x", "start_price": 1.0,
+                                         "last_step": 3, "last_at": "2026-12-01T10:10"}], [("i0", "2099-12-31 23:55:00", 1.0)], [])
+        self.assertIn("NOT EXISTS", q)
+        self.assertIn("timestampadd(MINUTE", q)  # every step gets its time, not only those with a price yet
+
+    def test_the_evening_fills_in_the_actual_prices(self):
+        q = forecast.fill_sql(DAY, [("ai", "R'1", 2, 101.5)])
+        self.assertIn("MERGE INTO upx.gold.forecasts", q)
+        self.assertIn("('ai', 'R''1', 2, 101.5)", q)
+        self.assertIn("t.made_on = DATE'2026-12-01'", q)
+
+
 class KeptFromTheAiTest(unittest.TestCase):
     def test_no_trading_code_reads_the_forecasts(self):
         root = Path(__file__).resolve().parent.parent

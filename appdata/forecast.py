@@ -151,9 +151,11 @@ WHERE datediff(f.ds, DATE'{END.date() - timedelta(days=1)}') <= CASE h.pool {" "
 
 
 def intraday_sql(day, items, observed, actuals):
-    """items: [{k, ..., start_at, start_price, last_step}]; observed: [(k, ts text, close)]; actuals: [(k, step, at, price)]."""
+    """items: [{k, ..., start_at, start_price, last_step, last_at}]; observed: [(k, ts text, close)];
+    actuals: [(k, step, at, price)] (none yet when made live). An item already saved today is skipped, so the
+    live job and the 20:05 run never save the same forecast twice."""
     t = _values([(i["k"], i["pool"], i["source"], i["ref"], i["symbol"], i["side"], i["stop"], i["target"],
-                  i["start_at"], i["start_price"], i["last_step"]) for i in items])
+                  i["start_at"], i["start_price"], i["last_step"], i["last_at"]) for i in items])
     obs = _values(observed)
     act = _values(actuals) or "('', 0, '', 0.0)"
     last_obs = (END - BAR).strftime("%Y-%m-%d %H:%M:%S")
@@ -162,7 +164,7 @@ def intraday_sql(day, items, observed, actuals):
     return f"""INSERT INTO {TABLE} ({COLUMNS})
 WITH t AS (SELECT * FROM VALUES
   {t}
-  AS t(k, pool, source, ref, symbol, side, stop, target, start_at, start_price, last_step)),
+  AS t(k, pool, source, ref, symbol, side, stop, target, start_at, start_price, last_step, last_at)),
 raw AS (SELECT * FROM VALUES
   {obs}
   AS raw(k, ts, close)),
@@ -173,10 +175,23 @@ act AS (SELECT * FROM VALUES
 f AS (SELECT * FROM ai_forecast(TABLE(obs), horizon => '{far}', time_col => 'ts', value_col => 'close',
         group_col => 'k', prediction_interval_width => 0.8, frequency => '5min', version => '2'))
 SELECT DATE'{day}', t.pool, t.source, t.ref, t.symbol, t.side, CAST(t.stop AS DOUBLE), CAST(t.target AS DOUBLE),
-       t.start_at, CAST(t.start_price AS DOUBLE), '5m', {step}, t.last_step, act.target_at,
+       t.start_at, CAST(t.start_price AS DOUBLE), '5m', {step}, t.last_step,
+       date_format(timestampadd(MINUTE, ({step} + 1) * 5, to_timestamp(t.last_at)), "yyyy-MM-dd'T'HH:mm"),
        f.close_forecast, f.close_lower, f.close_upper, CAST(act.actual AS DOUBLE)
 FROM f JOIN t ON t.k = f.k LEFT JOIN act ON act.k = f.k AND act.step = {step}
-WHERE {step} BETWEEN 1 AND t.last_step"""
+WHERE {step} BETWEEN 1 AND t.last_step
+  AND NOT EXISTS (SELECT 1 FROM {TABLE} x WHERE x.made_on = DATE'{day}' AND x.unit = '5m' AND x.source = t.source
+                  AND x.ref = t.ref)"""
+
+
+def fill_sql(day, rows):
+    """The day's intraday actual prices for forecasts saved earlier (the live job runs before they exist)."""
+    return f"""MERGE INTO {TABLE} t
+USING (SELECT * FROM VALUES
+  {_values(rows)}
+  AS a(source, ref, step, actual)) a
+ON t.made_on = DATE'{day}' AND t.unit = '5m' AND t.source = a.source AND t.ref = a.ref AND t.step = a.step
+WHEN MATCHED THEN UPDATE SET t.actual = CAST(a.actual AS DOUBLE)"""
 
 
 VIEW_SQL = f"""CREATE OR REPLACE VIEW {VIEW}
@@ -235,7 +250,7 @@ def _intraday(day, items, bars_for):
         if not steps:
             continue
         k = f"i{n}"
-        keep.append({**i, "k": k, "last_step": steps})
+        keep.append({**i, "k": k, "last_step": steps, "last_at": last.strftime("%Y-%m-%dT%H:%M")})
         observed += [(k, ts, c) for ts, c in renumber(seen)]
         later = {datetime.fromisoformat(b["ts"]): b["close"] for b in bars}
         actuals += [(k, s, step_time(last, s), later[last + s * BAR]) for s in range(1, steps + 1) if last + s * BAR in later]
@@ -277,10 +292,18 @@ def run(day, store, query=sql.query, ux=upstox):
     if intra:
         try:
             keep, observed, actuals = _intraday(day, intra, bars_for)
-            if keep:
-                query(clear_sql(day, "5m"))
-                query(intraday_sql(day, keep, observed, actuals), max_wait=900)
-                done["intraday"] = len(keep)
+            saved = {(r["source"], r["ref"]) for r in query(
+                f"SELECT DISTINCT source, ref FROM {TABLE} WHERE made_on = DATE'{day}' AND unit = '5m'")}
+            new = [i for i in keep if (i["source"], i["ref"]) not in saved]  # the live job made the rest
+            if new:
+                ks = {i["k"] for i in new}
+                query(intraday_sql(day, new, [o for o in observed if o[0] in ks], [a for a in actuals if a[0] in ks]),
+                      max_wait=900)
+            ref = {i["k"]: (i["source"], i["ref"]) for i in keep if (i["source"], i["ref"]) in saved}
+            fills = [(*ref[k], s, price) for k, s, _, price in actuals if k in ref]
+            if fills:
+                query(fill_sql(day, fills))
+            done["intraday"] = len(keep)
         except Exception as err:  # noqa: BLE001 - the daily forecasts still run
             print(f"intraday forecasts failed: {err}")
             done["failed"].append("intraday")

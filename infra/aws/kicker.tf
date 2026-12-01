@@ -126,6 +126,8 @@ locals {
     "upx-shadows-daily"     = ["cron(10 16 ? * MON-FRI *)", "shadows.yml", {}]
     "upx-nse-evening"       = ["cron(30 19 ? * MON-FRI *)", "nse.yml", { job = "evening" }]
     "upx-morning-brief"     = ["cron(40 8 ? * MON-FRI *)", "nse.yml", { job = "brief" }]
+    # The app's live file and live intraday forecasts, every 10 minutes in market hours (appdata/live.py).
+    "upx-live" = ["cron(5/10 9-15 ? * MON-FRI *)", "live.yml", {}]
     # The lakehouse: each start names its pipelines, which run only if their own files are new. Every start also
     # rebuilds the phone app's data. While trading is off there are two starts a day (owner, 1 Dec): 08:50 only
     # rebuilds the app (fresh market values), 20:05 loads the day's feed, shadows and NSE files. Plan these
