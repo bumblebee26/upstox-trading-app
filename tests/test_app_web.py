@@ -14,6 +14,7 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(app_web.route(f"/{SECRET}/", SECRET), (200, "index.html"))
         self.assertEqual(app_web.route(f"/{SECRET}/data/desk.json", SECRET), (200, "data/desk.json"))
         self.assertEqual(app_web.route(f"/{SECRET}/data/stocks.json", SECRET), (200, "data/stocks.json"))
+        self.assertEqual(app_web.route(f"/{SECRET}/data/live.json", SECRET), (200, "data/live.json"))
 
     def test_the_bare_secret_redirects_to_the_folder(self):
         self.assertEqual(app_web.route(f"/{SECRET}", SECRET), (302, f"/{SECRET}/"))

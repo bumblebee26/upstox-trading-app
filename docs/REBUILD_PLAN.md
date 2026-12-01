@@ -90,6 +90,8 @@ The 20:05 start also makes the day's price forecasts (`appdata/forecast.py`, Dat
 proposal and holding (intraday to the 15:15 exit, swing 10 and long-term 20 trading days ahead), saved in
 `upx.gold.forecasts` and scored in the view `upx.gold.forecast_points` by the day each forecast step lands. They are
 for comparison only: nothing under `trader/` or `shadows/` reads them.
+In market hours a 10-minute job (`appdata/live.py`, schedule `upx-live`) writes the app's live file (index values,
+the intraday pool, today's events) and makes each decided AI intraday trade's forecast as soon as it is decided.
 
 ## 4. Limits
 

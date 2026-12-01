@@ -17,6 +17,7 @@ FILES = {
     "icon.svg": "image/svg+xml",
     "data/desk.json": "application/json",
     "data/stocks.json": "application/json",
+    "data/live.json": "application/json",
 }
 
 SECURITY_HEADERS = {
