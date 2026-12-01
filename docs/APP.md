@@ -25,6 +25,7 @@ shows "Not found".
 | The server | `lambdas/app_web.py`, `infra/aws/app.tf` | A Lambda function URL serves `/<secret>/<file>` from the bucket |
 | The data | `appdata/export.py` | The last step of every Lakehouse start (08:50 and 20:05 IST on weekdays while trading is off), after the pipelines |
 | Datasets | `appdata/queries/*.sql` | One file per dataset; the dashboard (B1c) reads the same files |
+| Databricks dashboard | `appdata/dashboard.py` builds `infra/databricks/dashboard.lvdash.json`; Terraform deploys it as "upx paper trader" in Workspace › Shared › upx | The same query files word for word. Pages: Desk, Intraday, Swing, Long-term (each opens on its own pool), Shadows, Markets, Feed, Scorecard. After changing a query, run `python -m appdata.dashboard` (a test fails if the file is stale) |
 | Live file | `appdata/live.py`, `.github/workflows/live.yml` | Every 10 minutes in market hours (AWS schedule `upx-live`, 09:05-15:55 IST, works 09:15-15:35): Nifty 50, Sensex and India VIX now, the intraday pool's balance and open positions at live prices, today's intraday events and live forecasts, in `data/live.json`. The phone reads it on opening and every 60 seconds while open in market hours; the header then says "Live, 10:45". No Databricks unless a forecast is due |
 
 Each export writes:

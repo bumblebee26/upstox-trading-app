@@ -159,7 +159,7 @@ periods show an edge on at least 30 trades each. Today's Nifty 500 only (survivo
 **Stage 2: finish building**
 | # | Build |
 |---|---|
-| B1 | App and dashboard (PR 11): Feed tab, per-trade chart, matching Databricks dashboard; light and dark screenshots |
+| B1 | App and dashboard (PR 11): Feed tab, per-trade chart, matching Databricks dashboard; light and dark screenshots <br>Dashboard built 2 Dec (`appdata/dashboard.py`, Terraform `databricks_dashboard.app`) |
 | B2 | Minute-history backfill (2022–26) and backtests of every intraday rule (train 2022–24, check 2025–26) <br>Backfill built 2 Dec (`backtest/backfill.py`; weekdays 00:00–08:30, 18:30–19:55, 20:30–24:00, weekends all day but Sat 10:00–11:00 IST; today's Nifty 500, into `history/` in the state bucket, about 2–3 GB) |
 | B3 | Go-live tooling: a fresh-start script (new ledgers, test state archived) and the parallel-run report |
 
