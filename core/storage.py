@@ -26,6 +26,11 @@ class Local:
         return sorted(p.relative_to(self.root).as_posix() for p in folder.rglob("*")
                       if p.is_file() and p.relative_to(self.root).as_posix().startswith(prefix))
 
+    def delete(self, key):
+        p = self.root / key
+        if p.exists():
+            p.unlink()
+
     def claim(self, key):
         """Create key only if it doesn't exist yet; True for the one caller that made it."""
         p = self.root / key
@@ -60,6 +65,9 @@ class S3:
             keys += [o["Key"] for o in page.get("Contents", [])]
         return sorted(keys)
 
+    def delete(self, key):
+        self.s3.delete_object(Bucket=self.bucket, Key=key)
+
     def claim(self, key):
         try:  # S3 conditional write: fails if the object already exists
             self.s3.put_object(Bucket=self.bucket, Key=key, Body=b"", IfNoneMatch="*")
@@ -88,6 +96,9 @@ class Prefixed:
 
     def claim(self, key):
         return self.store.claim(self.prefix + key)
+
+    def delete(self, key):
+        self.store.delete(self.prefix + key)
 
 
 REHEARSAL = "rehearsal/"

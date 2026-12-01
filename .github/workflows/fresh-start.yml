@@ -1,0 +1,53 @@
+# One-off: the fresh start before go-live (owner's Plan B; proposed Mon 7 Dec). Run by hand from the Actions tab:
+# first with "list" (changes nothing), then with "yes". Removed at the next review. See scripts/fresh_start.py.
+name: Fresh start (one-off)
+
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: The archive folder name, e.g. 2026-12-07
+        type: string
+        required: true
+      confirm:
+        description: list = only show what would change; yes = do it
+        type: choice
+        options: [list, "yes"]
+        default: list
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lakehouse
+  cancel-in-progress: false
+
+jobs:
+  fresh-start:
+    name: Fresh start
+    runs-on: ubuntu-latest
+    environment: trading
+    timeout-minutes: 60
+    env:
+      UPX_STATE_BUCKET: upx-state-538498973473
+      AWS_REGION: ap-southeast-2
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      DAY: ${{ inputs.day }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install boto3
+        run: python -m pip install --quiet boto3
+
+      - name: Fresh start
+        run: |
+          case "$DAY" in 20[0-9][0-9]-[01][0-9]-[0-3][0-9]) ;; *) echo "day must look like 2026-12-07"; exit 1 ;; esac
+          if [ "$CONFIRM" = "yes" ]; then python scripts/fresh_start.py "$DAY" --yes; else python scripts/fresh_start.py "$DAY"; fi

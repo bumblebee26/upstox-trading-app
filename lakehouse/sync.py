@@ -123,7 +123,8 @@ def due(pending, wanted, force=False):
     return [p for p in wanted if force or pending.get(p)]
 
 
-def start_pipeline(short, sleep=time.sleep, every=20, limit=90):
+def start_pipeline(short, sleep=time.sleep, every=20, limit=90, full_refresh=False):
+    """Start an update (full_refresh: rebuild every table from the landing files, for the fresh start)."""
     name = f"upx-{short}"
     query = urllib.parse.urlencode({"filter": f"name LIKE '{name}'"})
     found = json.loads(http.request("GET", f"{_host()}/api/2.0/pipelines?{query}", headers=_auth(),
@@ -133,7 +134,8 @@ def start_pipeline(short, sleep=time.sleep, every=20, limit=90):
         raise RuntimeError(f"pipeline {name} not found; apply infra/databricks first")
     for _ in range(limit):
         try:
-            started = json.loads(http.request("POST", f"{_host()}/api/2.0/pipelines/{ids[0]}/updates", data=b"{}",
+            started = json.loads(http.request("POST", f"{_host()}/api/2.0/pipelines/{ids[0]}/updates",
+                                              data=json.dumps({"full_refresh": True} if full_refresh else {}).encode(),
                                               headers=dict(_auth(), **{"Content-Type": "application/json"}),
                                               log_url="databricks start update"))
             return ids[0], started.get("update_id")
