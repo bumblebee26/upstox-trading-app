@@ -152,7 +152,7 @@ off. Go-live removes the two `UPX_REHEARSAL` lines (and the test that requires t
 | # | Build |
 |---|---|
 | B1 | App and dashboard (PR 11): Feed tab, per-trade chart, matching Databricks dashboard; light and dark screenshots |
-| B2 | Minute-history backfill (2022–26) and backtests of every intraday rule (train 2022–24, check 2025–26) |
+| B2 | Minute-history backfill (2022–26) and backtests of every intraday rule (train 2022–24, check 2025–26) <br>Backfill built 2 Dec (`backtest/backfill.py`, nights 22:00–06:00 IST; today's Nifty 500, into `history/` in the state bucket, about 2–3 GB) |
 | B3 | Go-live tooling: a fresh-start script (new ledgers, test state archived) and the parallel-run report |
 
 **Stage 3: test everything (nothing may break)**
