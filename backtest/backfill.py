@@ -6,8 +6,9 @@ Nifty 50 and the sector indices, plus each one's daily candles from 2020. Kept i
 
 Each file: {"through": "YYYY-MM", "days": {"YYYY-MM-DD": [["HH:MM", open, high, low, close, volume], ...]}}.
 Resumable: a finished year is never fetched again; the current year is fetched again once another month has ended.
-Runs at night (.github/workflows/backfill.yml, started 22:00 and 03:30 IST) and stops by 06:00, and after 5.5 hours
-at most (GitHub's 6-hour job limit), so it never meets the trading day;
+Runs only outside the trading day and the other Upstox jobs (WINDOWS below, owner 2 Dec). The AWS kicker tries a
+start every hour at :30 (.github/workflows/backfill.yml); a run inside a window works until the window closes or
+5.5 hours have passed (GitHub's 6-hour job limit), and a run outside one ends at once;
 the Upstox client keeps every call inside the rate limits (about 1,600 calls in 30 minutes).
 Today's members only (shortcut: stocks that left the Nifty 500 since 2022 are missing, so results lean
 optimistic; the backtest report says so. Upgrade with old index lists if the results are used for a decision).
@@ -25,8 +26,13 @@ from trader import universe
 IST = timezone(timedelta(hours=5, minutes=30))
 FIRST_YEAR = 2022
 DAILY_FROM = date(2020, 1, 1)
-STOP_AT = (6, 0)  # IST, the next morning
 LONGEST = timedelta(hours=5, minutes=30)
+# When it may run, India time, by weekday (Mon=0): clear of the brief (08:40), app update (08:50), sessions
+# (08:58-15:15), live job, pools (15:50), shadows (16:10), lakehouse and forecasts (20:05), and the Saturday
+# long-term pool (10:15).
+WEEKDAY = (("00:00", "08:30"), ("18:30", "19:55"), ("20:30", "24:00"))
+WINDOWS = {0: WEEKDAY, 1: WEEKDAY, 2: WEEKDAY, 3: WEEKDAY, 4: WEEKDAY,
+           5: (("00:00", "10:00"), ("11:00", "24:00")), 6: (("00:00", "24:00"),)}
 
 
 def pack(rows, through):
@@ -71,14 +77,28 @@ def jobs(today, stocks, indices):
     return out
 
 
-def night_stop(now):
-    """When a run started at `now` must stop: 06:00 IST or 5.5 hours, whichever comes first. None between 06:00
-    and 22:00: no run in the trading day (a run queued behind a long one may start late)."""
-    if STOP_AT[0] <= now.hour < 22:
-        return None
-    morning = (now + timedelta(days=1 if now.hour >= 22 else 0)).replace(hour=STOP_AT[0], minute=STOP_AT[1],
-                                                                       second=0, microsecond=0)
-    return min(morning, now + LONGEST)
+def _t(day, hm):
+    return datetime.combine(day, datetime.min.time()) + timedelta(hours=int(hm[:2]), minutes=int(hm[3:]))
+
+
+def window_end(now):
+    """The end of the window `now` is in, or None. A window ending at 24:00 runs on into a next-day window that
+    starts at 00:00 (one day ahead at most; the 5.5-hour cap stops a run long before that matters)."""
+    hm = now.strftime("%H:%M")
+    for start, end in WINDOWS[now.weekday()]:
+        if start <= hm < end:
+            if end != "24:00":
+                return _t(now.date(), end)
+            nxt = now.date() + timedelta(days=1)
+            start2, end2 = WINDOWS[nxt.weekday()][0]
+            return _t(nxt, end2) if start2 == "00:00" else _t(nxt, "00:00")
+    return None
+
+
+def stop_for(now):
+    """When a run started at `now` must stop: its window's end or 5.5 hours, whichever comes first; None outside."""
+    end = window_end(now)
+    return min(end, now + LONGEST) if end else None
 
 
 def run(today, store, ux, stocks, indices, now=None, stop_at=None):
@@ -101,9 +121,10 @@ def run(today, store, ux, stocks, indices, now=None, stop_at=None):
 
 if __name__ == "__main__":
     now = datetime.now(IST).replace(tzinfo=None)
-    stop = night_stop(now)
+    stop = stop_for(now)
     if stop is None:
-        raise SystemExit(f"{now:%H:%M} IST is outside the night window (22:00-06:00); not running")
+        print(f"{now:%a %H:%M} IST is outside the backfill windows; not running")
+        raise SystemExit(0)
     store = storage.S3(os.environ["UPX_STATE_BUCKET"])
     ins = upstox.instruments()
     members = universe.nifty500(store=store)

@@ -68,13 +68,25 @@ class Plan(unittest.TestCase):
         self.assertEqual((out["fetched"], out["left"]), (0, 12))
 
 
-class NightTest(unittest.TestCase):
-    def test_only_between_2200_and_0600(self):
-        self.assertEqual(bf.night_stop(datetime(2026, 12, 2, 1, 0)), datetime(2026, 12, 2, 6, 0))
-        self.assertEqual(bf.night_stop(datetime(2026, 12, 2, 22, 0)), datetime(2026, 12, 3, 3, 30))  # 5.5 hours
-        self.assertEqual(bf.night_stop(datetime(2026, 12, 3, 3, 30)), datetime(2026, 12, 3, 6, 0))
-        self.assertIsNone(bf.night_stop(datetime(2026, 12, 3, 6, 0)))  # queued behind a long run: no trading-day run
-        self.assertIsNone(bf.night_stop(datetime(2026, 12, 3, 21, 59)))
+class WindowTest(unittest.TestCase):
+    def at(self, text):
+        return datetime.fromisoformat(text)
+
+    def test_weekday_windows(self):  # Wed 2 Dec 2026
+        self.assertEqual(bf.stop_for(self.at("2026-12-02T01:00")), self.at("2026-12-02T06:30"))  # 5.5 hours
+        self.assertEqual(bf.stop_for(self.at("2026-12-02T06:30")), self.at("2026-12-02T08:30"))  # before the brief
+        self.assertIsNone(bf.stop_for(self.at("2026-12-02T08:30")))  # the trading day
+        self.assertIsNone(bf.stop_for(self.at("2026-12-02T16:30")))  # shadows
+        self.assertEqual(bf.stop_for(self.at("2026-12-02T18:30")), self.at("2026-12-02T19:55"))
+        self.assertIsNone(bf.stop_for(self.at("2026-12-02T20:05")))  # lakehouse and forecasts
+        self.assertEqual(bf.stop_for(self.at("2026-12-02T20:30")), self.at("2026-12-03T02:00"))  # 5.5 hours
+        self.assertEqual(bf.window_end(self.at("2026-12-02T23:30")), self.at("2026-12-03T08:30"))  # on past midnight
+
+    def test_weekends(self):  # Sat 5 and Sun 6 Dec
+        self.assertEqual(bf.window_end(self.at("2026-12-05T09:00")), self.at("2026-12-05T10:00"))  # the 10:15 pool
+        self.assertIsNone(bf.stop_for(self.at("2026-12-05T10:30")))
+        self.assertEqual(bf.window_end(self.at("2026-12-05T23:00")), self.at("2026-12-07T00:00"))  # all Sunday
+        self.assertEqual(bf.window_end(self.at("2026-12-06T23:00")), self.at("2026-12-07T08:30"))  # to Monday 08:30
 
 
 if __name__ == "__main__":
