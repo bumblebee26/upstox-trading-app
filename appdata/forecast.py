@@ -52,8 +52,9 @@ def lit(v):
 
 def _at(day, t):
     """A proposal time as a datetime in India time: full ISO text, or "HH:MM" on that day."""
-    s = str(t)
-    return datetime.fromisoformat(s if "T" in s else f"{day}T{s[:5]}:00+05:30")
+    s = str(t).replace(" ", "T")
+    at = datetime.fromisoformat(s if "T" in s else f"{day}T{s[:5]}:00")
+    return at if at.tzinfo else at.replace(tzinfo=IST)
 
 
 def before(bars, at):
@@ -261,6 +262,7 @@ def run(day, store, query=sql.query, ux=upstox):
     sh = query(f"""SELECT symbol, side, entry_time, entry FROM upx.silver.shadow_trades
         WHERE day = DATE'{day}' AND variant = {lit(variant)} ORDER BY entry_time""") if variant else []
     items = targets(day, events, states, book, best_ledger, variant, sh)
+    print(f"to forecast: {len(items)} ({', '.join(sorted({i['pool'] + '/' + i['source'] for i in items}))})")
 
     keys = upstox.instruments()["eq"]
 
@@ -284,7 +286,9 @@ def run(day, store, query=sql.query, ux=upstox):
             done["failed"].append("intraday")
     daily = [i for i in items if i["pool"] in STEPS]
     newest = query("SELECT max(day) AS day FROM upx.silver.nse_eq_daily")
-    if daily and newest and str(newest[0]["day"]) == str(day):  # only on a trading day with today's close
+    if daily and not (newest and str(newest[0]["day"]) == str(day)):
+        print(f"no close for {day} yet (newest {newest[0]['day'] if newest else None}); daily forecasts skipped")
+    elif daily:  # only on a trading day with today's close
         try:
             query(clear_sql(day, "day"))
             query(daily_sql(day, daily), max_wait=900)

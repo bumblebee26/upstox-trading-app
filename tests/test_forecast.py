@@ -23,6 +23,12 @@ class NoPeekingTest(unittest.TestCase):
         self.assertEqual(len(kept), 1)
 
 
+class TimesTest(unittest.TestCase):
+    def test_every_time_format_reads_as_india_time(self):
+        for t in ("10:05", "10:05:00", "2026-12-01T10:05:00", "2026-12-01 10:05:00", "2026-12-01T10:05:00+05:30"):
+            self.assertEqual(forecast._at(DAY, t), datetime.fromisoformat("2026-12-01T10:05:00+05:30"), t)
+
+
 class StepsTest(unittest.TestCase):
     def test_intraday_steps_run_to_the_bar_ending_at_1515(self):
         last = datetime.fromisoformat("2026-12-01T14:40:00+05:30")  # bar 14:40-14:45 is the last one seen
