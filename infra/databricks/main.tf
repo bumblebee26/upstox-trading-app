@@ -94,12 +94,12 @@ resource "databricks_volume" "history" {
 data "databricks_sql_warehouses" "all" {}
 
 resource "databricks_dashboard" "app" {
-  display_name      = "upx paper trader"
-  warehouse_id      = sort(tolist(data.databricks_sql_warehouses.all.ids))[0] # Free Edition has one warehouse
-  file_path         = "${path.module}/dashboard.lvdash.json"
-  md5               = filemd5("${path.module}/dashboard.lvdash.json")
-  parent_path       = "/Workspace/Shared/upx"
-  embed_credentials = true
+  display_name         = "upx paper trader"
+  warehouse_id         = sort(tolist(data.databricks_sql_warehouses.all.ids))[0] # Free Edition has one warehouse
+  # The JSON is passed as text: with file_path the provider created an empty dashboard ("No pages", 2 Dec).
+  serialized_dashboard = file("${path.module}/dashboard.lvdash.json")
+  parent_path          = "/Workspace/Shared/upx"
+  embed_credentials    = true
 }
 
 output "dashboard_id" {
