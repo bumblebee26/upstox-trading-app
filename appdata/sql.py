@@ -30,7 +30,7 @@ def warehouse_id():
 
 
 def to_rows(reply):
-    cols = reply["manifest"]["schema"]["columns"]
+    cols = ((reply.get("manifest") or {}).get("schema") or {}).get("columns") or []  # none for CREATE, DELETE, INSERT
     out = []
     for raw in (reply.get("result") or {}).get("data_array") or []:
         row = {}

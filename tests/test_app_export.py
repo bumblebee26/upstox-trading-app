@@ -18,6 +18,10 @@ class SqlRowsTest(unittest.TestCase):
                  "result": {"data_array": [["2026-11-27", "640.5", "3"], ["2026-11-26", None, "0"]]}}
         self.assertEqual(sql.to_rows(reply), [{"day": "2026-11-27", "net": 640.5, "n": 3}, {"day": "2026-11-26", "net": None, "n": 0}])
 
+    def test_a_statement_with_no_result_table_gives_no_rows(self):  # CREATE, DELETE and INSERT (appdata/forecast.py)
+        self.assertEqual(sql.to_rows({"manifest": {"schema": {"column_count": 0}}, "result": {}}), [])
+        self.assertEqual(sql.to_rows({"status": {"state": "SUCCEEDED"}}), [])
+
 
 class QueriesTest(unittest.TestCase):
     def test_a_failed_query_keeps_its_previous_rows(self):
