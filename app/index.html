@@ -429,30 +429,61 @@ function rulesCompared() {
 }
 
 // ---- Stocks › Shadows: each shadow's results and, on tap, its rule (shadows/rules.py, from docs/STRATEGIES.md) ----
-function shadowsPage() {
-  const [s, pick] = sw("shk", ["Intraday", "Swing", "Long-term"]), R = S.data.rules || {};
-  const fam = {Intraday: f => /^intraday|^AI/.test(f), Swing: f => /^swing/.test(f), "Long-term": f => f === "long-term"}[pick];
-  const sfx = pick === "Swing" ? "-swing" : "-long";
-  let scored;  // [{v, sub, right, c, value}] best first
-  if (pick === "Intraday") {
-    scored = ds("shadow_board").filter(r => !/^[SLB]\d/.test(r.variant)).sort((a, b) => b.net_rs - a.net_rs)
-      .map(r => ({v: r.variant, sub: `${r.trades} trades, ${r.status || ""}`, right: srs(r.net_rs), c: cls(r.net_rs), value: r.net_rs}));
-  } else {
-    const vals = ds("shadow_values"), latest = latestDay(vals);
-    scored = vals.filter(r => r.day === latest && (r.kind === (pick === "Swing" ? "swing" : "long-term") || (r.kind === "benchmark" && (!r.shadow.includes("-") || r.shadow.endsWith(sfx)))))
-      .sort((a, b) => b.gain_pct - a.gain_pct)
-      .map(r => ({v: r.shadow, sub: r.kind === "benchmark" ? "benchmark" : `${r.holdings} held, ${r.closed_trades} closed`, right: pct(r.gain_pct), c: cls(r.gain_pct), value: r.gain_pct, bench: r.kind === "benchmark"}));
-  }
-  const seen = new Set(scored.map(x => x.v));
-  const waiting = Object.keys(R).filter(v => !seen.has(v) && (fam(R[v].family) || (R[v].family === "benchmarks" && v.endsWith(sfx) && pick !== "Intraday"))).sort()
-    .map(v => ({v, sub: "no results yet", right: "–", c: "mute"}));
-  const best = scored.find(x => !x.bench);
-  const rows = scored.concat(waiting).map(x => {
-    const r = R[x.v] || {}, id = ("sr-" + x.v).replace(/[^\w-]/g, "_");
-    return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${x === best ? "★ " : ""}${esc(x.v)}`, `${esc(r.name || "")}${r.name ? ", " : ""}${esc(x.sub)}`, x.right, x.c)}</summary><p class="note" style="margin-top:6px">${esc(r.rule || r.name || "No rule written yet.")}</p></details>`;
+function fold(id, summary, body) {  // a row that opens on tap; remembered while the app is open
+  return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${summary}</summary>${body}</details>`;
+}
+function shadowValues() {  // swing and long-term ledgers: the latest day, tap for value day by day
+  const [s, pick] = sw("shv", ["Swing", "Long-term"]), kind = pick === "Swing" ? "swing" : "long-term", sfx = pick === "Swing" ? "-swing" : "-long";
+  const vals = ds("shadow_values").filter(r => r.kind === kind || (r.kind === "benchmark" && (!r.shadow.includes("-") || r.shadow.endsWith(sfx))));
+  if (!vals.length) return "";
+  const latest = latestDay(vals);
+  const rows = vals.filter(r => r.day === latest).sort((a, b) => b.gain_pct - a.gain_pct).map(r => {
+    const id = ("sv-" + r.shadow).replace(/[^\w-]/g, "_");
+    return fold(id, row(esc(r.shadow), `${rs(r.value)}, ${r.kind === "benchmark" ? "benchmark" : `${r.holdings} held`}`, pct(r.gain_pct), cls(r.gain_pct)),
+      chart(id, "Value", [{name: r.shadow, pts: vals.filter(x => x.shadow === r.shadow).map(x => [x.day, x.value])}], "₹", "3M", "", false, {bare: true, price: true}));
   });
-  let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), s);
-  return h + (best ? note(`★ Best shadow: ${esc(best.v)}${R[best.v] ? ` (${esc(R[best.v].name)})` : ""}, ${best.right}.`) : "");
+  return card(`${pick} shadows, ${dm(latest)}`, topN("shv" + pick, rows), s);
+}
+function shadowDays() {  // intraday shadows by day: tap a day for each shadow's trades and net
+  const by = {};
+  ds("shadow_intraday").forEach(r => (by[r.day] = by[r.day] || []).push(r));
+  const days = Object.keys(by).sort().reverse();
+  if (!days.length) return "";
+  const rows = days.map(d => {
+    const list = by[d].sort((a, b) => b.net_rs - a.net_rs), tot = list.reduce((a, r) => a + r.net_rs, 0), n = list.reduce((a, r) => a + r.trades, 0);
+    return fold("sd-" + d, row(dm(d), `${list.length} shadows, ${n} trades`, srs(tot), cls(tot)),
+      `<div style="padding-left:14px">${list.map(r => row(esc(r.variant), `${r.trades} trades`, srs(r.net_rs), cls(r.net_rs))).join("")}</div>`);
+  });
+  return card("Intraday shadows by day", topN("sday", rows));
+}
+const FAMILIES = ["Intraday entries", "Intraday exits", "Intraday overlays", "AI vs rules", "Swing", "Swing exits", "Long-term", "Benchmarks"];
+function shadowRules(R) {  // what each shadow does, one family at a time
+  const [s, pick] = sw("shf", FAMILIES), f = pick === "AI vs rules" ? pick : pick.toLowerCase();
+  const names = Object.keys(R).filter(v => R[v].family === f).sort();
+  if (!Object.keys(R).length) return "";
+  const rows = names.map(v => fold(("sw-" + v).replace(/[^\w-]/g, "_"), row(esc(v), esc(R[v].name), ""),
+    `<p class="note" style="margin-top:6px">${esc(R[v].rule || R[v].name)}</p>`));
+  return card("What each shadow does", rows.length ? topN("shf" + pick, rows) : note("None in this family."), s);
+}
+function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; tap for its numbers and rule
+  const [s, pick] = sw("shk", ["All", "Intraday", "Swing", "Long-term"]), R = S.data.rules || {};
+  const fam = {All: () => true, Intraday: f => /^intraday|^AI/.test(f), Swing: (f, v) => /^swing/.test(f) || /^B\d+-swing/.test(v),
+               "Long-term": (f, v) => f === "long-term" || /^B\d+-long/.test(v)}[pick];
+  const board = ds("shadow_board"), seen = new Set(board.map(r => r.variant));
+  const all = board.concat(Object.keys(R).filter(v => !seen.has(v)).map(v => ({variant: v, family: R[v].family, trades: 0, status: "no results yet"})))
+    .filter(r => fam(r.family || "", r.variant)).sort((a, b) => (b.net_rs ?? -1e12) - (a.net_rs ?? -1e12) || (a.variant < b.variant ? -1 : 1));
+  const best = all.find(r => r.status !== "benchmark" && r.trades > 0);
+  const val = v => v == null ? "–" : srs(v);
+  const rows = all.map(r => {
+    const x = R[r.variant] || {}, id = ("sr-" + r.variant).replace(/[^\w-]/g, "_");
+    return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${r === best ? "★ " : ""}${esc(r.variant)}`,
+      `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${r.trades || 0} trades, ${esc(r.status || "")}`, val(r.net_rs), r.net_rs == null ? "mute" : cls(r.net_rs))}</summary>
+      <div style="margin-top:8px">${tiles([tile("Trades", String(r.trades || 0), ""), tile("Per trade", val(r.avg_trade_rs), ""), tile("Luck line", val(r.luck_line), "")], 3, true)}</div>
+      <p class="note" style="margin-top:6px">${esc(x.rule || x.name || "No rule written yet.")}</p></details>`;
+  });
+  let h = card(`${pick} shadows, latest day`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), s);
+  h += shadowValues() + shadowDays() + shadowRules(R);
+  return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(best.net_rs)} over ${best.trades} trades.`) : "");
 }
 
 // ---- Stocks › Swing and Long ---------------------------------------------------------------------------------
