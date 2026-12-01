@@ -16,7 +16,8 @@ advice. Merge only when the owner says "merge" (or "merge when ready"). Plan fir
 
 ## Isolation from the old repos
 - Every resource is named `upx-` (SSM: `/upx/`). Nothing may read or write a resource owned by `paper-trader` or
-  `stocks_lakehouse`; `scripts/check_isolation.py` runs in CI. The one-time copy job marks its lines `# isolation-ok`.
+  `stocks_lakehouse`; `scripts/check_isolation.py` runs in CI. A line that only looks like one (an Upstox URL, a test)
+  ends with `# isolation-ok`.
 
 ## Code: smallest complete change (ponytail rules)
 - Read the task and the code it touches. List every place the change must reach: callers, tests, fixtures,
