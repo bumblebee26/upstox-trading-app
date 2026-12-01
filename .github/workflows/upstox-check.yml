@@ -12,8 +12,7 @@ jobs:
   smoke:
     name: Upstox endpoints
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: trading
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -21,8 +20,7 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Forecast dry run (temporary)
+      - name: Call each endpoint once
         env:
-          DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
-          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-        run: python scripts/forecast_dry.py
+          UPSTOX_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
+        run: python scripts/upstox_smoke.py
