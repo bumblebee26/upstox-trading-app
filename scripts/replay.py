@@ -4,8 +4,8 @@
                                                tests/fixtures/replay-<day>.json.gz
   python scripts/replay.py run 2026-11-27      the replay and its report; no network, nothing real touched
 
-The stand-in for the AI is that day's best intraday shadow: its first trades (entry time, side and stop; target
-2R) go through review_trade and place_trade like the AI's would. Around the engine, everything is a stand-in:
+The stand-in for the AI replays that day's real AI reviews (their time, side and stop; target 2R), or, on a day
+without them, the day's best intraday shadow's first trades. They go through review_trade and place_trade. Around the engine, everything is a stand-in:
 recorded 1-minute prices (a quote is the last finished minute), a clock that moves only when the engine waits,
 Telegram kept in a list, a council that says 60% yes, and ₹20 an order for charges (shortcut: a flat stand-in
 for Upstox's charges, which need the network; upgrade if the replay starts checking rupee charges).
@@ -49,12 +49,29 @@ def _best_variant(variants):
     return max(scored, key=scored.get) if scored else None
 
 
+def _ai_reviews(day, store):
+    """The real AI's reviews (and the ones the gate blocked) that day, as plan entries."""
+    with tempfile.TemporaryDirectory() as folder:
+        journal.restore(day, base_dir=folder, mirror=store)
+        events = journal.read(day, base_dir=folder)
+    out = []
+    for e in events:
+        if e["event"] in ("review", "blocked_by_risk_gate") and e.get("symbol") and e.get("entry") and e.get("stop"):
+            at = e.get("at") or e.get("written_at")
+            out.append({"symbol": e["symbol"], "side": e["side"], "entry_time": f"{day}T{str(at)[11:16]}",
+                        "risk_per_share": round(abs(e["entry"] - e["stop"]), 2)})
+    return out
+
+
 def record(day, store, ux=upstox):
-    variants = (storage.get_json(f"shadows/intraday/{day}.json", store=store) or {}).get("variants") or {}
-    name = _best_variant(variants)
-    if not name:
-        raise SystemExit(f"no shadow with 3 or more trades on {day}")
-    trades = sorted(variants[name]["trades"], key=lambda t: t["entry_time"])[:TRADES]
+    trades, name = _ai_reviews(day, store), "AI"
+    if len(trades) < 2:
+        variants = (storage.get_json(f"shadows/intraday/{day}.json", store=store) or {}).get("variants") or {}
+        name = _best_variant(variants)
+        if not name:
+            raise SystemExit(f"no AI reviews and no shadow with 3 or more trades on {day}")
+        trades = variants[name]["trades"]
+    trades = sorted(trades, key=lambda t: t["entry_time"])[:TRADES]
     ins = ux.instruments()
     members = universe.parse_members((store.get("universe/nifty500.csv") or b"").decode("utf-8"))
     d = date.fromisoformat(day)
@@ -249,7 +266,8 @@ def run(day):
         checks["stops"] = not bad
         checks["square_off"] = not e.state["positions"] and all(x["at"][11:16] <= "15:11" for x in exits)
         checks["ledger"] = bool(by("report")) and by("report")[-1]["reconciled"]
-        lines += [f"Replay of {day}: the {data['variant']} shadow's first {len(done)} trades, through the real engine.",
+        lines += [f"Replay of {day}: " + ("the real AI's" if data["variant"] == "AI" else f"the {data['variant']} shadow's")
+                  + f" first {len(done)} trades, through the real engine.",
                   f"{len(by('review'))} reviewed, {len(by('blocked_by_risk_gate'))} blocked by the risk gate, "
                   f"{len(fills)} filled, {len(by('missed'))} missed, {len(exits)} closed "
                   f"(net ₹{sum(x.get('net_rs') or 0 for x in exits):,.2f}); {len(tg.sent)} Telegram messages."]
