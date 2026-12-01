@@ -1,0 +1,40 @@
+# Minute history for the backtests (backtest/backfill.py, dummy-money paper trader): Upstox 1-minute candles from
+# January 2022 for today's Nifty 500 and the indices, into history/ in the state bucket. Started by the AWS kicker
+# at 22:00 and 03:30 IST; each run stops by 06:00 and after 5.5 hours. Resumable; once everything is in, a run
+# only checks and ends (the current year is fetched again after each month ends).
+name: Backfill
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    name: Minute history
+    runs-on: ubuntu-latest
+    environment: trading
+    timeout-minutes: 345
+    env:
+      UPX_STATE_BUCKET: upx-state-538498973473
+      PYTHONUNBUFFERED: "1"
+      AWS_REGION: ap-southeast-2
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install boto3
+        run: python -m pip install --quiet boto3
+
+      - name: Fetch what is still missing
+        run: python -m backtest.backfill
