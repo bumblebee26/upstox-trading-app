@@ -21,9 +21,11 @@ class BookTest(unittest.TestCase):
 
 
 class ChargesTest(unittest.TestCase):
-    def test_upstox_intraday_charges_worked_out(self):
-        self.assertEqual(costs.intraday_estimate(10, "BUY", 1000.0), 12.46)  # 10 + 0.31 fees + 1.86 GST + 0.30 stamp
-        self.assertEqual(costs.intraday_estimate(100, "SELL", 1000.0), 52.22)  # 20 + 3.07 fees + 4.15 GST + 25 STT
+    def test_upstox_intraday_charges_match_upstoxs_own_replies(self):
+        # Upstox's charges service on 2 Dec 2026 (RELIANCE at ₹1,000, product I): brokerage ₹20 or 0.06%.
+        for qty, side, upstox_total in ((2, "BUY", 1.55), (2, "SELL", 1.99), (50, "BUY", 26.98),
+                                        (50, "SELL", 37.98), (200, "BUY", 37.08), (200, "SELL", 81.08)):
+            self.assertAlmostEqual(costs.intraday_estimate(qty, side, 1000.0), upstox_total, delta=0.02)
 
 
 class StatsTest(unittest.TestCase):
