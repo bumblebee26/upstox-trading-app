@@ -3,6 +3,7 @@ the AI's final summary into the Actions log. The record is not kept as a GitHub 
 
 Usage: python scripts/save_transcript.py <record.jsonl> <phase>
        python scripts/save_transcript.py --reason <record.jsonl>    why the session stopped, for the alert
+       python scripts/save_transcript.py --reason-log <log>         the same from a job's error log (pools)
 """
 import json
 import re
@@ -60,7 +61,18 @@ def reason(summary):
     return first or "no reason in the session record"
 
 
+def reason_from_log(text):
+    """The reason from an error log: the line saying Claude stopped, else the last line."""
+    lines = [x.strip() for x in (text or "").splitlines() if x.strip()]
+    hit = next((x.split("Claude stopped:", 1)[1].strip() for x in reversed(lines) if "Claude stopped:" in x), None)
+    return reason(hit if hit is not None else (lines[-1] if lines else ""))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--reason-log":
+        log = Path(sys.argv[2])
+        print(reason_from_log(log.read_text("utf-8", "replace") if log.exists() else ""))
+        sys.exit(0)
     if sys.argv[1] == "--reason":
         record = Path(sys.argv[2])
         print(reason(parse(record.read_bytes())["summary"] if record.exists() else "no session record"))

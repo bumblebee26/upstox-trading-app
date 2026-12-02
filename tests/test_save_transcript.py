@@ -47,5 +47,11 @@ class ReasonTest(unittest.TestCase):
         self.assertEqual(st.reason(""), "no reason in the session record")
 
 
+    def test_the_reason_from_a_jobs_error_log(self):
+        log = "Traceback (most recent call last):\n  ...\nRuntimeError: Claude stopped: You've hit your 5-hour limit · resets 7:40am (UTC)\n"
+        self.assertEqual(st.reason_from_log(log), "Claude usage limit reached (resets 13:10 IST)")
+        self.assertEqual(st.reason_from_log("KeyError: 'close'\n"), "KeyError: 'close'")
+
+
 if __name__ == "__main__":
     unittest.main()
