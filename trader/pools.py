@@ -52,6 +52,7 @@ class DeliveryPool:
         self.ux, self.tg, self.decide_fn, self.council_fn, self.charges = ux, tg, decide_fn, council_fn, charges
         self.members = members
         self.notes = []
+        self.decide_now = False  # a hand-started run may decide on any trading day (--decide-now)
 
     def _journal(self, event, **fields):
         journal.append(self.day, event, base_dir=self.data_dir, mirror=self.store, name=self.pool, pool=self.pool,
@@ -153,7 +154,7 @@ class DeliveryPool:
         self.state["pending"] = []
 
     def _decision_day(self, now, trading_day):
-        if self.pool == "swing":
+        if self.pool == "swing" or (self.decide_now and trading_day):
             return trading_day
         if now.weekday() == 5:
             return True
@@ -249,5 +250,7 @@ class DeliveryPool:
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""
     if name not in ("swing", "long_term"):
-        sys.exit("usage: python -m trader.pools swing|long_term")
-    print(json.dumps(DeliveryPool(name).run_day(), default=str)[:2000])
+        sys.exit("usage: python -m trader.pools swing|long_term [--decide-now]")
+    job = DeliveryPool(name)
+    job.decide_now = "--decide-now" in sys.argv
+    print(json.dumps(job.run_day(), default=str)[:2000])

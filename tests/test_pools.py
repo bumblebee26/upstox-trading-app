@@ -137,6 +137,12 @@ class PoolsTest(unittest.TestCase):
         self.job("long_term").run_day()
         self.assertEqual(self.plans, [])
 
+    def test_a_manual_decide_now_run_decides_on_a_weekday(self):
+        job = self.job("long_term")
+        job.decide_now = True  # only set by a hand-started run (python -m trader.pools long_term --decide-now)
+        job.run_day()
+        self.assertEqual(len(self.plans), 1)
+
     def test_a_failed_decision_still_saves_the_days_fills(self):
         self.job().run_day()
         self.clock.t = datetime(2026, 12, 15, 15, 50)

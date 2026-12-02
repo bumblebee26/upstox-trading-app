@@ -56,7 +56,7 @@ FRED, Yahoo (world tiles only), IBJA, CarDekho, RBI, SEBI, Business Standard.
 - Objectives: intraday, the highest net P&L for the day after costs, flat by 15:10; swing and long-term, the
   highest profit per position over its hold.
 - When the AI decides: intraday every 5-minute candle; swing daily after the close and at once on news about a
-  holding; long-term every Saturday and on results or news.
+  holding; long-term every Saturday and on results or news. A hand-started Pools run with "decide now" ticked makes either pool decide on any trading day (used once to start the ledgers).
 - Hard limits in code: risk per trade 1% (VIX-scaled), 4R daily loss limit, 8R weekly brake, 12% circuit breaker,
   position, margin and sector caps, entry window, 15:10 square-off. Quantity comes from the AI's stop so the ₹ risk
   is fixed. The AI may tighten, trail or exit; it may never widen a stop. Code fires the stop: intraday checked every

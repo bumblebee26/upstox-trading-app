@@ -87,4 +87,5 @@ def review(pool, context, plan, runner=run_claude, timeout=TIMEOUT_SEC):
         # No valid decision: keep only what lowers risk (sells and tighter stops), never new buys.
         final = dict(EMPTY, sells=plan.get("sells") or [], stops=plan.get("stops") or [],
                      notes="the chair gave no valid plan, so only sells and stop moves were kept")
-    return {"members": members, "reviews": reviews, "letters": key, "final": final}
+    return {"members": members, "reviews": reviews, "letters": key, "final": final,
+            "chair": chair.get("text", chair.get("error"))}

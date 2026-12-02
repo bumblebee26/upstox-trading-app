@@ -11,6 +11,10 @@ on:
         description: "Which pools, space-separated: swing long_term"
         type: string
         default: "swing long_term"
+      decide_now:
+        description: "Decide today even if the pool's normal day rule says no (long-term on a weekday)"
+        type: boolean
+        default: false
   schedule:
     - cron: "20 10 * * 1-5"  # 15:50 IST backup
     - cron: "45 4 * * 6"     # Saturday 10:15 IST backup (long-term)
@@ -30,6 +34,7 @@ jobs:
     timeout-minutes: 60
     env:
       POOLS: ${{ inputs.pools || (github.event.schedule == '45 4 * * 6' && 'long_term' || 'swing long_term') }}
+      DECIDE_NOW: ${{ inputs.decide_now && '--decide-now' || '' }}
       WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 4 * * 6' && '10:00-14:00' || '15:45-23:30') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       UPX_DATA_DIR: data
@@ -60,8 +65,9 @@ jobs:
           status=0
           for pool in $POOLS; do
             case "$pool" in swing|long_term) ;; *) echo "unknown pool $pool"; exit 1 ;; esac
-            if python scripts/claim_session.py "$pool" ${WINDOW:+--window "$WINDOW"}; then
-              python -m trader.pools "$pool" 2> >(tee -a "$RUNNER_TEMP/pools.err" >&2) || status=1
+            # A hand-started --decide-now run skips the once-a-day claim, so it can follow the day's normal run.
+            if [ -n "$DECIDE_NOW" ] || python scripts/claim_session.py "$pool" ${WINDOW:+--window "$WINDOW"}; then
+              python -m trader.pools "$pool" $DECIDE_NOW 2> >(tee -a "$RUNNER_TEMP/pools.err" >&2) || status=1
               if [ -n "$UPX_REHEARSAL" ]; then python scripts/rehearsal_report.py "$pool" || true; fi
             fi
           done

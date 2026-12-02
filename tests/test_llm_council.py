@@ -68,6 +68,15 @@ class CouncilTest(unittest.TestCase):
         out = llm_council.review("swing", {}, PLAN, runner=bad)
         self.assertEqual(out["final"]["buys"], [])  # no valid decision means no new money at risk
         self.assertIn("chair", out["final"]["notes"])
+        self.assertEqual(out["chair"], "I think we should buy")  # kept so a failed decision shows why
+
+    def test_a_chair_that_errors_keeps_its_error(self):
+        def slow_chair(prompt, timeout, model):
+            if prompt.startswith("[chair]"):
+                raise TimeoutError("slow")
+            return "ANSWER: ok"
+        out = llm_council.review("swing", {}, PLAN, runner=slow_chair)
+        self.assertEqual(out["chair"], "TimeoutError: slow")
 
 
 if __name__ == "__main__":
