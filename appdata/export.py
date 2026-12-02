@@ -15,7 +15,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from appdata import markets, sql, state, stocks
+from appdata import live, markets, sql, state, stocks
 from core import http, storage, upstox
 from shadows import rules
 
@@ -82,13 +82,19 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     if not globe["series"]:
         globe = {**((previous or {}).get("world") or {}), "failed": globe["failed"]}
     failed += [f"world: {n}" for n in globe["failed"]]
+    try:  # today's Telegram messages, read from the state bucket, so the morning brief is in the app by 08:50
+        feed = live.feed_today(trader or storage.backend(), day.isoformat())
+    except Exception as err:  # noqa: BLE001 - the lakehouse feed still shows
+        print(f"today's feed failed: {err}")
+        failed.append("feed today")
+        feed = []
     near = home(book, previous=(previous or {}).get("home"))  # Close to home chart; failed series keep their last copy
     failed += [f"markets: {m}" for m in missing] + [f"index: {i}" for i in index_failed]
     failed += [f"close to home: {n}" for n in near["failed"]]
     payload = {"updated_at": datetime.now(IST).isoformat(timespec="seconds"), "datasets": datasets,
                "markets": markets.rows(book), "pools": pools, "charts": charts,
                "world": {"days": globe.get("days", []), "series": globe.get("series", {})},
-               "home": {"days": near["days"], "series": near["series"]}, "failed": failed,
+               "home": {"days": near["days"], "series": near["series"]}, "feed_today": feed, "failed": failed,
                "rehearsal": storage.showing_rehearsal(), "rules": rules.all_rules()}
     storage.put_json(DESK, payload, store=app)
     return {"datasets": len(datasets), "markets": len(payload["markets"]), "failed": failed}

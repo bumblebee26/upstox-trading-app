@@ -112,7 +112,7 @@ def instruments(today=None):
 
     shortcut: cached in this machine's temp folder only; PR 9 moves the daily copy to the state bucket.
     """
-    today = today or date.today()
+    today = today or datetime.now(timezone(timedelta(hours=5, minutes=30))).date()  # India's day, not the runner's (UTC)
     cache = Path(tempfile.gettempdir()) / f"upx-instruments-{today.isoformat()}.json"
     if cache.exists():
         return json.loads(cache.read_text())

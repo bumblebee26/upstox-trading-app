@@ -25,7 +25,11 @@ def trade_events():
         "v:event_id::string AS event_id", "v:event::string AS event",
         "coalesce(v:pool::string, 'intraday') AS pool",
         "to_date(regexp_extract(_source_file, '([0-9]{4}-[0-9]{2}-[0-9]{2})', 1)) AS trade_date",
-        "v:written_at::string AS written_at", "v:at::string AS at_ist", "v:symbol::string AS symbol",
+        # written_at is India time with its +05:30; journal times before 2 Dec had no zone and were UTC (the
+        # runners' clock), so those are converted.
+        "CASE WHEN v:written_at::string RLIKE '[+-][0-9]{2}:[0-9]{2}$' THEN v:written_at::string "
+        "ELSE date_format(from_utc_timestamp(to_timestamp(v:written_at::string), 'Asia/Kolkata'), "
+        "\"yyyy-MM-dd'T'HH:mm:ss'+05:30'\") END AS written_at", "v:at::string AS at_ist", "v:symbol::string AS symbol",
         "v:side::string AS side", "v:setup::string AS setup", "v:qty::int AS qty", "v:price::double AS price",
         "v:net_rs::double AS net_rs", "v:charges_rs::double AS charges_rs", "v:reason::string AS reason",
         "v:review_id::string AS review_id", "v:rating::string AS rating", "v AS raw", "_file_modified_at")

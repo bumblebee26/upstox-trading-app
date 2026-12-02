@@ -80,6 +80,7 @@ class BuildTest(unittest.TestCase):
         self.assertIn("data_freshness", desk["datasets"])
         self.assertEqual(desk["failed"], ["markets: cng", "close to home: Accenture"])
         self.assertEqual(desk["home"], {"days": ["2026-11-27"], "series": {"USD/INR": [90.0]}})
+        self.assertEqual(desk["feed_today"], [])  # today's Telegram messages (none here), so the 08:50 brief shows at once
         self.assertEqual(self.home_args[0]["petrol"]["value"], 111.21)  # today's book, for the IBJA rates
         self.assertIn("Stop:", desk["rules"]["E02-X1"]["rule"])  # the Shadows page's rules (shadows/rules.py)
         self.assertEqual(out["failed"], desk["failed"])
@@ -88,6 +89,13 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(listed["stocks"][0]["lot"], 750)
         self.assertEqual(listed["indices"]["Nifty 50"], ["SBIN"])
         self.assertIsNotNone(storage.get_json("history/markets/2026-11-28.json", store=self.app))
+
+    def test_todays_telegram_messages_are_in_the_data_file(self):
+        storage.put_json("feed/2026-11-28/084102-7.json", {"ts": "2026-11-28T08:41:02+05:30", "id": 7, "text": "🌅 brief"},
+                         store=self.app)
+        self.run_once(date(2026, 11, 28))
+        desk = storage.get_json("app/data/desk.json", store=self.app)
+        self.assertEqual([(r["message_id"], r["sent_at"]) for r in desk["feed_today"]], [(7, "2026-11-28T08:41:02+05:30")])
 
     def test_world_chart_kept_from_the_last_run_when_every_index_fails(self):
         self.world = {"days": ["2026-11-27"], "series": {"Nifty 50": [101.0]}, "failed": []}

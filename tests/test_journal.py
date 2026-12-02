@@ -17,6 +17,11 @@ class JournalTest(unittest.TestCase):
         self.assertEqual((rows[0]["event"], rows[0]["symbol"], rows[0]["net_rs"], rows[0]["event_id"]),
                          ("exit", "ABC", 12.5, eid))
 
+    def test_written_at_is_india_time_with_its_offset(self):
+        # the runners' clock is UTC; a time without its zone was read as India time and shown 5½ hours early (2 Dec)
+        journal.append("2026-12-14", "exit", base_dir=self.dir)
+        self.assertTrue(journal.read("2026-12-14", base_dir=self.dir)[0]["written_at"].endswith("+05:30"))
+
     def test_same_event_id_counts_once_newest_wins(self):
         journal.append("2026-12-14", "exit", base_dir=self.dir, event_id="t1", net_rs=10.0)
         journal.append("2026-12-14", "exit", base_dir=self.dir, event_id="t1", net_rs=11.0)
