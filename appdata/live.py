@@ -5,7 +5,9 @@ Started by the AWS kicker every 10 minutes, 09:05-15:55 IST on weekdays; does no
 
 Each run, without waking Databricks:
   app/data/live.json   Nifty 50, Sensex and India VIX now; the intraday pool's balance and open positions at
-                       their live price; today's intraday events from the journal; today's live forecasts.
+                       their live price; today's intraday events from the journal; today's live forecasts; today's
+                       Telegram messages (feed/<day>/, each file read once), so the app is at most 10 minutes
+                       behind Telegram (the 20:05 lakehouse load keeps them for history).
 The phone reads it every 60 seconds while the app is open in market hours.
 
 Only when an intraday proposal has been decided (filled, skipped, not approved, missed or expired; never before
@@ -45,7 +47,21 @@ def items(reviews):
             for r in reviews if r.get("entry") and r.get("at")]
 
 
-def build(now, events, state, prices, previous, new_rows):
+def feed_today(store, day, previous=None):
+    """Today's Telegram messages from feed/<day>/ as the app's feed rows, newest first. sent_at is the time saved
+    when Telegram accepted the message (India time, with its +05:30). Rows already in `previous` aren't read again."""
+    have = {r.get("key"): r for r in previous or [] if r.get("key")}
+    rows = []
+    for key in store.list(f"feed/{day}/"):
+        if key not in have:
+            m = storage.get_json(key, store=store) or {}
+            have[key] = {"key": key, "sent_at": m.get("ts"), "message_id": m.get("id"), "text": m.get("text"),
+                         "reply_to": m.get("reply_to")}
+        rows.append(have[key])
+    return sorted(rows, key=lambda r: r["sent_at"] or "", reverse=True)
+
+
+def build(now, events, state, prices, previous, new_rows, feed=None):
     """The live file. prices: {index item or symbol: last price}. A new day drops yesterday's forecasts."""
     day = now.date().isoformat()
     prev = previous if previous and previous.get("day") == day else {}
@@ -61,6 +77,7 @@ def build(now, events, state, prices, previous, new_rows):
     return {"day": day, "updated_at": now.isoformat(timespec="seconds"), "rehearsal": storage.showing_rehearsal(),
             "indices": {k: prices[k] for k in markets.INDICES if prices.get(k) is not None},
             "intraday": {"balance": state.get("balance"), "positions": held}, "events": shown, "forecasts": forecasts,
+            "feed": prev.get("feed") or [] if feed is None else feed,
             "done": sorted(set(prev.get("done") or []) | {r["ref"] for r in new_rows})}
 
 
@@ -128,7 +145,13 @@ def run(now, state_store, app_store, query=sql.query, ux=upstox, tg=telegram):
         except Exception as err:  # noqa: BLE001 - the live prices still go out; the 20:05 run makes it instead
             print(f"live forecasts failed: {err}")
             failed.append("forecasts")
-    out = build(now, events, state, prices, previous, new_rows)
+    try:  # Telegram messages come from the real store (a rehearsal sends none)
+        feed = feed_today(state_store, day.isoformat(), ((previous or {}).get("feed") if (previous or {}).get("day") == day.isoformat() else None))
+    except Exception as err:  # noqa: BLE001 - the prices still go out; the app keeps the last feed
+        print(f"feed failed: {err}")
+        failed.append("feed")
+        feed = None
+    out = build(now, events, state, prices, previous, new_rows, feed)
     storage.put_json(LIVE, out, store=app_store)
     return {"prices": len(prices), "events": len(out["events"]), "new_forecasts": len({r["ref"] for r in new_rows}),
             "failed": failed}

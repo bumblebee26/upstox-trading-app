@@ -36,7 +36,7 @@ COINBASE_URL = "https://api.coinbase.com/v2/exchange-rates?currency=USD"
 MONEYCONVERT_URL = "https://cdn.moneyconvert.net/api/latest.json"
 MASSIVE_URL = "https://api.massive.com/v2/aggs/ticker/ACN/prev?adjusted=true&apiKey={}"
 MASSIVE_KEY = "/upx/massive-api-key"
-LABELS = {"nifty50": ("Nifty 50", ""), "sensex": ("Sensex", ""), "vix": ("India VIX", ""),
+LABELS = {"nifty50": ("Nifty 50", "points"), "sensex": ("Sensex", "points"), "vix": ("India VIX", "index"),
           "gold999": ("Gold 999", "₹ / 1 g"), "silver999": ("Silver 999", "₹ / 1 kg"),
           "usdinr": ("USD/INR", "₹ per $1, indicative"),
           "petrol": ("Petrol", "₹ / 1 L"), "diesel": ("Diesel", "₹ / 1 L"), "cng": ("CNG", "₹ / 1 kg"),

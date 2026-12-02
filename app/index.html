@@ -28,6 +28,7 @@ h1{margin:0;font-size:19px;line-height:1.1;font-weight:700}
 .upd{display:block;font-size:11px;color:var(--mute);margin-top:2px}
 .icon{width:40px;height:40px;border-radius:50%;border:0;background:var(--soft);color:var(--fg);display:grid;place-items:center;cursor:pointer;padding:0}
 .hrow.dots{gap:8px}.hdot{height:40px;min-width:40px;border-radius:999px;border:0;background:var(--soft);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;font:600 12px/1 inherit;font-family:inherit;white-space:nowrap}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.35;padding:3px 0;color:var(--mute)}.kv b{color:var(--fg);font-weight:600;text-align:right}
 .hdot i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}.hdot.open{box-shadow:inset 0 0 0 2px var(--c)}
 .hpill{display:flex;align-items:center;gap:8px;width:max-content;max-width:100%;margin:10px 0 0 auto;padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--c) 15%,var(--card))}.hpill i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
 .search{position:relative;margin:12px 0}
@@ -136,8 +137,14 @@ const srs = (v, d = 0) => v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "")
 const pct = (v, d = 2) => v == null || isNaN(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), d) + "%";
 const cls = v => v > 0 ? "up" : v < 0 ? "dn" : "mute";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const dm = d => { if (!d) return ""; const x = String(d).slice(0, 10).split("-"); return +x[2] + " " + MON[+x[1] - 1]; };
-const hm = t => t ? String(t).slice(11, 16) : "";
+// Every date and time in the app is India time (IST, UTC+05:30). A time that carries its zone (Z or +hh:mm) is
+// turned into IST; one without a zone is already IST (the data says so where it is made).
+const ist = t => { const s = String(t).replace(" ", "T");
+  if (s.length > 10 && /(Z|[+-]\d\d:?\d\d)$/.test(s)) { const d = new Date(s); if (!isNaN(d)) return new Date(d.getTime() + 5.5 * 36e5).toISOString().slice(0, 19); }
+  return s; };
+const dm = d => { if (!d) return ""; const x = ist(d).slice(0, 10).split("-"); return +x[2] + " " + MON[+x[1] - 1]; };
+const hm = t => t ? ist(t).slice(11, 16) : "";
+const hmz = t => t ? hm(t) + " IST" : "";  // a clock time in text says its zone; chart axes use hm
 const POOL = {intraday: "Intraday", swing: "Swing", long_term: "Long-term"};
 
 // ---- Data helpers --------------------------------------------------------------------------------------------
@@ -150,7 +157,7 @@ const VIX_LEVELS = [[15, "Calm", "#16A34A"], [20, "Normal", "#84CC16"], [25, "Ne
 const vixLevel = v => v == null ? null : VIX_LEVELS.find(x => v < x[0]);
 function modeNow() {  // [text, colour]: Live in market hours, then Rehearsal (until go-live) or Paper money
   const r = rehearsing() ? "Rehearsal, no orders placed" : "Paper money";
-  return liveOn() ? [`Live, ${hm(S.live.updated_at)} · ${rehearsing() ? "Rehearsal" : "Paper money"}`, "#2563EB"] : [r, rehearsing() ? "#D97706" : "#16A34A"];
+  return liveOn() ? [`Live, ${hmz(S.live.updated_at)} · ${rehearsing() ? "Rehearsal" : "Paper money"}`, "#2563EB"] : [r, rehearsing() ? "#D97706" : "#16A34A"];
 }
 function dots() {  // [the three dots, the open one's details]
   const v = market("vix"), lv = v && vixLevel(v.value), [mt, mc] = modeNow(), dark = document.documentElement.dataset.theme === "dark";
@@ -168,7 +175,13 @@ const LIVE_DS = {  // today's intraday events and live forecasts, newer than the
   forecast_lines: rows => rows.concat(S.live.forecasts.filter(f => !rows.some(r => r.source === f.source && r.ref === f.ref))),
 };
 const ds = name => { const rows = ((S.data && S.data.datasets && S.data.datasets[name]) || {}).rows || [];
+  if (name === "feed") return feedNow(rows);
   return liveOn() && LIVE_DS[name] ? LIVE_DS[name](rows) : rows; };
+function feedNow(rows) {  // today's Telegram messages (08:50 update, then the live file every 10 min) before the lakehouse copy
+  const today = ((S.live && S.live.day === istDay() && S.live.feed) || []).concat((S.data && S.data.feed_today) || []), seen = new Set();
+  return today.concat(rows).filter(r => !seen.has(r.message_id) && seen.add(r.message_id))
+    .sort((a, b) => ist(b.sent_at) < ist(a.sent_at) ? -1 : ist(b.sent_at) > ist(a.sent_at) ? 1 : 0);
+}
 const market = item => {
   const m = ((S.data && S.data.markets) || []).find(m => m.item === item), v = liveOn() && m ? S.live.indices[item] : null;
   if (v == null) return m;
@@ -315,13 +328,6 @@ function desk() {
   const bees = Object.keys(nb).sort().map(d => [d, nb[d].reduce((a, b) => a + b, 0) / nb[d].length]);
   h += chart("desk", "Your portfolio vs NIFTYBEES", [{name: "Your portfolio", pts: mine, real: true}, {name: "NIFTYBEES", pts: bees, dash: true}], "%");
   h += glance();  // the market read comes after the P&L chart
-  const dec = events(null, day).filter(e => ["review", "pass", "skipped", "not_approved"].includes(e.event)).map(e => {
-    const exit = events(null, day).find(x => x.event === "exit" && x.review_id && x.review_id === e.review_id);
-    const what = e.event === "pass" ? "passed" : e.event === "review" ? (e.setup || "proposal") : "skipped";
-    const sub = [what, hm(e.at_ist || e.written_at), e.ai_yes_pct != null ? `AI ${num(e.ai_yes_pct)}%` : "", e.council_yes_pct != null ? `council ${num(e.council_yes_pct)}%` : ""].filter(Boolean).join(", ");
-    return row(esc(e.symbol), esc(sub), exit ? srs(exit.net_rs) : e.event === "pass" ? esc((e.reason || "").slice(0, 40)) : e.event === "review" ? "open" : "", exit ? cls(exit.net_rs) : "mute");
-  });
-  if (dec.length) h += card(`Decisions · ${dm(day)}`, topN("dec", dec));
   const [poolSw, mode] = sw("pools", ["Current", "Returns"]);
   h += card("Each pool", pools.map(([p, x]) => row(POOL[p], `${x.open} open`, mode === "Current" ? rs(x.balance) : pct((x.balance / x.start - 1) * 100), mode === "Current" ? "" : cls(x.balance - x.start))).join("")
             + row("Total", "", mode === "Current" ? rs(bal) : pct((bal / start - 1) * 100), mode === "Current" ? "" : cls(bal - start)), poolSw);
@@ -335,8 +341,23 @@ function glance() {
   const items = ["nifty50", "sensex", "vix"].map(market).filter(Boolean);
   if (!items.length) return "";
   const s = sectors(), best = s[0], worst = s[s.length - 1];
-  return card("Market at a glance", tiles(items.map(m => tile(esc(m.label), num(m.value, m.value >= 1000 ? 0 : 2), m.change == null ? "no change" : pct(m.change_pct), cls(m.change))))
+  return card("Market at a glance", tiles(items.map(m => tile(esc(m.label) + (m.unit ? ` · ${esc(m.unit)}` : ""), num(m.value, m.value >= 1000 ? 0 : 2), m.change == null ? "no change" : pct(m.change_pct), cls(m.change))))
     + (best ? note(todaysRead()) : ""));
+}
+
+// A decision row that opens on tap to everything known about it (its review gives entry, stop, target, the YES %
+// and the AI's why). Nothing is cut short.
+function decisionRow(e, summary) {
+  const r = (e.review_id && ds("decisions").find(x => x.event === "review" && x.review_id === e.review_id)) || {}, v = k => e[k] ?? r[k];
+  const lines = [["When", hmz(e.at_ist || e.written_at)], ["What", {pass: "Passed", skipped: "Skipped", not_approved: "Not approved", review: "Proposed",
+      placed: "Order placed", fill: "Filled", exit: "Closed"}[e.event] || e.event], ["Setup", v("setup")], ["Side", v("side") === "SELL" ? "Sell (short)" : v("side") ? "Buy" : ""],
+    ["Quantity", v("qty") != null ? num(v("qty")) + " shares" : ""], ["Price", e.price != null ? rs(e.price, 2) : ""],
+    ["Entry, stop, target", v("entry") != null ? `${rs(v("entry"), 2)}, ${rs(v("stop"), 2)}, ${rs(v("target"), 2)}` : ""], ["Reward ÷ risk", v("rr") != null ? num(v("rr"), 2) : ""],
+    ["AI YES", v("ai_yes_pct") != null ? num(v("ai_yes_pct")) + "%" : ""], ["Council YES", v("council_yes_pct") != null ? num(v("council_yes_pct")) + "%" : ""],
+    ["Result", e.event === "exit" ? srs(e.net_rs, 2) + " after charges" : ""]].filter(x => x[1]);
+  const text = [r.why && `Why: ${r.why}`, e.reason && `Reason: ${e.reason}`].filter(Boolean).map(t => `<p class="note" style="margin-top:6px">${esc(t)}</p>`).join("");
+  return fold(("dr-" + (e.review_id || e.symbol) + "-" + e.event + "-" + (e.at_ist || e.written_at || "")).replace(/[^\w-]/g, "_"), summary,
+    `<div style="padding:2px 0 10px">${lines.map(([k, x]) => `<div class="kv"><span>${k}</span><b>${x}</b></div>`).join("")}${text}</div>`);
 }
 
 // ---- Stocks › Intraday ---------------------------------------------------------------------------------------
@@ -353,17 +374,19 @@ function intraday() {
                             tile("Profit factor", losses ? num(wins / -losses, 2) : "–", "won ÷ lost", wins + losses >= 0 ? "up" : "dn")], 3, true);
   h += realVsShadows("intraday");
   const brief = ds("feed").find(r => KIND(r.text || "") === "Briefs");
-  if (brief) h += card("Market this morning", `<p class="note" style="white-space:pre-wrap">${esc(brief.text)}</p>`, `<span class="lbl">${dm(brief.sent_at)}, ${hm(String(brief.sent_at).replace(" ", "T"))}</span>`);
+  if (brief) h += card("Market this morning", `<p class="note" style="white-space:pre-wrap">${esc(brief.text)}</p>`, `<span class="lbl">${dm(brief.sent_at)}, ${hmz(brief.sent_at)}</span>`);
   const exits = ev.filter(e => e.event === "exit").map(e => {
     const tl = ds("timeline").find(x => x.review_id === e.review_id);
     const sub = tl ? `Held ${num(tl.hold_min)} min, ${tl.approval === "auto" ? "approved automatically" : "approved by you"}` : esc(e.reason || "");
     const c = charts().find(x => x.review_id === e.review_id);
-    return row(`${esc(e.symbol)} ${link(e.symbol)}`, sub, srs(e.net_rs), cls(e.net_rs)) + (c ? candleChart(c, e) : "");
+    return decisionRow(e, row(`${esc(e.symbol)} ${link(e.symbol)}`, sub, srs(e.net_rs), cls(e.net_rs))) + (c ? candleChart(c, e) : "");
   });
   const chartDay = latestDay(((S.data.datasets.decisions || {}).rows || []).filter(e => e.pool === "intraday"), "trade_date");  // the charts are the last full update's day
-  const ideas = charts().filter(c => c.skipped && chartDay === day).map(c => row(`${esc(c.symbol)} ${link(c.symbol)}`, `skipped at ${c.at}; entry ${rs(c.entry, 2)}, stop ${rs(c.stop, 2)}, target ${rs(c.target, 2)}`,
+  const ideas = charts().filter(c => c.skipped && chartDay === day).map(c => row(`${esc(c.symbol)} ${link(c.symbol)}`, `skipped at ${c.at} IST; entry ${rs(c.entry, 2)}, stop ${rs(c.stop, 2)}, target ${rs(c.target, 2)}`,
     c.would_have === "stop" ? "would have lost" : c.would_have === "target" ? "would have won" : "neither hit", c.would_have === "stop" ? "up" : c.would_have === "target" ? "dn" : "mute"));
-  const passes = ev.filter(e => e.event === "pass").map(e => row(esc(e.symbol), "passed", esc((e.reason || "").slice(0, 48)), "mute"));
+  const charted = new Set(charts().filter(c => c.skipped && chartDay === day).map(c => c.review_id));  // those already show as ideas
+  const passes = ev.filter(e => ["pass", "skipped", "not_approved"].includes(e.event) && !(e.event === "skipped" && charted.has(e.review_id)))
+    .map(e => decisionRow(e, row(esc(e.symbol), `${e.event === "pass" ? "passed" : e.event === "skipped" ? "skipped" : "not approved"}, ${hmz(e.at_ist || e.written_at)}`, "details ›", "mute")));
   const open = (pools().intraday || {}).positions || [];
   if (open.length) h += card("Open now", topN("iop", open.map(x => { const pl = x.now == null ? null : (x.now - x.avg) * x.qty * (x.side === "SELL" ? -1 : 1);
     return row(`${esc(x.symbol)} ${link(x.symbol)}`, `${x.side === "SELL" ? "Short" : "Long"} ${num(x.qty)} at ${rs(x.avg, 2)}${x.now != null ? `, now ${rs(x.now, 2)}` : ""}`, srs(pl), cls(pl)); })));
@@ -393,7 +416,7 @@ function intradayPlan(day) {
     lim.entry_window ? row("New entries", "", esc(lim.entry_window)) : "",
     lim.max_open != null ? row("Most open at once", "", num(lim.max_open)) : "",
     lim.min_rr != null ? row("Reward at least", "", num(lim.min_rr, 1) + " × the risk") : "",
-    top.length ? note(`Stocks in play at ${hm(scr.at_ist || scr.written_at)}: ${esc(top.slice(0, 8).join(", "))}.`) : ""].join("");
+    top.length ? note(`Stocks in play at ${hmz(scr.at_ist || scr.written_at)}: ${esc(top.slice(0, 8).join(", "))}.`) : ""].join("");
   return card(`Intraday plan · ${dm(day)}`, rows);
 }
 function councilTest() {
@@ -527,8 +550,8 @@ function holdPool(pool) {
   h += realVsShadows(pool);
   const read = todaysRead();
   if (read) h += note("Today's read: " + read.replace(/^./, c => c.toLowerCase()));
-  const tr = ev.filter(e => ["placed", "fill", "exit"].includes(e.event)).map(e => row(`${e.event === "exit" ? "SELL" : "BUY"} ${esc(e.symbol)} ${link(e.symbol)}`,
-    `${num(e.qty)} at ${rs(e.price, 2)}`, e.event === "exit" ? srs(e.net_rs) : rs((e.qty || 0) * (e.price || 0)), e.event === "exit" ? cls(e.net_rs) : ""));
+  const tr = ev.filter(e => ["placed", "fill", "exit"].includes(e.event)).map(e => decisionRow(e, row(`${e.event === "exit" ? "SELL" : "BUY"} ${esc(e.symbol)} ${link(e.symbol)}`,
+    `${num(e.qty)} at ${rs(e.price, 2)}`, e.event === "exit" ? srs(e.net_rs) : rs((e.qty || 0) * (e.price || 0)), e.event === "exit" ? cls(e.net_rs) : "")));
   if (tr.length) h += card(`Today's trades · ${dm(day)}`, topN("tr" + pool, tr));
   const held = (ps && ps.positions) || [];
   if (held.length) {
@@ -632,7 +655,7 @@ function feedTab() {
   const kinds = ["All", "Proposals", "Exits", "Briefs", "Alerts"];
   const chips = `<div class="chips">${kinds.map(k => `<button class="chip" data-feed="${k}" aria-pressed="${S.feed === k}">${k}</button>`).join("")}</div>`;
   const shown = rows.filter(r => S.feed === "All" || KIND(r.text || "") === S.feed);
-  const items = shown.map(r => `<article class="msg"><div class="ch lbl"><span>${KIND(r.text || "")}</span><span>${dm(r.sent_at)} · ${hm(String(r.sent_at).replace(" ", "T"))}</span></div><p>${esc(r.text)}</p></article>`);
+  const items = shown.map(r => `<article class="msg"><div class="ch lbl"><span>${KIND(r.text || "")}</span><span>${dm(r.sent_at)} · ${hmz(r.sent_at)}</span></div><p>${esc(r.text)}</p></article>`);
   return chips + topN("feed", items, 20);
 }
 
@@ -726,8 +749,8 @@ function forecastCard(pool) {
   if (!items.length) return "";
   const rows = items.map((it, i) => {
     const m = it.meta, last = (it.latest.length ? it.latest : it.first).slice(-1)[0] || {}, id = `fc-${pool}-${m.source}-${m.ref}`.replace(/[^\w-]/g, "_");
-    const when = m.unit === "day" ? `by ${dm(last.x)}` : `by ${hm(last.x)}`;
-    const sub = `${m.source === "shadow" ? "★ Shadow" : "AI"} ${m.side === "SELL" ? "sell" : "buy"}, ${m.unit === "day" ? "from " + dm(m.made_on) : "at " + hm(String(m.start_at).replace(" ", "T"))}; forecast ${rs(last.forecast, 2)} ${when}`;
+    const when = m.unit === "day" ? `by ${dm(last.x)}` : `by ${hmz(last.x)}`;
+    const sub = `${m.source === "shadow" ? "★ Shadow" : "AI"} ${m.side === "SELL" ? "sell" : "buy"}, ${m.unit === "day" ? "from " + dm(m.made_on) : "at " + hmz(m.start_at)}; forecast ${rs(last.forecast, 2)} ${when}`;
     const chg = last.forecast != null && m.start_price ? (last.forecast / m.start_price - 1) * 100 : null;
     return `<details class="fc"${(S.open["lg:" + id + ":row"] ?? i === 0) ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${esc(m.symbol)} ${link(m.symbol)}`, sub, pct(chg), cls(chg))}</summary>${forecastChart(id, it)}</details>`;
   });
@@ -811,7 +834,7 @@ function suggestions() {
 const SECTIONS = [["intraday", "Intraday"], ["swing", "Swing"], ["long", "Long"], ["shadows", "Shadows"]];
 function header() {
   const title = S.tab === "stocks" ? "Stocks" : TABS.find(t => t[0] === S.tab)[1];
-  const d = dots(), upd = !S.data ? "" : liveOn() ? `Live, ${hm(S.live.updated_at)}` : `Updated ${dm(S.data.updated_at)}, ${hm(S.data.updated_at)}`;
+  const d = dots(), upd = !S.data ? "" : liveOn() ? `Live, ${hmz(S.live.updated_at)}` : `Updated ${dm(S.data.updated_at)}, ${hmz(S.data.updated_at)}`;
   const on = S.sub !== "desk", cur = SECTIONS.find(x => x[0] === (on ? S.sub : P.last)) || SECTIONS[0];
   const sub = S.tab === "stocks" ? `<div class="sub" role="group" aria-label="Stocks sections"><button data-sub="desk" aria-pressed="${!on}">Desk</button>
     <div class="pick${on ? " on" : ""}"><button data-step="-1" aria-label="Previous section">‹</button><button data-sub="${cur[0]}" aria-pressed="${on}">${cur[1]}</button><button data-step="1" aria-label="Next section">›</button></div></div>` : "";
@@ -827,7 +850,7 @@ function render() {
   if (!S.data) body = card("", S.error ? `<h2>Couldn't load the data</h2>${note("Check the connection, then pull down or reopen the app to try again.")}` : note("Loading…"));
   else if (S.tab === "stocks") body = S.sub === "desk" ? desk() : S.sub === "intraday" ? intraday() : S.sub === "shadows" ? shadowsPage() : holdPool(S.sub === "swing" ? "swing" : "long_term");
   else body = {markets: marketsTab, feed: feedTab, explore: exploreTab, ratings: ratingsTab}[S.tab]();
-  if (S.data && S.offline) body = card("", note(`Showing the copy saved on this phone (${dm(S.data.updated_at)}, ${hm(S.data.updated_at)}); the latest couldn't load.`)) + body;
+  if (S.data && S.offline) body = card("", note(`Showing the copy saved on this phone (${dm(S.data.updated_at)}, ${hmz(S.data.updated_at)}); the latest couldn't load.`)) + body;
   document.getElementById("main").innerHTML = body;
   if (keepFocus) { const q = document.getElementById("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
