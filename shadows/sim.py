@@ -17,6 +17,7 @@ MAX_POSITION_PCT = 30.0
 MAX_OPEN = 5
 MAX_TRADES = 10
 SLIPPAGE = 0.0005
+MAX_COST_SHARE_PCT = 30.0  # the real pool's gate (trader/risk.py); recorded per trade here, not applied
 SQUARE_OFF = "15:10"
 TIME_STOP_MIN = 60
 
@@ -129,8 +130,10 @@ def book(candidates, charges):
         if a is None or b is None:
             continue
         gross = (t["exit"] - t["entry"]) * qty * (1 if sig.side == "BUY" else -1)
+        share = round((a + b + 2 * SLIPPAGE * t["entry"] * qty) / (t["risk_per_share"] * qty) * 100, 1)
         t.update(qty=qty, charges_rs=round(a + b, 2), net_rs=round(gross - a - b, 2),
-                 r=round((gross - a - b) / (t["risk_per_share"] * qty), 2))
+                 r=round((gross - a - b) / (t["risk_per_share"] * qty), 2),
+                 cost_share_pct=share, gate_ok=share <= MAX_COST_SHARE_PCT)  # would the real gate take it?
         trades.append(t)
         used.add(sig.symbol)
         open_until.append((t["exit_time"], qty * t["entry"] / LEVERAGE))

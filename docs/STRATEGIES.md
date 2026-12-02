@@ -17,6 +17,9 @@ Status: **built** = in code; **PR n** = planned in that pull request.
   0.05% slippage. Stops are checked on every 1-minute candle; if one candle touches both the stop and the
   target, the stop counts (the cautious reading). Everything still open closes at the 15:10 1-minute open.
 - Costs: Upstox's own charges for each order (the same as the real pools). R:R at least 1.5 where a target exists.
+- Each trade also records its costs (charges + 2 x slippage) as a share of its risk and whether the real pool's
+  cost gate (at most 30%) would take it (`cost_share_pct`, `gate_ok`). The shadows still trade either way, so the
+  pre-registered rules are unchanged; the backtest report shows every rule both ways (council review, 2 Dec).
 - "Volume up" means the 5-minute bar's volume is at least 1.5x the average 5-minute volume so far today.
 
 ### 1a. Entries (each run with exit X1 unless listed)
