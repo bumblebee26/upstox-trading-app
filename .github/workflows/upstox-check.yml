@@ -12,8 +12,7 @@ jobs:
   smoke:
     name: Upstox endpoints
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: trading
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -21,14 +20,7 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Record 1 Dec for the replay (temporary)
+      - name: Call each endpoint once
         env:
           UPSTOX_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
-          UPX_STATE_BUCKET: upx-state-538498973473
-          AWS_REGION: ap-southeast-2
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: |
-          python -m pip install --quiet boto3
-          python scripts/replay.py record 2026-12-01
-          python -c "import base64,pathlib; b=base64.b64encode(pathlib.Path('tests/fixtures/replay-2026-12-01.json.gz').read_bytes()).decode(); print('LEN', len(b)); [print('B64', i, b[i:i+8000]) for i in range(0, len(b), 8000)]"
+        run: python scripts/upstox_smoke.py
