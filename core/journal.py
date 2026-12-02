@@ -10,9 +10,10 @@ import json
 import os
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+IST = timezone(timedelta(hours=5, minutes=30))
 _lock = threading.Lock()  # the session writes from several threads (lesson of 25 Nov: unlocked appends mixed lines)
 
 
@@ -29,7 +30,7 @@ def _path(day, base_dir, name=None):
 def append(day, event, *, base_dir=None, mirror=None, name=None, event_id=None, **fields):
     """Write one event for `day` (YYYY-MM-DD) and return its event_id."""
     row = {"event": event, "event_id": event_id or uuid.uuid4().hex,
-           "written_at": datetime.now().isoformat(timespec="seconds"), **fields}
+           "written_at": datetime.now(IST).isoformat(timespec="seconds"), **fields}  # India time, with its +05:30
     path = _path(day, base_dir, name)
     line = json.dumps(row, ensure_ascii=False) + "\n"
     with _lock:
