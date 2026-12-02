@@ -238,8 +238,10 @@ function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = 
   // series: [{name, pts: [[day, value]], real, dash, home}]; values are ₹ or % (unit).
   // rebase: show each line as its % change from the first day in view (prices on different scales).
   // opts.price: the scale fits the prices (no zero line); opts.bare: no card around it;
+  // opts.cur: with opts.price, the sign before values ("$", or "" for index points; ₹ when not given);
   // opts.label: x values are names (each label(x) shown, no range switch); x values with a time read as HH:MM.
   if (!series.some(s => s.pts.length)) return "";
+  const money = (v, d) => opts.cur == null ? rs(v, d) : opts.cur + num(v, d);
   if ((rebase || opts.price || opts.label) && (P.sw || {})[id + ":k"] == null) { P.sw = P.sw || {}; P.sw[id + ":k"] = 1; }  // starts as Line
   const [kSw, kind] = sw(id + ":k", ["Bar", "Line", "Area"]);
   const ri = (P.sw || {})[id + ":r"]; if (ri == null) { P.sw = P.sw || {}; P.sw[id + ":r"] = RANGES.indexOf(defaultRange); }
@@ -270,9 +272,9 @@ function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = 
     svg += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${s.real ? 2.5 : 1.6}" ${s.dash ? 'stroke-dasharray="5 4"' : ""} opacity="${dim}" stroke-linejoin="round"/>`;
   });
   const lab = opts.label || (d => String(d).length > 10 ? hm(d) : dm(d));
-  CH[id] = {days, shown, unit, W, H, x, y, lab, price: opts.price};
+  CH[id] = {days, shown, unit, W, H, x, y, lab, price: opts.price, money};
   // axis values as page text (the drawing stretches to the card width, so text inside it would stretch too)
-  const ax = v => unit === "%" ? pct(v, Math.abs(hi - lo) < 10 ? 1 : 0) : opts.price ? rs(v, hi - lo < 50 ? 1 : 0) : srs(v), at = v => (y(v) / H * 100).toFixed(1) + "%";
+  const ax = v => unit === "%" ? pct(v, Math.abs(hi - lo) < 10 ? 1 : 0) : opts.price ? money(v, hi - lo < 50 ? 1 : 0) : srs(v), at = v => (y(v) / H * 100).toFixed(1) + "%";
   const long = !opts.label && days.length > 1 && (new Date(days[days.length - 1]) - new Date(days[0])) > 400 * 864e5;
   const dl = d => lab(d) + (long ? " '" + d.slice(2, 4) : "");
   const yAxis = [hi, (hi + lo) / 2, lo].map(v => `<span class="ya" style="top:${at(v)}">${ax(v)}</span>`).join("");
@@ -286,7 +288,7 @@ function readChart(id, evt) {  // a guide line at the nearest day, a dot on each
   if (!c || !svg || !tip || !ov) return;
   const r = svg.getBoundingClientRect(), px = (evt.clientX - r.left) / r.width * c.W;
   let best = 0; c.days.forEach((d, i) => { if (Math.abs(c.x(i) - px) < Math.abs(c.x(best) - px)) best = i; });
-  const day = c.days[best], fmt = v => c.unit === "%" ? pct(v) : c.price ? rs(v, 2) : srs(v), left = c.x(best) / c.W * 100;
+  const day = c.days[best], fmt = v => c.unit === "%" ? pct(v) : c.price ? c.money(v, 2) : srs(v), left = c.x(best) / c.W * 100;
   const at = c.shown.map(s => ({s, p: s.pts.find(q => q[0] === day)})).filter(o => o.p).sort((a, b) => b.p[1] - a.p[1]);
   ov.innerHTML = `<i class="gl" style="left:${left}%"></i>` + at.map(o => `<i class="dot" style="left:${left}%;top:${c.y(o.p[1]) / c.H * 100}%;background:${o.s.color}"></i>`).join("");
   ov.innerHTML += `<span class="gd" style="left:${left}%;transform:translateX(${left > 80 ? -100 : left < 20 ? 0 : -50}%)">${c.lab(day)}</span>`;
@@ -569,14 +571,31 @@ function sectors() {
   return Object.entries(by).map(([name, rows]) => ({name, rows, day: rows[0].day, chg: rows.reduce((a, r) => a + r.change_pct, 0) / rows.length}))
     .sort((a, b) => b.chg - a.chg);
 }
+// Markets charts (owner, 2 Dec): ‹ Close to home › first, one series at a time in its own units (picked in the row
+// of buttons, as in the old app), then ‹ World vs India ›. Gold and silver are lined up with today's IBJA rate.
+const HOME = [["Nifty", "Nifty 50", "world", ""], ["Sensex", "Sensex", "world", ""], ["Gold", "Gold 999", "home", "₹"],
+              ["Silver", "Silver 999", "home", "₹"], ["USD", "USD/INR", "home", "₹"], ["ACN", "Accenture", "home", "$"]];
+function marketCharts(w) {
+  const [vs, view] = sw("mktv", ["Close to home", "World vs India"]), pts = (src, name) => {
+    const d = (S.data && S.data[src]) || {}, v = (d.series || {})[name] || [];
+    return v.map((c, i) => [d.days[i], c]).filter(p => p[1] != null);
+  };
+  if (view === "World vs India")
+    return chart("world", "Charts", Object.entries(w.series || {}).map(([name, v]) => ({name, real: name === "Nifty 50", dash: name === "Sensex", home: name === "Nifty 50" || name === "Sensex",
+      pts: v.map((c, i) => [w.days[i], c]).filter(p => p[1] != null)})).filter(x => x.pts.length), "%", "1Y", vsTop(vs), true) || card("Charts", vsTop(vs) + note("No chart data yet."));
+  const [pick, on] = seg("homek", HOME.map(x => x[0])), [, name, src, cur] = HOME.find(x => x[0] === on);
+  const unit = {"Gold 999": "₹ per gram, IBJA-matched", "Silver 999": "₹ per kg, IBJA-matched", "USD/INR": "₹ per $1", "Accenture": "$ per share, NYSE"}[name] || "points";
+  const c = chart("home-" + on, "Charts", [{name, real: true, pts: pts(src, name)}], "₹", "1Y", vsTop(vs) + pick, false, {price: true, cur});
+  return (c || card("Charts", vsTop(vs) + pick + note(`No ${esc(name)} history yet; it arrives with the evening update.`))).replace("</section>", `${note(`${esc(name)}, ${unit}.`)}</section>`);
+}
+const vsTop = s => `<div style="margin:-8px 0 8px">${s}</div>`;  // the ‹ Close to home / World vs India › slide
 function marketsTab() {
-  const m = k => market(k), t = (k, d = 2, money) => { const x = m(k); return x ? tile(esc(x.label) + (x.unit ? ` · ${esc(x.unit.replace(/^₹ \/ /, "").replace(/^\$ per share, /, ""))}` : ""), (money ? (k === "acn" ? "$" : "₹") : "") + num(x.value, x.value >= 1000 ? 0 : d), x.change == null ? "no change" : `${k === "acn" ? "" : ""}${pct(x.change_pct)}`, x.change == null ? "mute" : cls(x.change)) : ""; };
+  const m = k => market(k), t = (k, d = 2, money, dated) => { const x = m(k); return x ? tile(esc(x.label) + (x.unit ? ` · ${esc(x.unit.replace(/^₹ \/ /, "").replace(/^\$ per share, /, ""))}` : ""), (money ? (k === "acn" ? "$" : "₹") : "") + num(x.value, x.value >= 1000 ? 0 : d), (x.change == null ? "no change" : pct(x.change_pct)) + (dated ? ` · ${dm(x.as_of)}` : ""), x.change == null ? "mute" : cls(x.change)) : ""; };
   const eq = ds("eq_day"), up = eq.filter(r => r.change_pct > 0).length, dn = eq.filter(r => r.change_pct < 0).length;
   let h = card("India", tiles([t("nifty50"), t("sensex"), t("vix"), eq.length ? tile("Breadth (all NSE)", `${num(up)}↑ ${num(dn)}↓`, up >= dn ? "more up" : "more down", up >= dn ? "up" : "dn") : ""].filter(Boolean), 2), m("nifty50") ? `<span class="lbl">${dm(m("nifty50").as_of)}</span>` : "");
   const read = todaysRead();
   const w = (S.data && S.data.world) || {};
-  if ((w.days || []).length) h += chart("world", "World vs India", Object.entries(w.series || {}).map(([name, v]) => ({name, real: name === "Nifty 50", dash: name === "Sensex", home: name === "Nifty 50" || name === "Sensex",
-    pts: v.map((c, i) => [w.days[i], c]).filter(p => p[1] != null)})).filter(x => x.pts.length), "%", "1Y", "", true);
+  h += marketCharts(w);
   if (read) h += card("Today's read", note(read));
   const sec = sectors();
   if (sec.length) {
@@ -597,7 +616,7 @@ function marketsTab() {
   }
   const g = [t("gold999", 0, true), t("silver999", 0, true)].filter(Boolean);
   if (g.length) h += card("Gold & silver (IBJA)", tiles(g, 2), `<span class="lbl">${dm(m("gold999") && m("gold999").as_of)}</span>`);
-  const u = [t("usdinr", 2, true), t("acn", 2, true)].filter(Boolean);
+  const u = [t("usdinr", 2, true, true), t("acn", 2, true, true)].filter(Boolean);  // each with its own day
   if (u.length) h += card("USD/INR and Accenture", tiles(u, 2));
   const f = [t("petrol", 2, true), t("diesel", 2, true), t("cng", 2, true)].filter(Boolean);
   if (f.length) h += card("Fuel in Mumbai", tiles(f, 3), `<span class="lbl">${dm(m("petrol") && m("petrol").as_of)}</span>`);

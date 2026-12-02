@@ -1,4 +1,5 @@
 """appdata/markets.py: today's market values for the app, each with its change from the previous saved day."""
+import json
 import unittest
 from datetime import date
 
@@ -106,6 +107,64 @@ class WorldTest(unittest.TestCase):
         self.assertEqual(out["series"], {"Nifty 50": [None, 100.0, 101.25], "S&P 500": [50.0, None, 51.0]})
         self.assertEqual(out["failed"], ["Gone"])  # one index failing leaves the others
         self.assertEqual(calls[0], ("days", 1, date(2021, 11, 28), date(2026, 11, 28)))  # five years of daily closes
+
+
+def yahoo(closes, tz="America/New_York"):
+    """A Yahoo chart reply: closes {YYYY-MM-DD: close or None}, each stamped at 15:00 UTC of its day."""
+    from datetime import datetime, timezone
+    days = sorted(closes)
+    ts = [int(datetime.fromisoformat(d).replace(hour=15, tzinfo=timezone.utc).timestamp()) for d in days]
+    return json.dumps({"chart": {"result": [{"meta": {"exchangeTimezoneName": tz}, "timestamp": ts,
+                                              "indicators": {"quote": [{"close": [closes[d] for d in days]}]}}]}}).encode()
+
+
+class CloseToHomeTest(unittest.TestCase):
+    """The Markets tab's "Close to home" chart: gold, silver, USD/INR and Accenture, five years of daily closes."""
+    REPLIES = {"GC%3DF": {"2026-11-26": 2600.0, "2026-11-27": 2650.0}, "SI%3DF": {"2026-11-26": 30.0, "2026-11-27": None},
+               "INR%3DX": {"2026-11-26": 89.0, "2026-11-27": 90.0}, "ACN": {"2026-11-27": 251.3}}
+
+    def fetch(self, method, url, **kw):
+        self.urls.append(url)
+        sym = url.split("/chart/")[1].split("?")[0]
+        if sym not in self.REPLIES:
+            raise RuntimeError("Yahoo said 500")
+        return yahoo(self.REPLIES[sym])
+
+    def setUp(self):
+        self.urls = []
+
+    def test_gold_and_silver_in_rupees_lined_up_with_today_ibja_rate(self):
+        book = {"gold999": {"value": 12630.0}, "silver999": {"value": 154300.0}}
+        out = markets.close_to_home(book, fetch=self.fetch)
+        self.assertTrue(all("range=5y&interval=1d" in u for u in self.urls))
+        self.assertEqual(out["days"], ["2026-11-26", "2026-11-27"])
+        gold = out["series"]["Gold 999"]
+        self.assertEqual(gold[-1], 12630.0)  # the last point is today's IBJA rate
+        # 26 Nov: 2600 $/oz at ₹89 = ₹7,440/g world price; scaled by the same factor as 27 Nov
+        k = 12630.0 / (2650.0 * 90.0 / 31.1035)
+        self.assertAlmostEqual(gold[0], round(2600.0 * 89.0 / 31.1035 * k, 2))
+        self.assertEqual(out["series"]["Silver 999"], [154300.0, None])  # no close on 27 Nov: the last one is scaled
+        self.assertEqual(out["series"]["USD/INR"], [89.0, 90.0])
+        self.assertEqual(out["series"]["Accenture"], [None, 251.3])
+        self.assertEqual(out["failed"], [])
+
+    def test_without_an_ibja_rate_gold_is_the_world_price_in_rupees(self):
+        out = markets.close_to_home({}, fetch=self.fetch)
+        self.assertEqual(out["series"]["Gold 999"][-1], round(2650.0 * 90.0 / 31.1035, 2))
+
+    def test_a_failed_series_keeps_its_last_good_copy(self):
+        self.REPLIES = {**self.REPLIES}
+        del self.REPLIES["ACN"]
+        previous = {"days": ["2026-11-25"], "series": {"Accenture": [249.0]}}
+        out = markets.close_to_home({}, fetch=self.fetch, previous=previous)
+        self.assertEqual(out["failed"], ["Accenture"])
+        self.assertEqual(out["days"], ["2026-11-25", "2026-11-26", "2026-11-27"])
+        self.assertEqual(out["series"]["Accenture"], [249.0, None, None])
+
+    def test_without_usd_inr_gold_and_silver_cannot_be_converted(self):
+        self.REPLIES = {k: v for k, v in self.REPLIES.items() if k != "INR%3DX"}
+        out = markets.close_to_home({}, fetch=self.fetch)
+        self.assertEqual(sorted(out["failed"]), ["Gold 999", "Silver 999", "USD/INR"])
 
 
 if __name__ == "__main__":
