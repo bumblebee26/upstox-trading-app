@@ -43,7 +43,10 @@ def run_claude(prompt, timeout, model=MODEL):
     if env.get("COUNCIL_CLAUDE_TOKEN"):
         env["CLAUDE_CODE_OAUTH_TOKEN"] = env["COUNCIL_CLAUDE_TOKEN"]
     out = subprocess.run(["claude", "-p", prompt, "--model", model, "--tools", ""], capture_output=True,
-                         text=True, timeout=timeout, check=True, env=env)
+                         text=True, timeout=timeout, check=False, env=env)
+    if out.returncode:  # say why (e.g. "You've hit your 5-hour limit · resets 7:40am (UTC)"), for the logs and alerts
+        why = ((out.stdout or "").strip() or (out.stderr or "").strip() or f"exit code {out.returncode}").splitlines()[0]
+        raise RuntimeError(f"Claude stopped: {why[:200]}")
     return out.stdout
 
 

@@ -30,5 +30,28 @@ class SaveTest(unittest.TestCase):
         self.assertIn("no session record", out["summary"])
 
 
+class ReasonTest(unittest.TestCase):
+    """Why a session stopped, for the Telegram alert (2 Dec: both sessions hit Claude's 5-hour limit)."""
+    def test_the_usage_limit_with_its_reset_time_in_ist(self):
+        self.assertEqual(st.reason("You've hit your 5-hour limit · resets 7:40am (UTC)"),
+                         "Claude usage limit reached (resets 13:10 IST)")
+        self.assertEqual(st.reason("You've hit your weekly limit · resets 11pm (UTC)"),
+                         "Claude usage limit reached (resets 04:30 IST)")
+
+    def test_a_login_problem(self):
+        self.assertEqual(st.reason("Invalid API key · Please run /login"), "Claude login failed (the token is wrong or expired)")
+
+    def test_anything_else_is_quoted_short(self):
+        self.assertEqual(st.reason("Error: MCP server trader failed to start\nTraceback ..."),
+                         "Error: MCP server trader failed to start")
+        self.assertEqual(st.reason(""), "no reason in the session record")
+
+
+    def test_the_reason_from_a_jobs_error_log(self):
+        log = "Traceback (most recent call last):\n  ...\nRuntimeError: Claude stopped: You've hit your 5-hour limit · resets 7:40am (UTC)\n"
+        self.assertEqual(st.reason_from_log(log), "Claude usage limit reached (resets 13:10 IST)")
+        self.assertEqual(st.reason_from_log("KeyError: 'close'\n"), "KeyError: 'close'")
+
+
 if __name__ == "__main__":
     unittest.main()

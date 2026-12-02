@@ -1,7 +1,9 @@
 """trader.council: the quick intraday council (skeptic + tape reader + base rate), run with a fake Claude."""
 import json
 import time
+import subprocess
 import unittest
+from unittest import mock
 
 from trader import council
 
@@ -56,6 +58,13 @@ class CouncilTest(unittest.TestCase):
         start = time.monotonic()
         council.review(CASE, track=[], runner=fake({"skeptic": '{"yes_pct": 1}', "tape": '{"yes_pct": 1}'}, 0.3))
         self.assertLess(time.monotonic() - start, 0.55)
+
+    def test_a_failed_claude_call_says_why(self):
+        # the pools job's alert reads this (2 Dec: the 5-hour usage limit)
+        done = subprocess.CompletedProcess([], 1, stdout="You've hit your 5-hour limit · resets 7:40am (UTC)\n", stderr="")
+        with mock.patch.object(council.subprocess, "run", return_value=done):
+            with self.assertRaisesRegex(RuntimeError, "Claude stopped: You've hit your 5-hour limit · resets 7:40am"):
+                council.run_claude("hi", timeout=5)
 
     def test_clamps_scores(self):
         r = council.review(CASE, track=[], runner=fake({"skeptic": '{"yes_pct": 140}', "tape": '{"yes_pct": -5}'}))

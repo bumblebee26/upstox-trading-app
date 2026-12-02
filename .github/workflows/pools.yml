@@ -61,7 +61,7 @@ jobs:
           for pool in $POOLS; do
             case "$pool" in swing|long_term) ;; *) echo "unknown pool $pool"; exit 1 ;; esac
             if python scripts/claim_session.py "$pool" ${WINDOW:+--window "$WINDOW"}; then
-              python -m trader.pools "$pool" || status=1
+              python -m trader.pools "$pool" 2> >(tee -a "$RUNNER_TEMP/pools.err" >&2) || status=1
               if [ -n "$UPX_REHEARSAL" ]; then python scripts/rehearsal_report.py "$pool" || true; fi
             fi
           done
@@ -69,4 +69,6 @@ jobs:
 
       - name: Tell Telegram if a pool failed
         if: failure()
-        run: python -c "from trader import telegram; telegram.notify('⚠️ The pools job ($POOLS) stopped with an error; check the Actions log. Holdings keep their stops.')"
+        run: |  # the reason comes from the job's error log (e.g. Claude's usage limit and when it resets, in IST)
+          why=$(python scripts/save_transcript.py --reason-log "$RUNNER_TEMP/pools.err" || echo "reason unknown")
+          python -c "import sys; from trader import telegram; telegram.notify(f'⚠️ The pools job ({sys.argv[1]}) stopped: {sys.argv[2]}. Holdings keep their stops; details in the Actions log.')" "$POOLS" "$why"
