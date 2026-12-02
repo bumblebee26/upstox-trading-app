@@ -214,6 +214,17 @@
    ]
   },
   {
+   "name": "watchlist",
+   "displayName": "Watchlist",
+   "queryLines": [
+    "-- The morning brief's watchlist (gold.watchlist): the last day's liquid stocks with unusual volume, a big move or a\n",
+    "-- 52-week high or low, best score first. Context only, not advice.\n",
+    "SELECT day, symbol, close, move_pct, volume_x, trend, near_high, near_low, avg_20d, avg_50d, avg_200d, high_52w, low_52w,\n",
+    "       avg_turnover_cr, score, reason\n",
+    "FROM upx.gold.watchlist ORDER BY score DESC, symbol\n"
+   ]
+  },
+  {
    "name": "your_calls",
    "displayName": "Your calls",
    "queryLines": [
@@ -638,7 +649,7 @@
          },
          {
           "fieldName": "at_ist",
-          "displayName": "Time"
+          "displayName": "Time (IST)"
          },
          {
           "fieldName": "event",
@@ -1168,7 +1179,7 @@
          },
          {
           "fieldName": "at_ist",
-          "displayName": "Time"
+          "displayName": "Time (IST)"
          },
          {
           "fieldName": "event",
@@ -1903,7 +1914,7 @@
          },
          {
           "fieldName": "at_ist",
-          "displayName": "Time"
+          "displayName": "Time (IST)"
          },
          {
           "fieldName": "event",
@@ -2523,7 +2534,7 @@
          },
          {
           "fieldName": "at_ist",
-          "displayName": "Time"
+          "displayName": "Time (IST)"
          },
          {
           "fieldName": "event",
@@ -3259,7 +3270,7 @@
         "columns": [
          {
           "fieldName": "filed_at",
-          "displayName": "Filed"
+          "displayName": "Filed (IST)"
          },
          {
           "fieldName": "symbol",
@@ -3286,6 +3297,88 @@
       "y": 8,
       "width": 6,
       "height": 7
+     }
+    },
+    {
+     "widget": {
+      "name": "markets-watch",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "watchlist",
+         "fields": [
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "close",
+           "expression": "`close`"
+          },
+          {
+           "name": "move_pct",
+           "expression": "`move_pct`"
+          },
+          {
+           "name": "volume_x",
+           "expression": "`volume_x`"
+          },
+          {
+           "name": "trend",
+           "expression": "`trend`"
+          },
+          {
+           "name": "reason",
+           "expression": "`reason`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "close",
+          "displayName": "Close ₹"
+         },
+         {
+          "fieldName": "move_pct",
+          "displayName": "Move %"
+         },
+         {
+          "fieldName": "volume_x",
+          "displayName": "Volume × 20-day avg"
+         },
+         {
+          "fieldName": "trend",
+          "displayName": "Trend"
+         },
+         {
+          "fieldName": "reason",
+          "displayName": "Why"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Stocks to watch (context, not advice)"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 15,
+      "width": 12,
+      "height": 8
      }
     }
    ]
@@ -3325,7 +3418,7 @@
         "columns": [
          {
           "fieldName": "sent_at",
-          "displayName": "Sent"
+          "displayName": "Sent (IST)"
          },
          {
           "fieldName": "text",

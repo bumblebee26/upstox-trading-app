@@ -5,6 +5,7 @@
   app/data/stocks.json  every NSE stock for search and Explore (rebuilt once a day), with the index lists
   history/markets/      the market values book (today and the previous saved day) and a copy for each day
   history/indices/      the index lists (refreshed once a month)
+  brief/watchlist.json  in the state bucket: gold.watchlist's top 10 Nifty 500 stocks, for the 08:40 brief
 
 A query that fails keeps its previous rows (and is listed in "failed"), so one late table never blanks the app.
 Usage: python -m appdata.export   (needs UPX_APP_BUCKET, UPX_STATE_BUCKET, DATABRICKS_HOST, DATABRICKS_TOKEN)
@@ -23,6 +24,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 QUERIES = Path(__file__).parent / "queries"
 DESK, STOCKS = "app/data/desk.json", "app/data/stocks.json"
 BOOK, INDICES = "history/markets/book.json", "history/indices/book.json"
+WATCHLIST = "brief/watchlist.json"  # in the state bucket, read by the 08:40 brief (trader/brief.py)
 
 
 def run_queries(previous, query=sql.query, folder=QUERIES):
@@ -78,6 +80,14 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     except Exception as err:  # noqa: BLE001 - the stock list keeps yesterday's file
         print(f"stock list failed: {err}")
         index_failed = ["stock list"]
+    try:  # the brief's watchlist, for 08:40: Nifty 500 members only (drops ETFs and small names), top 10
+        n500 = set(((storage.get_json(STOCKS, store=app) or {}).get("indices") or {}).get("Nifty 500") or [])
+        watch = [r for r in (datasets.get("watchlist") or {}).get("rows", []) if r.get("symbol") in n500][:10]
+        if watch:
+            storage.put_json(WATCHLIST, {"day": watch[0]["day"], "rows": watch}, store=trader or storage.backend())
+    except Exception as err:  # noqa: BLE001 - the brief then goes out without its watchlist
+        print(f"watchlist failed: {err}")
+        failed.append("watchlist")
     globe = world(day)  # world vs India chart; if every index fails, keep the last good copy
     if not globe["series"]:
         globe = {**((previous or {}).get("world") or {}), "failed": globe["failed"]}

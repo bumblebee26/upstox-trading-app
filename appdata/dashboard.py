@@ -100,7 +100,7 @@ def _page(name, title, layout):
 TRADES = [("trade_date", "Day"), ("symbol", "Stock"), ("qty", "Shares"), ("exit_price", "Exit ₹"),
           ("net_rs", "Net", "rs"), ("charges_rs", "Charges", "rs"), ("exit_reason", "Why it closed"), ("setup", "Setup"),
           ("rating", "Your call")]
-DECISIONS = [("trade_date", "Day"), ("at_ist", "Time"), ("event", "What"), ("symbol", "Stock"), ("side", "Side"),
+DECISIONS = [("trade_date", "Day"), ("at_ist", "Time (IST)"), ("event", "What"), ("symbol", "Stock"), ("side", "Side"),
              ("qty", "Shares"), ("price", "Price ₹"), ("net_rs", "Net", "rs"), ("reason", "Reason")]
 
 
@@ -154,9 +154,12 @@ def build():
                    [("day", "Day"), ("kind", "Kind"), ("symbol", "Stock"), ("client", "Client"), ("side", "Side"),
                     ("value_cr", "Value ₹ cr")], 0, 8, 6, 7),
             _table("markets-filings", "filings", "Filings, last 3 days",
-                   [("filed_at", "Filed"), ("symbol", "Stock"), ("what", "What"), ("detail", "Detail")], 6, 8, 6, 7)]),
+                   [("filed_at", "Filed (IST)"), ("symbol", "Stock"), ("what", "What"), ("detail", "Detail")], 6, 8, 6, 7),
+            _table("markets-watch", "watchlist", "Stocks to watch (context, not advice)",
+                   [("symbol", "Stock"), ("close", "Close ₹"), ("move_pct", "Move %"), ("volume_x", "Volume × 20-day avg"),
+                    ("trend", "Trend"), ("reason", "Why")], 0, 15, 12, 8)]),
         _page("feed", "Feed", [
-            _table("feed-messages", "feed", "Every Telegram message", [("sent_at", "Sent"), ("text", "Message")], 0, 0, 12, 12)]),
+            _table("feed-messages", "feed", "Every Telegram message", [("sent_at", "Sent (IST)"), ("text", "Message")], 0, 0, 12, 12)]),
         _page("scorecard", "Scorecard", [
             _table("score-calls", "your_calls", "Your calls", [("pool", "Pool"), ("rating", "Your call"), ("trades", "Trades"),
                                                               ("won", "Won"), ("call_right_pct", "Right %"),

@@ -27,7 +27,7 @@ WORLD = {"Nifty 50": "NSE_INDEX|Nifty 50", "Sensex": "BSE_INDEX|SENSEX", "S&P 50
 # premium). Nifty 50 and Sensex come from the World vs India series.
 HOME = {"Gold 999": "GC=F", "Silver 999": "SI=F", "USD/INR": "INR=X", "Accenture": "ACN"}
 HOME_IBJA = {"Gold 999": ("gold999", 1), "Silver 999": ("silver999", 1000)}  # grams per unit of the IBJA rate
-YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=5y&interval=1d"
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range={}&interval=1d"
 OZ = 31.1035  # grams in a troy ounce
 FUEL = {"petrol": "petrol", "diesel": "diesel", "cng": "cng"}
 FUEL_URL = "https://upstox.com/{0}-price/{0}-price-in-mumbai/"
@@ -164,9 +164,9 @@ def world(today, candles=upstox.historical_candles, indices=WORLD):
     return {"days": days, "series": {n: [c.get(d) for d in days] for n, c in closes.items()}, "failed": failed}
 
 
-def yahoo_closes(symbol, fetch=http.request):
-    """{YYYY-MM-DD (the exchange's own date): close} for five years of daily candles from Yahoo's chart API."""
-    res = json.loads(fetch("GET", YAHOO_URL.format(quote(symbol, safe="")), headers={"Accept": "application/json"}))
+def yahoo_closes(symbol, fetch=http.request, rng="5y"):
+    """{YYYY-MM-DD (the exchange's own date): close} for Yahoo's daily candles over rng ("5y", "5d")."""
+    res = json.loads(fetch("GET", YAHOO_URL.format(quote(symbol, safe=""), rng), headers={"Accept": "application/json"}))
     res = res["chart"]["result"][0]
     tz = ZoneInfo((res.get("meta") or {}).get("exchangeTimezoneName") or "UTC")
     closes = res["indicators"]["quote"][0]["close"]

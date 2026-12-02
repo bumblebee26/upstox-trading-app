@@ -612,6 +612,19 @@ function marketCharts(w) {
   return (c || card("Charts", vsTop(vs) + pick + note(`No ${esc(name)} history yet; it arrives with the evening update.`))).replace("</section>", `${note(`${esc(name)}, ${unit}.`)}</section>`);
 }
 const vsTop = s => `<div style="margin:-8px 0 8px">${s}</div>`;  // the ‹ Close to home / World vs India › slide
+// Stocks to watch (gold.watchlist, the brief's list): Nifty 500 names with unusual volume, a 3%+ move or a 52-week
+// high/low after the last close; tap for the numbers behind the reason. Context only, not advice.
+function watchCard() {
+  const n500 = new Set(((S.stocks && S.stocks.indices) || {})["Nifty 500"] || []), rows = ds("watchlist").filter(r => !n500.size || n500.has(r.symbol));
+  if (!rows.length) return "";
+  const yn = v => v === true || v === "true";
+  return card(`Stocks to watch · ${dm(rows[0].day)}`, topN("watch", rows.map(r => fold(("w-" + r.symbol).replace(/[^\w-]/g, "_"),
+    row(`${esc(r.symbol)} ${link(r.symbol)}`, esc(r.reason || ""), pct(+r.move_pct), cls(+r.move_pct)),
+    `<div style="padding:2px 0 10px">${[["Close", rs(+r.close, 2)], ["Volume", `${num(+r.volume_x, 1)}× its 20-day average`], ["Trend", {up: "above its 20, 50 and 200-day averages", down: "below its 20, 50 and 200-day averages"}[r.trend] || "mixed"],
+      ["20, 50, 200-day averages", `${rs(+r.avg_20d, 2)}, ${rs(+r.avg_50d, 2)}, ${rs(+r.avg_200d, 2)}`], ["52-week high, low", `${rs(+r.high_52w, 2)}, ${rs(+r.low_52w, 2)}${yn(r.near_high) ? " (at the high)" : yn(r.near_low) ? " (at the low)" : ""}`],
+      ["Traded a day", `₹${num(+r.avg_turnover_cr)} cr on average`]].map(([k, x]) => `<div class="kv"><span>${k}</span><b>${x}</b></div>`).join("")}</div>`))))
+    + note("From the last close; context only, not advice.");
+}
 function marketsTab() {
   const m = k => market(k), t = (k, d = 2, money, dated) => { const x = m(k); return x ? tile(esc(x.label) + (x.unit ? ` · ${esc(x.unit.replace(/^₹ \/ /, "").replace(/^\$ per share, /, ""))}` : ""), (money ? (k === "acn" ? "$" : "₹") : "") + num(x.value, x.value >= 1000 ? 0 : d), (x.change == null ? "no change" : pct(x.change_pct)) + (dated ? ` · ${dm(x.as_of)}` : ""), x.change == null ? "mute" : cls(x.change)) : ""; };
   const eq = ds("eq_day"), up = eq.filter(r => r.change_pct > 0).length, dn = eq.filter(r => r.change_pct < 0).length;
@@ -620,6 +633,7 @@ function marketsTab() {
   const w = (S.data && S.data.world) || {};
   h += marketCharts(w);
   if (read) h += card("Today's read", note(read));
+  h += watchCard();
   const sec = sectors();
   if (sec.length) {
     const [s, mode] = sw("secview", ["Grid", "List"]);
