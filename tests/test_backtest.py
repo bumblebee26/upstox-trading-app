@@ -37,6 +37,18 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(s["worst_drawdown_rs"], -400.0)  # 300 -> -100 -> 150
         self.assertEqual(s["profit_factor"], round((1.5 + 1.25) / (0.75 + 1.0), 2))
 
+    def test_gated_and_stressed_views(self):
+        # council review (2 Dec): judge each rule only on trades the real cost gate would take, and again with
+        # charges 1.5 times higher
+        days = {"2025-01-02": {"n": 2, "wins": 1, "net": 200.0, "r": [1.0, -0.5], "g": [True, False],
+                               "nets": [400.0, -200.0], "ch": [40.0, 60.0], "cr": [0.1, 0.15]}}
+        g = bt.view(days, gated=True)["2025-01-02"]
+        self.assertEqual((g["n"], g["wins"], g["net"], g["r"]), (1, 1, 400.0, [1.0]))
+        x = bt.view(days, gated=True, cost_x=1.5)["2025-01-02"]
+        self.assertEqual((x["net"], x["r"]), (380.0, [0.95]))  # half the ₹40 charges (0.1R) more
+        old = {"2022-01-03": {"n": 1, "wins": 0, "net": -400.0, "r": [-1.0]}}  # results saved before 2 Dec
+        self.assertEqual(bt.view(old, gated=True), old)
+
     def test_holds_up_only_with_an_edge_in_both_periods_and_enough_trades(self):
         good = {"trades": 40, "avg_r": 0.2, "profit_factor": 1.3}
         self.assertTrue(bt.holds(good, good))
@@ -73,6 +85,8 @@ class YearTest(unittest.TestCase):
         traded = {v: d for v, d in saved.items() if d}
         self.assertTrue(traded, "the move up should give at least one rule a trade")
         for days in traded.values():
+            for d in days.values():
+                self.assertEqual(len(d["g"]), d["n"])  # each trade: would the real gate take it, its charges
             self.assertEqual(set(days), {"2022-01-03"})
             self.assertLessEqual(days["2022-01-03"]["n"], 2)  # one entry per stock
 

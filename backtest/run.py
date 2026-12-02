@@ -2,8 +2,9 @@
 
   python -m backtest.run year 2023     one year: every rule on every liquid Nifty 500 stock-day, booked under the
                                        shadows' own limits; saved to backtest/results/<year>.json.gz
-  python -m backtest.run report        train and check numbers for every rule, and the backtest against the
-                                       paper shadows on the days both cover; backtest/report.json and Markdown
+  python -m backtest.run report        train and check numbers for every rule (all trades, and only those the
+                                       real pool's cost gate would take, also at 1.5x charges), and the backtest
+                                       against the paper shadows on the days both cover; backtest/report.json and Markdown
                                        tables on stdout
 Run from Actions > Backtest once the backfill is done (one job per year, then the report).
 
@@ -95,7 +96,11 @@ def run_year(year, store, members=None):
             trades = sim.book(cs, _charge)
             if trades:
                 results[name][day] = {"n": len(trades), "wins": sum(1 for t in trades if t["net_rs"] > 0),
-                                      "net": round(sum(t["net_rs"] for t in trades), 2), "r": [t["r"] for t in trades]}
+                                      "net": round(sum(t["net_rs"] for t in trades), 2), "r": [t["r"] for t in trades],
+                                      # per trade: would the real cost gate take it, its net, charges (₹ and in R)
+                                      "g": [t["gate_ok"] for t in trades], "nets": [t["net_rs"] for t in trades],
+                                      "ch": [t["charges_rs"] for t in trades],
+                                      "cr": [round(t["charges_rs"] / (t["risk_per_share"] * t["qty"]), 3) for t in trades]}
     store.put(f"backtest/results/{year}.json.gz", gzip.compress(json.dumps(results, separators=(",", ":")).encode()))
     return {"year": year, "stocks": len([n for n in names if not n.startswith("_")]), "stock_days": stock_days,
             "trades": sum(d["n"] for v in results.values() for d in v.values())}
@@ -118,6 +123,22 @@ def stats(days):
     return {"trades": n, "win_pct": round(100 * wins / n, 1) if n else None, "avg_r": round(sum(rs) / n, 2) if n else None,
             "profit_factor": round(gain / loss, 2) if loss else None, "net_rs": round(run, 2),
             "worst_drawdown_rs": round(worst, 2)}
+
+
+def view(days, gated=False, cost_x=1.0):
+    """The days as the real pool would see them: only trades its cost gate would take (gated), and/or with
+    charges cost_x times higher (a stress test). Days saved before the gate fields existed are returned as they are."""
+    out = {}
+    for day, d in days.items():
+        if "g" not in d:
+            out[day] = d
+            continue
+        keep = [i for i in range(len(d["r"])) if d["g"][i] or not gated]
+        nets = [d["nets"][i] - (cost_x - 1) * d["ch"][i] for i in keep]
+        if keep:
+            out[day] = {"n": len(keep), "wins": sum(1 for x in nets if x > 0), "net": round(sum(nets), 2),
+                        "r": [round(d["r"][i] - (cost_x - 1) * d["cr"][i], 3) for i in keep]}
+    return out
 
 
 def holds(train, check):
@@ -160,7 +181,11 @@ def report(store, years):
     for v, days in merged.items():
         split = {p: {d: x for d, x in days.items() if period(d) == p} for p in ("train", "check")}
         tr, ck = stats(split["train"]), stats(split["check"])
-        out[v] = {"train": tr, "check": ck, "holds": holds(tr, ck)}
+        gtr, gck = stats(view(split["train"], gated=True)), stats(view(split["check"], gated=True))
+        sck = stats(view(split["check"], gated=True, cost_x=1.5))
+        out[v] = {"train": tr, "check": ck, "holds": holds(tr, ck), "gated": {"train": gtr, "check": gck,
+                  "holds": holds(gtr, gck), "check_costs_1_5x": sck,
+                  "blocked_pct": round(100 * (1 - gck["trades"] / ck["trades"]), 1) if ck["trades"] else None}}
     check = paper_check(store, years)
     store.put("backtest/report.json", json.dumps(dict(out, paper_check=check), indent=1).encode())
     fmt = lambda x, suf="": "–" if x is None else f"{x}{suf}"  # noqa: E731
@@ -171,6 +196,16 @@ def report(store, years):
         lines.append(f"| {v} | {t['trades']} | {fmt(t['win_pct'])} | {fmt(t['avg_r'])} | {fmt(t['profit_factor'])} | "
                      f"{c['trades']} | {fmt(c['win_pct'])} | {fmt(c['avg_r'])} | {fmt(c['profit_factor'])} | "
                      f"{c['net_rs']:,.0f} | {'yes' if r['holds'] else 'no'} |")
+    # council review (2 Dec): the same rules judged only on trades the real pool's cost gate would take
+    lines += ["", "**As the real pool would trade them** (only trades whose costs are within 30% of the risk; check period, "
+              "and again with charges 1.5 times higher):", "",
+              "| Rule | Gate blocks % | Check trades | Check win % | Check avg R | Check PF | Avg R at 1.5× costs | Holds up |",
+              "|---|" + "---|" * 7]
+    for v, r in sorted(out.items(), key=lambda kv: (not kv[1]["gated"]["holds"], -((kv[1]["gated"]["check"]["avg_r"]) or -9))):
+        g = r["gated"]
+        c, x = g["check"], g["check_costs_1_5x"]
+        lines.append(f"| {v} | {fmt(g['blocked_pct'])} | {c['trades']} | {fmt(c['win_pct'])} | {fmt(c['avg_r'])} | "
+                     f"{fmt(c['profit_factor'])} | {fmt(x['avg_r'])} | {'yes' if g['holds'] else 'no'} |")
     sm, odd = check["summary"], sorted((r for r in check["rows"] if not r["same"]), key=lambda r: -r["net_gap"])[:10]
     lines += ["", f"**Backtest vs paper shadows** ({len(check['days'])} days both cover): "
               + (f"{sm['same']} of {sm['variant_days']} rule-days match ({sm['same_pct']}%)." if sm["variant_days"] else "no days to compare.")]

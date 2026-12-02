@@ -85,6 +85,17 @@ class DayTest(unittest.TestCase):
         self.assertEqual(t["qty"], 380)  # ₹400 risk / ₹1.05 a share, under the 30% margin cap of 599 shares
         self.assertAlmostEqual(t["net_rs"], round((t["exit"] - t["entry"]) * t["qty"] - 20.0, 2))
 
+    def test_each_trade_says_whether_the_real_cost_gate_would_take_it(self):
+        # council review (2 Dec): shadows still trade, but each trade records its costs (charges + 2 x slippage) as
+        # a share of its risk, and whether that is within the real pool's 30% limit
+        candles = [m("10:00", 100, 100, 100, 100), m("10:01", 100, 103, 100, 103)] + flat_after("10:02", 103)
+        wide = sim.run_day([sim.Signal(symbol="A", key="K", side="BUY", signal_time="2026-12-14T10:00", stop=99.0)],
+                           {"K": candles}, "X1", charges, five_vwap={})[0]
+        self.assertEqual((wide["cost_share_pct"], wide["gate_ok"]), (14.5, True))  # (₹20 + ₹38) / ₹399
+        tight = sim.run_day([sim.Signal(symbol="A", key="K", side="BUY", signal_time="2026-12-14T10:00", stop=99.95)],
+                            {"K": candles}, "X1", charges, five_vwap={})[0]
+        self.assertEqual((tight["cost_share_pct"], tight["gate_ok"]), (133.4, False))  # a 0.1% stop
+
     def test_open_positions_never_use_more_margin_than_the_pool(self):
         candles = [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 100.2)
         sigs = [sim.Signal(symbol=f"S{i}", key="K", side="BUY", signal_time="2026-12-14T10:00", stop=99.95)
