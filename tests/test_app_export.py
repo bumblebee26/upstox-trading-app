@@ -64,9 +64,13 @@ class BuildTest(unittest.TestCase):
 
     world = {"days": [], "series": {}, "failed": []}
 
+    def home(self, book, previous=None):
+        self.home_args = (book, previous)
+        return {"days": ["2026-11-27"], "series": {"USD/INR": [90.0]}, "failed": ["Accenture"]}
+
     def run_once(self, day):
         return export.build(day, self.app, query=lambda text: [{"ok": 1}], fetch=self.fetch, trader=self.app,
-                            candles=lambda s, d: [], world=lambda day: self.world,
+                            candles=lambda s, d: [], world=lambda day: self.world, home=self.home,
                             market_values=lambda: ({"petrol": {"value": 111.21, "as_of": day.isoformat(), "source": "Upstox"}}, ["cng"]))
 
     def test_writes_the_data_file_the_stock_list_and_the_market_book(self):
@@ -74,7 +78,9 @@ class BuildTest(unittest.TestCase):
         desk = storage.get_json("app/data/desk.json", store=self.app)
         self.assertEqual(desk["markets"][0]["item"], "petrol")
         self.assertIn("data_freshness", desk["datasets"])
-        self.assertEqual(desk["failed"], ["markets: cng"])
+        self.assertEqual(desk["failed"], ["markets: cng", "close to home: Accenture"])
+        self.assertEqual(desk["home"], {"days": ["2026-11-27"], "series": {"USD/INR": [90.0]}})
+        self.assertEqual(self.home_args[0]["petrol"]["value"], 111.21)  # today's book, for the IBJA rates
         self.assertIn("Stop:", desk["rules"]["E02-X1"]["rule"])  # the Shadows page's rules (shadows/rules.py)
         self.assertEqual(out["failed"], desk["failed"])
         listed = storage.get_json("app/data/stocks.json", store=self.app)

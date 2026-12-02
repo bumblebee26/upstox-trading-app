@@ -10,6 +10,8 @@ A source that fails keeps its last good value and date.
 
 import json
 import re
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
 from datetime import date, datetime, timedelta, timezone
 
 from core import http, ssm, upstox
@@ -19,6 +21,14 @@ INDICES = {"nifty50": "NSE_INDEX|Nifty 50", "sensex": "BSE_INDEX|SENSEX", "vix":
 WORLD = {"Nifty 50": "NSE_INDEX|Nifty 50", "Sensex": "BSE_INDEX|SENSEX", "S&P 500": "GLOBAL_INDEX|^GSPC",
          "Nasdaq 100": "GLOBAL_INDEX|IXIX", "Nikkei 225": "GLOBAL_INDEX|^N225", "Hang Seng": "GLOBAL_INDEX|^HSI",
          "FTSE 100": "GLOBAL_INDEX|^FTSE"}
+# Close to home chart (owner, 2 Dec; as in the old stocks_lakehouse app): five years of Yahoo daily closes, one
+# series at a time. Gold and silver are world prices in US$ per troy ounce, turned into ₹ per gram / per kg with
+# that day's USD/INR and scaled so the last point equals today's IBJA rate (that gap is import duty and the local
+# premium). Nifty 50 and Sensex come from the World vs India series.
+HOME = {"Gold 999": "GC=F", "Silver 999": "SI=F", "USD/INR": "INR=X", "Accenture": "ACN"}
+HOME_IBJA = {"Gold 999": ("gold999", 1), "Silver 999": ("silver999", 1000)}  # grams per unit of the IBJA rate
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=5y&interval=1d"
+OZ = 31.1035  # grams in a troy ounce
 FUEL = {"petrol": "petrol", "diesel": "diesel", "cng": "cng"}
 FUEL_URL = "https://upstox.com/{0}-price/{0}-price-in-mumbai/"
 IBJA_URL = "https://www.ibjarates.com/"
@@ -152,3 +162,49 @@ def world(today, candles=upstox.historical_candles, indices=WORLD):
             failed.append(name)
     days = sorted({d for c in closes.values() for d in c})
     return {"days": days, "series": {n: [c.get(d) for d in days] for n, c in closes.items()}, "failed": failed}
+
+
+def yahoo_closes(symbol, fetch=http.request):
+    """{YYYY-MM-DD (the exchange's own date): close} for five years of daily candles from Yahoo's chart API."""
+    res = json.loads(fetch("GET", YAHOO_URL.format(quote(symbol, safe="")), headers={"Accept": "application/json"}))
+    res = res["chart"]["result"][0]
+    tz = ZoneInfo((res.get("meta") or {}).get("exchangeTimezoneName") or "UTC")
+    closes = res["indicators"]["quote"][0]["close"]
+    return {datetime.fromtimestamp(ts, tz).date().isoformat(): round(c, 2) for ts, c in zip(res.get("timestamp") or [], closes)
+            if c is not None}
+
+
+def close_to_home(book, fetch=http.request, previous=None):
+    """{days, series: {name: [value or None per day]}, failed} for the Close to home chart. A series that fails
+    keeps its copy from the last run (previous); gold and silver need USD/INR to be turned into rupees."""
+    raw, failed = {}, []
+    for name, sym in HOME.items():
+        try:
+            raw[name] = yahoo_closes(sym, fetch)
+        except Exception as err:  # noqa: BLE001 - one series failing leaves the others on the chart
+            print(f"close to home {name} failed: {err}")
+            failed.append(name)
+    fx = sorted((raw.get("USD/INR") or {}).items())
+    out = {k: v for k, v in raw.items() if k not in HOME_IBJA}
+    for name, (item, grams) in HOME_IBJA.items():
+        if name not in raw:
+            continue
+        if not fx:
+            failed.append(name)
+            continue
+        conv, j, rate = {}, 0, None
+        for day, usd in sorted(raw[name].items()):  # each day at that day's USD/INR, or the latest before it
+            while j < len(fx) and fx[j][0] <= day:
+                rate, j = fx[j][1], j + 1
+            if rate:
+                conv[day] = usd * rate / OZ * grams
+        ibja = ((book or {}).get(item) or {}).get("value")
+        k = ibja / conv[max(conv)] if ibja and conv else 1
+        out[name] = {d: round(v * k, 2) for d, v in conv.items()}
+    old = previous or {}
+    for name in failed:
+        vals = (old.get("series") or {}).get(name)
+        if vals:
+            out[name] = {d: v for d, v in zip(old.get("days") or [], vals) if v is not None}
+    days = sorted({d for c in out.values() for d in c})
+    return {"days": days, "series": {n: [out[n].get(d) for d in days] for n in HOME if n in out}, "failed": failed}

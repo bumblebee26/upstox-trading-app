@@ -58,7 +58,7 @@ def stock_file(day, app, fetch):
 
 
 def build(day, app, query=sql.query, fetch=http.request, market_values=markets.fetch_all, trader=None,
-          candles=state.upstox_candles, world=markets.world):
+          candles=state.upstox_candles, world=markets.world, home=markets.close_to_home):
     previous = storage.get_json(DESK, store=app)
     datasets, failed = run_queries(previous, query=query)
     closes = {r["symbol"]: r.get("close") for r in (datasets.get("eq_day") or {}).get("rows", []) if "symbol" in r}
@@ -82,10 +82,13 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     if not globe["series"]:
         globe = {**((previous or {}).get("world") or {}), "failed": globe["failed"]}
     failed += [f"world: {n}" for n in globe["failed"]]
+    near = home(book, previous=(previous or {}).get("home"))  # Close to home chart; failed series keep their last copy
     failed += [f"markets: {m}" for m in missing] + [f"index: {i}" for i in index_failed]
+    failed += [f"close to home: {n}" for n in near["failed"]]
     payload = {"updated_at": datetime.now(IST).isoformat(timespec="seconds"), "datasets": datasets,
                "markets": markets.rows(book), "pools": pools, "charts": charts,
-               "world": {"days": globe.get("days", []), "series": globe.get("series", {})}, "failed": failed,
+               "world": {"days": globe.get("days", []), "series": globe.get("series", {})},
+               "home": {"days": near["days"], "series": near["series"]}, "failed": failed,
                "rehearsal": storage.showing_rehearsal(), "rules": rules.all_rules()}
     storage.put_json(DESK, payload, store=app)
     return {"datasets": len(datasets), "markets": len(payload["markets"]), "failed": failed}
