@@ -2,8 +2,10 @@
 the AI's final summary into the Actions log. The record is not kept as a GitHub artifact because the repo is public.
 
 Usage: python scripts/save_transcript.py <record.jsonl> <phase>
+       python scripts/save_transcript.py --reason <record.jsonl>    why the session stopped, for the alert
 """
 import json
+import re
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -21,6 +23,11 @@ def save(path, phase, day, store=None):
         return {"summary": f"no session record at {path}", "tools": {}, "minutes": None}
     body = path.read_bytes()
     (store or storage.backend()).put(f"transcripts/{day.isoformat()}-{phase}.jsonl", body)
+    return parse(body)
+
+
+def parse(body):
+    """The record's final summary, tool-call counts and minutes."""
     tools, summary, minutes = Counter(), "", None
     for line in body.decode("utf-8", "replace").splitlines():
         try:
@@ -37,7 +44,27 @@ def save(path, phase, day, store=None):
     return {"summary": summary, "tools": dict(tools), "minutes": minutes}
 
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def reason(summary):
+    """One short line on why the session stopped, from its final message."""
+    first = (summary or "").strip().splitlines()[0][:150] if (summary or "").strip() else ""
+    m = re.search(r"hit your .*?limit.*?resets (\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(UTC\)", first, re.I)
+    if m:
+        hour = int(m[1]) % 12 + (12 if m[3].lower() == "pm" else 0)
+        at = datetime(2000, 1, 1, hour, int(m[2] or 0), tzinfo=timezone.utc).astimezone(IST)
+        return f"Claude usage limit reached (resets {at:%H:%M} IST)"
+    if re.search(r"invalid api key|/login|oauth|authenticat|unauthori", first, re.I):
+        return "Claude login failed (the token is wrong or expired)"
+    return first or "no reason in the session record"
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--reason":
+        record = Path(sys.argv[2])
+        print(reason(parse(record.read_bytes())["summary"] if record.exists() else "no session record"))
+        sys.exit(0)
     day = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     out = save(sys.argv[1], sys.argv[2], day)
     print(out["summary"])

@@ -92,4 +92,6 @@ jobs:
 
       - name: Tell Telegram if the session failed
         if: failure() && steps.claim.outcome == 'success'
-        run: python -c "from trader import telegram; telegram.notify('⚠️ The $PHASE trading session stopped with an error. Open positions are checked when the next session starts, and anything left from today closes then; check the Actions log.')"
+        run: |  # the reason comes from the session record (e.g. Claude's usage limit and when it resets, in IST)
+          why=$(python scripts/save_transcript.py --reason "$RUNNER_TEMP/transcript.jsonl" || echo "reason unknown")
+          python -c "import sys; from trader import telegram; telegram.notify(f'⚠️ The {sys.argv[1]} trading session stopped: {sys.argv[2]}. Open positions are checked when the next session starts, and anything left from today closes then; details in the Actions log.')" "$PHASE" "$why"
