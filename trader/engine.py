@@ -189,7 +189,7 @@ class Engine:
         return risk.gate(self.state, symbol=symbol, side=side, entry=entry, stop=stop, target=target,
                          sector=self._sector(symbol), now=now,
                          round_trip_charges=lambda q: self._round_trip(key, q, side, entry, target),
-                         tradable=tradable, breaker_on=breaker, data_stale=stale)
+                         tradable=tradable, breaker_on=breaker, data_stale=stale, half_spread=_half_spread(quote))
 
     def review_trade(self, symbol, side, setup, entry, stop, target, pros, cons, agent_yes_pct, invalid_if):
         key, side = self._key(symbol), side.upper()

@@ -126,6 +126,11 @@ class GateTest(unittest.TestCase):
     def test_costs_over_30pct_of_risk_block(self):
         self.assertBlocked(gate(fresh(), charges=flat_charges(130.0)), "costs")
 
+    def test_the_spread_counts_as_a_cost(self):
+        # fills pay half the bid/ask spread (PR #65), so the gate counts it: ₹10 charges + ₹40 slippage on 80 shares
+        self.assertTrue(gate(fresh(), half_spread=0.05).allowed)            # + ₹4: 13.5% of the ₹400 risk
+        self.assertBlocked(gate(fresh(), half_spread=1.0), "spread")        # + ₹80: 32.5%
+
     def test_charges_unavailable_blocks_entry(self):
         self.assertBlocked(gate(fresh(), charges=lambda qty: None), "charges unavailable")
 

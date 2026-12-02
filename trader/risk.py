@@ -59,9 +59,10 @@ def loss_limit_reached(state):
 
 
 def gate(state, *, symbol, side, entry, stop, target, sector, now: datetime, round_trip_charges,
-         tradable=True, breaker_on=False, data_stale=False):
+         tradable=True, breaker_on=False, data_stale=False, half_spread=0.0):
     """Check one proposed trade. round_trip_charges(qty) returns Upstox's charges for the entry and exit orders
-    in rupees, or None when Upstox can't be reached (then no new entry)."""
+    in rupees, or None when Upstox can't be reached (then no new entry). half_spread: half the bid/ask gap in
+    rupees, which an intraday entry pays on top of slippage (trader/engine.py fills that way)."""
     rules = POOLS[state["pool"]]
     side = side.upper()
     per_share = abs(entry - stop)
@@ -138,9 +139,9 @@ def gate(state, *, symbol, side, entry, stop, target, sector, now: datetime, rou
     charges = round_trip_charges(max(1, full_qty))
     if charges is None:
         return no("Upstox charges unavailable right now; no new entries until they are")
-    costs = charges + 2 * entry * max(1, full_qty) * rules["slippage_pct"] / 100
+    costs = charges + 2 * entry * max(1, full_qty) * rules["slippage_pct"] / 100 + half_spread * max(1, full_qty)
     share = costs / (max(1, full_qty) * per_share) * 100
     if share > rules["max_cost_share_pct"]:
-        return no(f"costs (Upstox charges + slippage) would be {share:.0f}% of the risk "
+        return no(f"costs (Upstox charges + slippage{' + spread' if half_spread else ''}) would be {share:.0f}% of the risk "
                   f"(max {rules['max_cost_share_pct']:g}%): the stop is too tight for the costs")
     return GateResult(True, "ok", qty, round(qty * per_share, 2), rr)
