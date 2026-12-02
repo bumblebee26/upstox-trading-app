@@ -72,7 +72,8 @@ def build(now, events, state, prices, previous, new_rows, feed=None):
     shown = [{"trade_date": day, "pool": "intraday", "event": e["event"], "at_ist": e.get("at") or e.get("written_at"),
               "written_at": e.get("written_at"), "symbol": e.get("symbol"), "side": e.get("side"), "qty": e.get("qty"),
               "price": e.get("price"), "net_rs": e.get("net_rs"), "reason": e.get("reason"), "review_id": e.get("review_id"),
-              "entry": e.get("entry"), "stop": e.get("stop"), "target": e.get("target")}
+              "entry": e.get("entry"), "stop": e.get("stop"), "target": e.get("target"),
+              "decided_at": e.get("decided_at"), "decided_price": e.get("decided_price"), "fill_basis": e.get("fill_basis")}
              for e in events if e.get("event") in SHOWN]
     return {"day": day, "updated_at": now.isoformat(timespec="seconds"), "rehearsal": storage.showing_rehearsal(),
             "indices": {k: prices[k] for k in markets.INDICES if prices.get(k) is not None},

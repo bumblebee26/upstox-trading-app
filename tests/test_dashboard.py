@@ -15,7 +15,7 @@ COLUMNS = {
     "data_freshness": "source newest_day",
     "deals": "day kind symbol client side qty price value_cr",
     "decisions": "trade_date pool event at_ist written_at symbol side setup qty price net_rs reason review_id ai_yes_pct "
-                 "council_yes_pct entry stop target rr why top final candidates",
+                 "council_yes_pct entry stop target rr decided_at decided_price fill_basis why top final candidates",
     "eq_day": "day symbol close prev_close change_pct volume turnover_cr deliv_pct hi52 lo52",
     "feed": "sent_at message_id text reply_to",
     "filings": "symbol filed_at what detail link",

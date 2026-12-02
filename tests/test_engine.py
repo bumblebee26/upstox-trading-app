@@ -129,12 +129,33 @@ class EngineTest(unittest.TestCase):
         placed = self.e.place_trade(r["review_id"], why="council and tape agree")
         self.assertEqual(placed["status"], "placed")
         pos = self.e.state["positions"]["ABC"]
-        self.assertEqual((pos["fill_price"], pos["entry_charges"], pos["setup"]), (500.25, 5.0, "ORB long"))
+        # no 10:01 bar yet in the fake: the live ₹500 + half the ₹0.10 spread, then 0.05% slippage
+        self.assertEqual((pos["fill_price"], pos["entry_charges"], pos["setup"]), (500.3, 5.0, "ORB long"))
         self.assertIn("🟢 BUY ABC · ORB long · council 60%", self.tg.sent[-1]["text"])
         fill = self.events("fill")[0]
         self.assertIn("facts", fill)
         self.assertEqual(fill["pool"], "intraday")
         self.assertIn("at", fill)  # IST fill time, replayed by the A01/A02 shadows
+
+    def test_fills_at_the_next_1_minute_bars_open_plus_half_the_spread(self):
+        # LinkedIn review (Dvir, Tushar): never fill at the price that triggered the decision
+        r = self.review()
+        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:00", 499.9, 500.2, 499.8, 500.0), candle("10:01", 500.4, 500.6, 500.3, 500.5)]
+        slept = []
+        self.e.sleep = slept.append
+        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "placed")
+        self.assertEqual(slept, [62.0])  # until 2 s after the 10:01 bar starts
+        self.assertEqual(self.e.state["positions"]["ABC"]["fill_price"], 500.7)  # (500.40 + 0.05) x 1.0005
+        fill = self.events("fill")[0]
+        self.assertEqual((fill["decided_at"], fill["decided_price"], fill["fill_basis"]),
+                         ("2026-12-14T10:00:00+05:30", 500.0, "next 1-minute bar's open"))
+        self.assertEqual(fill["half_spread"], 0.05)
+
+    def test_a_next_bar_that_opens_too_far_from_the_entry_is_missed(self):
+        r = self.review()
+        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 502.0, 502.5, 501.8, 502.2)]  # 0.4% above the entry
+        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "missed")
+        self.assertNotIn("ABC", self.e.state["positions"])
 
     def test_place_refused_if_price_ran_away(self):
         r = self.review()
@@ -161,7 +182,7 @@ class EngineTest(unittest.TestCase):
         ex = self.events("exit")[0]
         self.assertEqual(ex["reason"], "stop")
         self.assertEqual(ex["at"], "2026-12-14T10:00:00")  # the trading time, like a fill's
-        self.assertAlmostEqual(ex["net_rs"], round((494.75 - 500.25) * ex["qty"] - 10.0, 2))
+        self.assertAlmostEqual(ex["net_rs"], round((494.75 - 500.3) * ex["qty"] - 10.0, 2))
         self.assertTrue(self.e.report()["reconciled"])
 
     def test_each_trade_records_who_took_how_long(self):

@@ -2,8 +2,9 @@
 
   python -m backtest.run year 2023     one year: every rule on every liquid Nifty 500 stock-day, booked under the
                                        shadows' own limits; saved to backtest/results/<year>.json.gz
-  python -m backtest.run report        train and check numbers for every rule; backtest/report.json and a
-                                       Markdown table on stdout
+  python -m backtest.run report        train and check numbers for every rule, and the backtest against the
+                                       paper shadows on the days both cover; backtest/report.json and Markdown
+                                       tables on stdout
 Run from Actions > Backtest once the backfill is done (one job per year, then the report).
 
 The same code as the daily shadows (shadows/intraday.py for contexts and signals, shadows/sim.py for fills, exits
@@ -124,6 +125,32 @@ def holds(train, check):
     return all(p["trades"] >= MIN_TRADES and (p["avg_r"] or 0) > 0 and (p["profit_factor"] or 0) > 1 for p in (train, check))
 
 
+def paper_check(store, years):
+    """The backtest against the paper shadows on every day both cover: per rule and day, the trade count and net
+    from each. "same" means the same number of trades and nets within ₹5 or 2% (the backtest works charges out
+    offline; the paper shadows ask Upstox). A backtest that can't reproduce the paper days can't be trusted."""
+    test = {}
+    for y in years:
+        for v, days in load_results(store, y).items():
+            for d, x in days.items():
+                test[(v, d)] = x
+    paper_days = sorted(k.rsplit("/", 1)[1][:-5] for k in store.list("shadows/intraday/") if k.endswith(".json"))
+    covered = sorted(set(paper_days) & {d for _, d in test})
+    rows = []
+    for day in covered:
+        paper = (storage.get_json(f"shadows/intraday/{day}.json", store=store) or {}).get("variants") or {}
+        for v in sorted(set(VARIANTS) & (set(paper) | {k for k, d in test if d == day})):
+            p, t = paper.get(v) or {}, test.get((v, day)) or {}
+            pn, pnet, tn, tnet = len(p.get("trades") or []), p.get("net_rs") or 0.0, t.get("n", 0), t.get("net", 0.0)
+            if pn or tn:
+                gap = round(abs(pnet - tnet), 2)
+                rows.append({"variant": v, "day": day, "paper_n": pn, "paper_net": pnet, "test_n": tn, "test_net": tnet,
+                             "net_gap": gap, "same": pn == tn and gap <= max(5.0, 0.02 * abs(pnet))})
+    same = sum(r["same"] for r in rows)
+    return {"days": covered, "rows": rows,
+            "summary": {"variant_days": len(rows), "same": same, "same_pct": round(same / len(rows) * 100, 1) if rows else None}}
+
+
 def report(store, years):
     merged = {v: {} for v in VARIANTS}
     for y in years:
@@ -134,7 +161,8 @@ def report(store, years):
         split = {p: {d: x for d, x in days.items() if period(d) == p} for p in ("train", "check")}
         tr, ck = stats(split["train"]), stats(split["check"])
         out[v] = {"train": tr, "check": ck, "holds": holds(tr, ck)}
-    store.put("backtest/report.json", json.dumps(out, indent=1).encode())
+    check = paper_check(store, years)
+    store.put("backtest/report.json", json.dumps(dict(out, paper_check=check), indent=1).encode())
     fmt = lambda x, suf="": "–" if x is None else f"{x}{suf}"  # noqa: E731
     lines = ["| Rule | Train trades | Train win % | Train avg R | Train PF | Check trades | Check win % | Check avg R | "
              "Check PF | Check net ₹ | Holds up |", "|---|" + "---|" * 10]
@@ -143,6 +171,13 @@ def report(store, years):
         lines.append(f"| {v} | {t['trades']} | {fmt(t['win_pct'])} | {fmt(t['avg_r'])} | {fmt(t['profit_factor'])} | "
                      f"{c['trades']} | {fmt(c['win_pct'])} | {fmt(c['avg_r'])} | {fmt(c['profit_factor'])} | "
                      f"{c['net_rs']:,.0f} | {'yes' if r['holds'] else 'no'} |")
+    sm, odd = check["summary"], sorted((r for r in check["rows"] if not r["same"]), key=lambda r: -r["net_gap"])[:10]
+    lines += ["", f"**Backtest vs paper shadows** ({len(check['days'])} days both cover): "
+              + (f"{sm['same']} of {sm['variant_days']} rule-days match ({sm['same_pct']}%)." if sm["variant_days"] else "no days to compare.")]
+    if odd:
+        lines += ["", "| Rule | Day | Paper trades | Backtest trades | Paper net ₹ | Backtest net ₹ |", "|---|" + "---|" * 5]
+        lines += [f"| {r['variant']} | {r['day']} | {r['paper_n']} | {r['test_n']} | {r['paper_net']:,.0f} | {r['test_net']:,.0f} |"
+                  for r in odd]
     return out, "\n".join(lines)
 
 

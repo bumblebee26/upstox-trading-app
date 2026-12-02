@@ -275,7 +275,15 @@ class Engine:
             return {"status": "blocked", "reason": g.reason}
         r["qty"] = min(r["qty"], g.qty)
         args["qty"] = r["qty"]
-        fill = ledger.slip(live, r["side"])
+        # The order fills at the next 1-minute bar's open, never at the price that triggered the decision, plus
+        # half the bid/ask spread seen at the decision and the usual slippage (LinkedIn review, 2 Dec).
+        decided_at, half = self.now(), _half_spread(quote)
+        bar_open, basis = self._next_bar_open(r["key"])
+        if abs(bar_open / r["entry"] - 1) * 100 > ENTRY_TOLERANCE_PCT or \
+                (bar_open <= r["stop"] if r["side"] == "BUY" else bar_open >= r["stop"]):
+            self._journal("missed", review_id=review_id, live=bar_open, reason=f"{basis} too far from the entry")
+            return {"status": "missed", "live": bar_open}
+        fill = ledger.slip(bar_open + (half if r["side"] == "BUY" else -half), r["side"])
         charges = self.charges(r["key"], r["qty"], POOL, r["side"], fill)
         if charges is None:
             self._journal("missed", review_id=review_id, reason="charges unavailable")
@@ -292,10 +300,23 @@ class Engine:
         self.state["msg_index"][str(mid)] = review_id
         self._journal("fill", review_id=review_id, symbol=r["symbol"], side=r["side"], qty=r["qty"], price=fill,
                       at=self.now().isoformat(timespec="seconds"),
+                      decided_at=decided_at.replace(tzinfo=IST).isoformat(timespec="seconds"), decided_price=live,
+                      fill_basis=basis, half_spread=half,
                       charges_rs=charges, why=why, facts=r["facts"], council=r["council"], pros=r["pros"],
                       cons=r["cons"], agent_yes_pct=r["agent_yes_pct"], timeline=timeline)
         self._save()
         return {"status": "placed", "fill": fill, "qty": r["qty"], "charges_rs": charges}
+
+    def _next_bar_open(self, key):
+        """(price, basis): the open of the 1-minute bar after the decision, which is what an order sent now would
+        get. Waits for that bar to start (under a minute); if Upstox doesn't show it yet, the live quote then."""
+        now = self.now()
+        bar = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        self.sleep((bar - now).total_seconds() + 2)
+        for c in reversed(self.ux.intraday_candles(key, 1) or []):
+            if c["ts"][11:16] == f"{bar:%H:%M}":
+                return c["open"], "next 1-minute bar's open"
+        return self.ux.quotes([key])[key]["last_price"], "live quote (the next bar wasn't out yet)"
 
     def note_pass(self, symbol, reason):
         """The AI studied a stock and chose not to propose it: one journal line with its reason and time spent."""
@@ -471,6 +492,13 @@ class Engine:
         self._journal("report", trades=len(exits), net_rs=self.state["realized_today"], reconciled=ok)
         self._save()
         return {"trades": len(exits), "net_rs": self.state["realized_today"], "reconciled": ok}
+
+
+def _half_spread(quote):
+    """Half the gap between the best bid and ask (0 when either side is missing): a buy pays it, a sell gives it up."""
+    d = quote.get("depth") or {}
+    bid, ask = ((d.get("buy") or [{}])[0].get("price") or 0), ((d.get("sell") or [{}])[0].get("price") or 0)
+    return round((ask - bid) / 2, 4) if bid and ask and ask >= bid else 0.0
 
 
 def _secs(a, b):

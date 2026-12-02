@@ -61,6 +61,10 @@ FRED, Yahoo (world tiles only), IBJA, CarDekho, RBI, SEBI, Business Standard.
   position, margin and sector caps, entry window, 15:10 square-off. Quantity comes from the AI's stop so the ₹ risk
   is fixed. The AI may tighten, trail or exit; it may never widen a stop. Code fires the stop: intraday checked every
   minute, swing and long-term at each close. Long-term also has a −25% floor if the AI's stop is not tighter.
+- Intraday fills (2 Dec, from the LinkedIn review): an order fills at the next 1-minute bar's open after the
+  decision, never at the price that triggered it, plus half the bid/ask spread seen at the decision and 0.05%
+  slippage; it is missed if that open is more than 0.3% from the planned entry or past the stop. The decision
+  time and price are saved next to the fill.
 - Every decision is saved with its facts packet so it can be replayed.
 
 **History kept (owner, 27 Nov): files, never tables.** The old landing volume's NSE bhavcopy (2019 on), delivery
@@ -146,7 +150,7 @@ require them); the fresh start has already cleared what the rehearsals loaded.
 **Backtests (B2).** `backtest/run.py`, from Actions › **Backtest** once the backfill is in: every intraday shadow rule
 on the minute history with the shadows' own code and limits, one job per year, then a report per rule (trades, win %,
 average R, profit factor, net ₹, worst drawdown) for train 2022–24 and check 2025–26, and "holds up" when both
-periods show an edge on at least 30 trades each. Today's Nifty 500 only (survivorship bias); AI split rules left out.
+periods show an edge on at least 30 trades each. Today's Nifty 500 only (survivorship bias); AI split rules left out. The report also checks the backtest against the paper shadows on every day both cover (same trades, nets within ₹5 or 2%): a backtest that can't reproduce the paper days isn't trusted (LinkedIn review, 2 Dec).
 
 **Stage 1: fixes (from 27 Nov)**
 | # | Fix |
