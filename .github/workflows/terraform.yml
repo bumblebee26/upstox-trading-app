@@ -103,3 +103,8 @@ jobs:
           terraform init
           terraform plan -no-color -out=tfplan
           terraform apply -no-color tfplan
+          # Terraform updates the dashboard's draft only; publish it so viewers see the change (2 Dec).
+          host="${DATABRICKS_HOST%/}"; case "$host" in http*) ;; *) host="https://$host";; esac
+          curl -sf -X POST -H "Authorization: Bearer $DATABRICKS_TOKEN" -H "Content-Type: application/json" \
+            -d '{"embed_credentials": true}' "$host/api/2.0/lakeview/dashboards/$(terraform output -raw dashboard_id)/published" >/dev/null
+          echo "dashboard published"

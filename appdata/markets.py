@@ -170,7 +170,7 @@ def yahoo_closes(symbol, fetch=http.request):
     res = res["chart"]["result"][0]
     tz = ZoneInfo((res.get("meta") or {}).get("exchangeTimezoneName") or "UTC")
     closes = res["indicators"]["quote"][0]["close"]
-    return {datetime.fromtimestamp(ts, tz).date().isoformat(): c for ts, c in zip(res.get("timestamp") or [], closes)
+    return {datetime.fromtimestamp(ts, tz).date().isoformat(): round(c, 2) for ts, c in zip(res.get("timestamp") or [], closes)
             if c is not None}
 
 
