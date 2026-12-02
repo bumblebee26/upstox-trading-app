@@ -165,15 +165,19 @@ class DeliveryPool:
 
     def _candidates(self):
         today = self.now().date()
-        if self.pool == "swing":
+        def daily_for(symbols):
             daily = {}
-            for sym in self.members:
+            for sym in symbols:
                 if sym in self.ins["eq"]:
                     try:
                         daily[sym] = self.ux.historical_candles(self.ins["eq"][sym]["key"], "days", 1,
                                                                 today - timedelta(days=400), today)
                     except (RuntimeError, upstox.UpstoxError) as err:
                         log.warning("daily candles for %s failed: %s", sym, err)
+            return daily
+
+        if self.pool == "swing":
+            daily = daily_for(self.members)
             return rank.swing(daily, top=10), daily
         ratios = {}
         for sym in self.members:
@@ -183,7 +187,9 @@ class DeliveryPool:
                     ratios[sym] = self.ux.fundamentals(info["isin"], "key-ratios")
                 except (RuntimeError, upstox.UpstoxError) as err:
                     log.warning("key ratios for %s failed: %s", sym, err)
-        return rank.long_term(ratios, top=10), {}
+        cands = rank.long_term(ratios, top=10)
+        # Daily prices only for the picks and holdings, so the AI can place stops and targets.
+        return cands, daily_for({c["symbol"] for c in cands} | set(self.state["positions"]))
 
     def _decide(self, quotes, trading_day):
         cands, daily = self._candidates()

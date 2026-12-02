@@ -131,6 +131,7 @@ class PoolsTest(unittest.TestCase):
         self.assertEqual(self.job("swing").run_day(), {"skipped": "weekend"})
         out = self.job("long_term").run_day()
         self.assertEqual(len(self.plans), 1)
+        self.assertTrue(self.plans[0]["daily"])  # long-term candidates come with daily prices to set a stop from
         self.assertEqual(out["pending"][0]["symbol"], "ABC")  # filled at Monday's open
 
     def test_long_term_weekday_without_news_makes_no_decision(self):
