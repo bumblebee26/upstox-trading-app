@@ -64,12 +64,18 @@ class BuildTest(unittest.TestCase):
 
     world = {"days": [], "series": {}, "failed": []}
 
+    def query(self, text):
+        if "gold.watchlist" in text:  # the brief's watchlist: an ETF and a Nifty 500 stock
+            return [{"day": "2026-11-27", "symbol": "LIQUIDADD", "score": 3.1, "reason": "at its 52-week high"},
+                    {"day": "2026-11-27", "symbol": "SBIN", "score": 2.0, "reason": "volume 3.0× its 20-day average"}]
+        return [{"ok": 1}]
+
     def home(self, book, previous=None):
         self.home_args = (book, previous)
         return {"days": ["2026-11-27"], "series": {"USD/INR": [90.0]}, "failed": ["Accenture"]}
 
     def run_once(self, day):
-        return export.build(day, self.app, query=lambda text: [{"ok": 1}], fetch=self.fetch, trader=self.app,
+        return export.build(day, self.app, query=self.query, fetch=self.fetch, trader=self.app,
                             candles=lambda s, d: [], world=lambda day: self.world, home=self.home,
                             market_values=lambda: ({"petrol": {"value": 111.21, "as_of": day.isoformat(), "source": "Upstox"}}, ["cng"]))
 
@@ -89,6 +95,12 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(listed["stocks"][0]["lot"], 750)
         self.assertEqual(listed["indices"]["Nifty 50"], ["SBIN"])
         self.assertIsNotNone(storage.get_json("history/markets/2026-11-28.json", store=self.app))
+
+    def test_the_brief_watchlist_keeps_nifty_500_members_for_the_morning(self):
+        self.run_once(date(2026, 11, 28))
+        saved = storage.get_json("brief/watchlist.json", store=self.app)  # the state bucket (trader) here
+        self.assertEqual(saved["day"], "2026-11-27")
+        self.assertEqual([r["symbol"] for r in saved["rows"]], ["SBIN"])
 
     def test_todays_telegram_messages_are_in_the_data_file(self):
         storage.put_json("feed/2026-11-28/084102-7.json", {"ts": "2026-11-28T08:41:02+05:30", "id": 7, "text": "🌅 brief"},

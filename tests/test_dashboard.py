@@ -31,6 +31,8 @@ COLUMNS = {
     "trades": "trade_date pool symbol qty exit_price net_rs charges_rs exit_reason review_id setup rating won",
     "trading_daily": "day pool trades wins net_rs charges_rs balance",
     "your_calls": "pool rating trades won net_rs call_right_pct",
+    "watchlist": "day symbol close move_pct volume_x trend near_high near_low avg_20d avg_50d avg_200d high_52w low_52w "
+                 "avg_turnover_cr score reason",
 }
 
 
