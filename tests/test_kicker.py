@@ -1,6 +1,8 @@
 """lambdas.kicker: starts a GitHub workflow on schedule (the AWS kicker; GitHub's own cron can run hours late)."""
 import json
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from core import ssm
@@ -37,6 +39,13 @@ class KickerTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 kicker.handler({"workflow": "anything-else.yml"}, None)
         req.assert_not_called()
+
+    def test_every_scheduled_workflow_is_allowed(self):
+        # live.yml and backfill.yml were scheduled but not allowed, so the kicker refused them (2 Dec)
+        tf = (Path(__file__).resolve().parent.parent / "infra" / "aws" / "kicker.tf").read_text()
+        scheduled = set(re.findall(r'"([\w-]+\.yml)"', tf))
+        self.assertTrue({"live.yml", "backfill.yml"} <= scheduled)
+        self.assertEqual(scheduled - kicker.WORKFLOWS, set())
 
 
 if __name__ == "__main__":
