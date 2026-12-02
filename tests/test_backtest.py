@@ -77,5 +77,31 @@ class YearTest(unittest.TestCase):
             self.assertLessEqual(days["2022-01-03"]["n"], 2)  # one entry per stock
 
 
+class PaperCheckTest(unittest.TestCase):
+    """Did the paper shadows trade what the backtest says they would have, on the days both cover? (LinkedIn
+    review: a backtest only counts if it reproduces the paper results.)"""
+    def test_days_both_cover_are_compared_trade_count_and_net(self):
+        import gzip
+        import json
+        store = storage.Local(tempfile.mkdtemp())
+        store.put("backtest/results/2026.json.gz", gzip.compress(json.dumps({
+            "E01-X1": {"2026-11-27": {"n": 2, "wins": 1, "net": 120.0, "r": [1, -1]}},
+            "E02-X1": {"2026-11-27": {"n": 1, "wins": 0, "net": -50.0, "r": [-1]}},
+            "E03-X1": {"2026-11-20": {"n": 1, "wins": 1, "net": 80.0, "r": [1]}}}).encode()))  # no paper that day
+        storage.put_json("shadows/intraday/2026-11-27.json", {"day": "2026-11-27", "variants": {
+            "E01-X1": {"trades": [{}, {}], "net_rs": 118.5},           # same trades, ₹1.50 apart (charges)
+            "E02-X1": {"trades": [], "net_rs": 0.0},                   # the backtest traded, the paper didn't
+            "E04-X1": {"trades": [{}], "net_rs": 30.0},                # the paper traded, the backtest didn't
+            "A01": {"trades": [{}], "net_rs": 10.0}}}, store=store)    # AI splits aren't backtested
+        out = bt.paper_check(store, [2026])
+        self.assertEqual(out["days"], ["2026-11-27"])
+        rows = {r["variant"]: r for r in out["rows"]}
+        self.assertEqual(set(rows), {"E01-X1", "E02-X1", "E04-X1"})
+        self.assertEqual((rows["E01-X1"]["same"], rows["E01-X1"]["net_gap"]), (True, 1.5))
+        self.assertEqual((rows["E02-X1"]["same"], rows["E02-X1"]["test_n"], rows["E02-X1"]["paper_n"]), (False, 1, 0))
+        self.assertEqual((rows["E04-X1"]["same"], rows["E04-X1"]["test_n"]), (False, 0))
+        self.assertEqual(out["summary"], {"variant_days": 3, "same": 1, "same_pct": 33.3})
+
+
 if __name__ == "__main__":
     unittest.main()
