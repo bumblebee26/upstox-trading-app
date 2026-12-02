@@ -240,7 +240,7 @@ def _intraday(day, items, bars_for):
     """(items with keys and steps, observed rows, actual rows) for the intraday items with enough history."""
     keep, observed, actuals = [], [], []
     for n, i in enumerate(items):
-        at = datetime.fromisoformat(i["start_at"])
+        at = _at(day, i["start_at"])  # a time without its zone is India time (the engine writes it so)
         bars = bars_for(i["symbol"])
         seen = before(bars, at)
         if len(seen) < 12:
@@ -250,7 +250,7 @@ def _intraday(day, items, bars_for):
         if not steps:
             continue
         k = f"i{n}"
-        keep.append({**i, "k": k, "last_step": steps, "last_at": last.strftime("%Y-%m-%dT%H:%M")})
+        keep.append({**i, "start_at": at.isoformat(), "k": k, "last_step": steps, "last_at": last.strftime("%Y-%m-%dT%H:%M")})
         observed += [(k, ts, c) for ts, c in renumber(seen)]
         later = {datetime.fromisoformat(b["ts"]): b["close"] for b in bars}
         actuals += [(k, s, step_time(last, s), later[last + s * BAR]) for s in range(1, steps + 1) if last + s * BAR in later]

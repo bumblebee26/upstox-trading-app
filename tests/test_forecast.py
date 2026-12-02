@@ -58,6 +58,16 @@ class IntradayInputsTest(unittest.TestCase):
         self.assertEqual(actuals[-1][1:3], (60, "2026-12-01T15:15"))
 
 
+    def test_a_proposal_time_without_its_zone_is_india_time(self):
+        # the engine writes "at" without a zone (India time); the live job crashed comparing it (2 Dec)
+        bars = [bar(f"{9 + (15 + 5 * i) // 60:02d}:{(15 + 5 * i) % 60:02d}", 100 + i, "2026-11-30") for i in range(75)]
+        bars += [bar(f"{9 + (15 + 5 * i) // 60:02d}:{(15 + 5 * i) % 60:02d}", 200 + i) for i in range(75)]
+        item = {"pool": "intraday", "source": "ai", "ref": "R1", "symbol": "TCS", "side": "BUY", "stop": None,
+                "target": None, "start_at": "2026-12-01T10:17:00", "start_price": 212.0}
+        keep, observed, _ = forecast._intraday(DAY, [item], lambda s: bars)
+        self.assertEqual((observed[-1][2], keep[0]["last_step"]), (211, 60))
+
+
 class TargetsTest(unittest.TestCase):
     def test_every_kind_of_proposal_and_holding_is_forecast_once(self):
         events = [
