@@ -20,6 +20,7 @@ import gzip
 import json
 import os
 import sys
+from datetime import date
 
 from backtest import backfill as bf
 from core import costs, storage
@@ -168,8 +169,27 @@ def paper_check(store, years):
                 rows.append({"variant": v, "day": day, "paper_n": pn, "paper_net": pnet, "test_n": tn, "test_net": tnet,
                              "net_gap": gap, "same": pn == tn and gap <= max(5.0, 0.02 * abs(pnet))})
     same = sum(r["same"] for r in rows)
-    return {"days": covered, "rows": rows,
+    tested = sorted(d for _, d in test)
+    return {"days": covered, "rows": rows, "history_to": tested[-1] if tested else None,
+            "paper_from": paper_days[0] if paper_days else None,
             "summary": {"variant_days": len(rows), "same": same, "same_pct": round(same / len(rows) * 100, 1) if rows else None}}
+
+
+def _dm(day):
+    return f"{int(day[8:])} {date.fromisoformat(day):%b}"
+
+
+def paper_note(check):
+    """One line on the paper-versus-backtest check; with no shared days, why not and when they come."""
+    sm = check["summary"]
+    if sm["variant_days"]:
+        return f"{sm['same']} of {sm['variant_days']} rule-days match ({sm['same_pct']}%)."
+    h, p = check.get("history_to"), check.get("paper_from")
+    if h and p and h < p:
+        month = date.fromisoformat(p).strftime("%B")
+        return (f"no days to compare yet: the minute history ends {_dm(h)} and the paper shadows start {_dm(p)}. "
+                f"The first comparison comes after the backfill adds {month} (it adds each month once it has ended).")
+    return "no days to compare."
 
 
 def report(store, years):
@@ -206,9 +226,8 @@ def report(store, years):
         c, x = g["check"], g["check_costs_1_5x"]
         lines.append(f"| {v} | {fmt(g['blocked_pct'])} | {c['trades']} | {fmt(c['win_pct'])} | {fmt(c['avg_r'])} | "
                      f"{fmt(c['profit_factor'])} | {fmt(x['avg_r'])} | {'yes' if g['holds'] else 'no'} |")
-    sm, odd = check["summary"], sorted((r for r in check["rows"] if not r["same"]), key=lambda r: -r["net_gap"])[:10]
-    lines += ["", f"**Backtest vs paper shadows** ({len(check['days'])} days both cover): "
-              + (f"{sm['same']} of {sm['variant_days']} rule-days match ({sm['same_pct']}%)." if sm["variant_days"] else "no days to compare.")]
+    odd = sorted((r for r in check["rows"] if not r["same"]), key=lambda r: -r["net_gap"])[:10]
+    lines += ["", f"**Backtest vs paper shadows** ({len(check['days'])} days both cover): " + paper_note(check)]
     if odd:
         lines += ["", "| Rule | Day | Paper trades | Backtest trades | Paper net ₹ | Backtest net ₹ |", "|---|" + "---|" * 5]
         lines += [f"| {r['variant']} | {r['day']} | {r['paper_n']} | {r['test_n']} | {r['paper_net']:,.0f} | {r['test_net']:,.0f} |"

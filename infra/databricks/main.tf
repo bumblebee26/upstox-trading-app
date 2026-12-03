@@ -81,7 +81,7 @@ resource "databricks_volume" "history" {
   catalog_name = data.databricks_catalog.upx.name
   schema_name  = databricks_schema.layer["bronze"].name
   volume_type  = "MANAGED"
-  comment      = "One-time copy of the old NSE, US and macro history files (lakehouse/history_copy.py)"
+  comment      = "History files copied once from the old lakehouse (27 Nov 2026)"
   lifecycle {
     prevent_destroy = true
   }
