@@ -24,3 +24,6 @@ data/
 infra/aws/build/
 infra/aws/kick.json
 infra/aws/out.json
+
+# understand-anything's repo map (regenerated with /understand; not part of the code)
+.ua/

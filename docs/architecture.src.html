@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-register="blueprint">
+<head>
+<title>Architecture: a scheduler starts GitHub jobs; S3 holds the truth</title>
+<link rel="stylesheet" href="kit.css" data-ve-kit>
+<style>
+:root{--accent:oklch(0.55 0.13 150)}
+code{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">upstox-trading-app · architecture</p>
+  <h1>A scheduler starts GitHub jobs; one S3 bucket holds the truth</h1>
+  <p class="lead">AWS fires each job at a fixed India time. The job runs this repo's code on GitHub, talks to Upstox and Claude, and writes to the state bucket. <b>Databricks and the app only read copies.</b></p>
+  <p class="meta">From the code at main, 4 Dec 2026 · detail in docs/ARCHITECTURE.md and docs/DATA_MODEL.md</p>
+</header>
+
+<section>
+  <p class="ve-label caps">Runtime</p>
+  <h2>Every scheduled job takes the same path</h2>
+  <figure>
+    <ve-flow label="EventBridge invokes the kicker Lambda, which dispatches a GitHub workflow; the job reads Upstox, asks Claude and writes the state bucket; Telegram, the lakehouse and the app read from it.">
+      <ve-node id="ux" at="3 1" sub="read-only">Upstox</ve-node>
+      <ve-node id="eb" at="1 2" sub="IST times">EventBridge</ve-node>
+      <ve-node id="k" at="2 2" sub="allow-list">Kicker</ve-node>
+      <ve-node id="gh" at="3 2" key sub="trading env">GitHub job</ve-node>
+      <ve-node id="s3" at="4 2" shape="db" sub="upx-state">State bucket</ve-node>
+      <ve-node id="tg" at="5 2" sub="owner">Telegram</ve-node>
+      <ve-node id="cl" at="3 3" sub="subscription">Claude</ve-node>
+      <ve-node id="db" at="4 3" shape="db" sub="catalog upx">Databricks</ve-node>
+      <ve-node id="app" at="5 3" sub="app bucket">Phone app</ve-node>
+      <ve-edge from="eb" to="k" label="invokes"/>
+      <ve-edge from="k" to="gh" label="dispatches" hot/>
+      <ve-edge from="gh" to="ux" label="reads"/>
+      <ve-edge from="gh" to="cl" label="asks"/>
+      <ve-edge from="gh" to="s3" label="writes"/>
+      <ve-edge from="s3" to="tg" label="reports"/>
+      <ve-edge from="s3" to="db" label="syncs"/>
+      <ve-edge from="db" to="app" label="exports"/>
+    </ve-flow>
+    <figcaption><span class="fig-n"></span>GitHub's own schedules can start hours late, so AWS fires the start and GitHub runs the code.</figcaption>
+  </figure>
+  <p>Three Lambdas answer in seconds instead: the responder answers Telegram every minute when no session runs, the guardian watches a live session every 5 minutes (off until go-live), and the app server hands the phone its page and data.</p>
+</section>
+
+<section>
+  <p class="ve-label caps">Code</p>
+  <h2>Every layer imports downward; <code>core/</code> imports nothing of ours</h2>
+  <figure>
+    <ve-flow label="The app and Lambdas, scripts and app data sit on top; the trader, the shadows and the lakehouse in the middle; core at the bottom.">
+      <ve-node id="app" at="1 1" sub="7 files">App + Lambdas</ve-node>
+      <ve-node id="scr" at="2 1" sub="8 files">Scripts</ve-node>
+      <ve-node id="ad" at="3 1" sub="31 files">App data</ve-node>
+      <ve-node id="tr" at="1 2" key sub="17 files">AI trader</ve-node>
+      <ve-node id="sh" at="2 2" sub="13 files">Shadows</ve-node>
+      <ve-node id="lh" at="3 2" sub="12 files">Lakehouse</ve-node>
+      <ve-node id="co" at="2 3" sub="10 files">Core</ve-node>
+      <ve-edge from="app" to="tr"/>
+      <ve-edge from="scr" to="sh"/>
+      <ve-edge from="sh" to="tr"/>
+      <ve-edge from="ad" to="lh"/>
+      <ve-edge from="tr" to="co" hot/>
+      <ve-edge from="sh" to="co"/>
+      <ve-edge from="lh" to="co"/>
+    </ve-flow>
+    <figcaption><span class="fig-n"></span>Arrows point to what a layer imports. The trader depends only on <code>core/</code>, so the money rules can be read and tested on their own.</figcaption>
+  </figure>
+  <p>Terraform (<code>infra/</code>, 29 files) and the 13 workflows run this code but import none of it. One weak cycle remains: <code>trader/</code> and <code>appdata/</code> share a few helpers.</p>
+</section>
+
+<section>
+  <p class="ve-label caps">Data</p>
+  <h2>One bucket is written; everything else is a copy</h2>
+  <figure>
+    <ve-flow label="Jobs write the state bucket; the sync copies it into the Databricks landing volume; bronze, silver and gold refine it; the export writes the app bucket; the live job writes the live file directly.">
+      <ve-node id="jobs" at="1 1" sub="workflows">Jobs</ve-node>
+      <ve-node id="st" at="2 1" key shape="db" sub="upx-state">State bucket</ve-node>
+      <ve-node id="br" at="3 1" shape="db" sub="landing → raw">Bronze</ve-node>
+      <ve-node id="si" at="3 2" shape="db" sub="clean">Silver</ve-node>
+      <ve-node id="go" at="3 3" shape="db" sub="views">Gold</ve-node>
+      <ve-node id="ap" at="2 3" shape="db" sub="upx-app">App bucket</ve-node>
+      <ve-edge from="jobs" to="st" label="writes" hot/>
+      <ve-edge from="st" to="br" label="sync 20:05"/>
+      <ve-edge from="br" to="si" label="parses"/>
+      <ve-edge from="si" to="go" label="builds"/>
+      <ve-edge from="go" to="ap" label="export"/>
+      <ve-edge from="st" to="ap" label="live 10 min"/>
+    </ve-flow>
+    <figcaption><span class="fig-n"></span>Rehearsals redirect every write to <code>rehearsal/</code> with one switch, because every job writes through <code>core/storage.py</code>.</figcaption>
+  </figure>
+</section>
+
+<section class="sources" aria-label="Sources"><p class="ve-label caps">Sources</p>
+<p><code>infra/aws/kicker.tf</code> · <code>lambdas/kicker.py</code> · <code>infra/aws/lambdas.tf</code> · <code>core/storage.py</code> · <code>lakehouse/sync.py</code> · understand-anything map (9 layers, 133 files)</p></section>
+</main>
+</body>
+</html>
