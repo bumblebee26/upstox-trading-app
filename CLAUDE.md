@@ -12,7 +12,7 @@ advice. Merge only when the owner says "merge" (or "merge when ready"). Plan fir
   the owner picks, (2) update the docs, (3) update the Stocks Platform Field Guide
   (`docs/FIELD_GUIDE.md`, and its visual version `docs/field-guide.src.html`, rendered to `docs/field-guide.html`).
 - The real pools (intraday, swing, long-term) are run by the AI inside the code limits in
-  `docs/REBUILD_PLAN.md` section 3. The code limits change only at reviews. The AI may tighten, trail or exit a
+  `docs/TRADING.md` (read from `trader/risk.py`). The code limits change only at reviews. The AI may tighten, trail or exit a
   stop; it may never widen one. Shadows are rule-based paper tests and never touch a real trade.
 
 ## Isolation from the old repos

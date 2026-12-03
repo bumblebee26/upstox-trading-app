@@ -10,9 +10,27 @@ show the results.
 
 It replaces the earlier `paper-trader` and `stocks_lakehouse` repos and shares no resources with them.
 
-- Start here: the Field Guide, [docs/FIELD_GUIDE.md](docs/FIELD_GUIDE.md) (a visual version is
-  [docs/field-guide.html](docs/field-guide.html); download it and open it in a browser)
-- Plan, status and build order: [docs/REBUILD_PLAN.md](docs/REBUILD_PLAN.md)
-- Every shadow strategy and how shadows are judged: [docs/STRATEGIES.md](docs/STRATEGIES.md)
-- The phone app, its data and the stories: [docs/APP.md](docs/APP.md)
-- Working rules for Claude: [CLAUDE.md](CLAUDE.md)
+## Docs
+
+Start with the **Field Guide**: [docs/FIELD_GUIDE.md](docs/FIELD_GUIDE.md), with a visual version in
+[docs/field-guide.html](docs/field-guide.html) (download it and open it in a browser).
+
+| Doc | Read it for |
+|---|---|
+| [GOAL.md](docs/GOAL.md) | What the platform is for and the bar for real money |
+| [PLAN.md](docs/PLAN.md) | Where things stand, what comes next, the limits it works within |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code and the cloud fit together; every job's inputs and outputs ([architecture.html](docs/architecture.html)) |
+| [TRADING.md](docs/TRADING.md) | The three real pools: who decides, the hard limits, fills, councils, costs |
+| [STRATEGIES.md](docs/STRATEGIES.md) | Every shadow strategy and how shadows are judged |
+| [DATA_MODEL.md](docs/DATA_MODEL.md) | Where every piece of data lives: state bucket, lakehouse tables, app files, secrets |
+| [APP.md](docs/APP.md) | The phone app, its data and the stories |
+| [OPERATIONS.md](docs/OPERATIONS.md) | The daily schedule, what the owner does, alerts, fresh start, go-live, reviews |
+| [SETUP.md](docs/SETUP.md) | Building it from nothing: bootstrap, GitHub environments, secrets |
+| [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Problems already met, their cause and the fix |
+| [DECISIONS.md](docs/DECISIONS.md) | Every owner decision, its date and where the code applies it |
+| [CLAUDE.md](CLAUDE.md) | Working rules for Claude |
+
+## Checks
+
+- Tests: `python -m unittest discover -s tests -t .`
+- Isolation from the old repos: `python scripts/check_isolation.py`

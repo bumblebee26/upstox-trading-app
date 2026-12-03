@@ -1,0 +1,31 @@
+# Troubleshooting
+
+*Problems already met on this platform, their cause and the fix. Newest first. As of 4 Dec 2026.*
+
+| Symptom | Cause | Fix (where) |
+|---|---|---|
+| The backtest report says "no days to compare" with the paper shadows | The minute history runs to the last full month; the paper shadows started 1 Dec | Expected until the backfill adds December (early January); the report now says so (PR #74) |
+| A fill says "live quote (the next bar wasn't out yet)" | Upstox publishes a 1-minute bar only once it has finished | The engine looks again after the bar ends before falling back (`trader/engine.py`, PR #71) |
+| The brief said Nifty moved "on 3 Dec" and showed no stocks to watch | Before 09:15 Upstox stamps the index quote with today's time; the watchlist looked older than that date and was dropped | The brief dates the move by the last NSE trading day (`trader/brief.py` `last_session`, PR #71) |
+| Long-term made no buys ("no prices to set a stop") | The long-term pool sent the AI only ratios, no prices | Daily prices for its 10 picks and holdings (`trader/pools.py`, PR #69) |
+| Swing dropped all buys: "the chair gave no valid plan" | The chair's answer was not saved, so the cause was unknown | The chair's answer or error is now saved with each decision (`trader/llm_council.py`, PR #68) |
+| A session or pool stops with no reason in the alert | Claude's 5-hour usage limit; the alert didn't say | The alert now gives the reason and the reset time in IST (`scripts/save_transcript.py`, PR #67). Keep heavy Claude work out of market hours |
+| Replays and backtests looked worse than live | The offline cost formula used 0.1% brokerage and an old exchange rate | Matched to Upstox's real replies (`core/costs.py`, PR #70) |
+| Live forecasts crashed | A time without a zone compared with one that had a zone | All times carry `+05:30` (PR #64) |
+| Feed times 5.5 hours off; decision times in UTC | Telegram's reply time and the journal's `written_at` were UTC | Stored with the IST zone; silver converts old rows (PR #62) |
+| The kicker refused `live.yml` or `backfill.yml` | They were scheduled but not on the kicker's allow-list | Added; a test fails if a scheduled workflow is not allowed (`lambdas/kicker.py`, PR #60) |
+| The published dashboard didn't change after an apply | Terraform updates the draft only | `terraform.yml` publishes after each apply (PR #61) |
+| Dashboard: "This dashboard has no pages" | `file_path` sent no content | `serialized_dashboard = file(...)` in `infra/databricks/main.tf` (PR #55) |
+| The same deal printed twice in the brief | Bulk and block deals overlap | Deduplicated (`trader/brief.py` `_deals`) |
+| ETFs in the watchlist | The watchlist used every NSE symbol | Nifty 500 members only |
+
+## General checks
+
+1. **A job didn't run.** Actions tab: did the workflow start? If not, look at the kicker's CloudWatch log
+   (`/aws/lambda/upx-kicker`): an unknown workflow or a GitHub token problem shows there.
+2. **A job ran but did nothing.** It may have been outside its window, a holiday, or already claimed for the day
+   (`claims/`). The log's first lines say which.
+3. **A job failed.** The Telegram alert carries the reason; the Actions log has the detail.
+4. **The app shows old numbers.** Check `failed` in `app/data/desk.json` (the app shows a note) and the last
+   `lakehouse.yml` run.
+5. **Terraform waits.** It is waiting for the owner's Approve in the `infra` environment.

@@ -1,0 +1,35 @@
+# Decision register
+
+*Every owner decision the platform runs on, newest first, with where the code applies it. Code limits change
+only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment advice.*
+
+| Date | Decision | Where it lives |
+|---|---|---|
+| 4 Dec | Docs rebuilt as a set (goal, plan, architecture, trading, data model, operations, setup, troubleshooting, this register); REBUILD_PLAN retired | `docs/` |
+| 3 Dec | Stories on the app's logo, written by Claude from the data, never in market hours; daily stories last until midnight, each review until the next of its kind | `appdata/stories.py`, `stories.yml` |
+| 3 Dec | Keep Upstox's real charges as the cost source (compared with Groww: within ₹12 a trade) | `core/costs.py` |
+| 3 Dec | Opening screen only when the app opens; pull-down refreshes in place; flags on World vs India; step times per trade | `app/index.html` |
+| 3 Dec | Gold and silver chart fix skipped for now | – |
+| 2 Dec | Start the swing and long-term rehearsal ledgers with a one-off "decide now" run; they reset at the fresh start | `trader/pools.py` |
+| 2 Dec | No backup AI trader (no second provider) | – |
+| 2 Dec | Keep market hours light: no councils or repo maps 09:00–15:30 | `docs/OPERATIONS.md` |
+| 2 Dec | Fills at the next 1-minute bar's open plus half the spread and 0.05% slippage; missed if more than 0.3% off or past the stop (LinkedIn review) | `trader/engine.py`, `trader/risk.py` |
+| 2 Dec | Shadows record each trade's cost share and whether the real gate would allow it; decisions on tight-stop shadows deferred to the mid-Dec review | `shadows/sim.py` |
+| 2 Dec | The backtest must reproduce the paper shadows on shared days to be trusted | `backtest/run.py` |
+| 2 Dec | The morning brief and watchlist reach the trading agents only from the 18 Dec review | – |
+| 2 Dec | The app's Desk stays fixed; Intraday, Swing, Long and Shadows sit behind a ‹ › switch; VIX mood on the top bar | `app/index.html` |
+| 1 Dec | Plan B: sessions and pools run as rehearsals until the fresh start (Mon 7 Dec); nothing real is written | `UPX_REHEARSAL`, `core/storage.py` |
+| 1 Dec | While trading is off, two lakehouse starts a day (08:50 app only, 20:05 everything) | `infra/aws/kicker.tf` |
+| 27 Nov | Trading off until go-live after the first live day's problems; build and test everything first | `docs/PLAN.md` |
+| 27 Nov | Sources: Upstox for Nifty 50, Sensex and India VIX; IBJA for gold and silver | `appdata/markets.py` |
+| 27 Nov | History kept as files, never tables: NSE bhavcopy, delivery and indices from 2019, US daily from Nov 2024 | `infra/databricks/main.tf` (history volume) |
+| 26 Nov | One repository replaces `paper-trader` and `stocks_lakehouse`, with Upstox as the data source; nothing shared with the old resources | `scripts/check_isolation.py` |
+| 26 Nov | The AI decides; code guards the money. All three real pools in auto mode on fresh ledgers (₹40,000, ₹60,000, ₹1,00,000) | `trader/risk.py` |
+| 26 Nov | Hard limits in code: 1% risk per intraday trade (VIX-scaled), 4R daily limit, 8R weekly brake, entry window 09:30–14:30, 15:10 square-off; the AI may never widen a stop | `trader/risk.py`, `docs/TRADING.md` |
+| 26 Nov | About 60 intraday, 25 swing and 18 long-term shadow strategies, listed before any was built; NIFTYBEES as the benchmark, never as parking | `docs/STRATEGIES.md` |
+| 26 Nov | Price forecasts are for comparison only: nothing under `trader/` or `shadows/` reads them | `tests/test_forecast.py` |
+| 26 Nov | Stay on free plans: AWS free plan, Databricks Free Edition, public GitHub repo | `docs/SETUP.md` |
+| 23 Nov | The bar for real money (carried from the old system; reconfirm at the 18 Dec review) | `docs/GOAL.md` |
+
+**Open for the mid-Dec review:** a 0.75% stop floor or dropping the tight-stop shadow families; VIX-sized
+shadows; the engine's remaining zone-less times; the backtest's findings (no intraday rule holds up).

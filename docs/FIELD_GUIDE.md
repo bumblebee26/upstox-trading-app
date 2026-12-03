@@ -5,8 +5,10 @@ broker link, never investment advice.** It tests whether any way of trading make
 
 This guide is the one-page tour of the whole system. A visual version with diagrams is
 [`field-guide.html`](field-guide.html) (download it and open it in a browser; its source is `field-guide.src.html`).
-Detail lives in [REBUILD_PLAN.md](REBUILD_PLAN.md) (what the system does and the plan), [STRATEGIES.md](STRATEGIES.md)
-(every shadow rule) and [APP.md](APP.md) (the phone app). Updated after every review (CLAUDE.md); last updated
+Each section has a detailed page: [GOAL.md](GOAL.md), [PLAN.md](PLAN.md), [ARCHITECTURE.md](ARCHITECTURE.md),
+[TRADING.md](TRADING.md), [DATA_MODEL.md](DATA_MODEL.md), [OPERATIONS.md](OPERATIONS.md), [SETUP.md](SETUP.md),
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md), [DECISIONS.md](DECISIONS.md), [STRATEGIES.md](STRATEGIES.md) (every
+shadow rule) and [APP.md](APP.md) (the phone app). Updated after every review (CLAUDE.md); last updated
 4 Dec 2026.
 
 ## 1. The whole system

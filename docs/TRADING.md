@@ -1,0 +1,91 @@
+# Trading: the three real paper pools
+
+*Dummy money only; never investment advice. As of 4 Dec 2026. The limits below are read from `trader/risk.py`
+(`POOLS`); if this page and the code disagree, the code is right and this page is out of date.*
+
+**The AI decides; code guards the money.** Claude chooses what to buy, sell, hold, add, trim or exit, and sets the
+stop and target. Code sizes every trade, checks every limit, fills the order, fires the stop and keeps the ledger.
+Code limits change only at reviews (`docs/DECISIONS.md`). The AI may tighten, trail or exit a stop; it may never
+widen one (`RuleBroken` in `trader/risk.py`).
+
+## 1. The pools
+
+| | Intraday | Swing | Long-term |
+|---|---|---|---|
+| Capital | ₹40,000 | ₹60,000 | ₹1,00,000 |
+| Objective | highest net P&L for the day after costs, flat by 15:10 | highest profit per position over its hold | highest profit per position over its hold |
+| Who decides | Claude in the trading session (MCP tools) | Claude (Opus) plan, then the full council | same as swing |
+| When it decides | every 5-minute candle, 09:15–15:10 | every trading day at 15:50, and at once on news about a holding | Saturdays at 10:15, and on weekdays when a holding has results or news |
+| Risk per trade | 1% of the pool, scaled down when India VIX is high | 2% | none set; a −25% floor if the AI's stop is not tighter |
+| Most open at once | 5 | 7 | 10 |
+| Largest position | 30% of buying power | 25% | 15% |
+| Leverage, shorts | 5×, yes | 1×, no | 1×, no |
+| Entry window | 09:30–14:30 | – | – |
+| Trades a day | at most 10; at most 2 per sector, 1 open per sector | – | – |
+| Loss limits | 4R a day, 8R a week (then sizes halve), a 30-minute cool-off after 3 losses | – | – |
+| Reward to risk | at least 1.5 | – | – |
+| Stop checked | every minute by code | at each close | at each close |
+
+All pools: share price at least ₹50; costs at most 30% of the trade's risk; 0.05% slippage. Quantity comes from
+the AI's own stop, so every trade risks the same rupees. A refusal by the gate is final; the AI may not retry
+with a different stop just to get past a limit.
+
+## 2. One intraday trade
+
+1. **Screen.** `screen` once per 5-minute candle; the AI picks at most three names (`trader/screen.py`).
+2. **Facts.** `get_facts` builds a packet: candles at 1, 5 and 15 minutes and daily, every indicator and pattern
+   in the catalog, levels, volume, sector and index, news and filings, flows, costs, and the pool's own record
+   (`trader/facts.py`).
+3. **Review.** `review_trade` with entry, stop, target and reasons. The risk gate checks every limit and the costs,
+   including half the bid/ask spread seen now. The quick council then scores it: a skeptic and a tape reader
+   (Claude Sonnet, who see only the facts, never the AI's reasons) and a base rate worked out by code
+   (`trader/council.py`). Their scores are logged; the AI makes the call.
+4. **Approval.** In auto mode (the default) the trade goes ahead. With `/auto off`, Telegram asks YES/NO and no
+   answer within 3 minutes means no trade.
+5. **Fill.** `place_trade` fills at the next 1-minute bar's open after the decision, never at the price that
+   triggered it, plus half the spread and 0.05% slippage. If Upstox hasn't published that bar yet, the engine
+   looks again after it ends, then falls back to the live quote. The order is missed if that open is more than
+   0.3% from the planned entry or past the stop. The decision's time and price are saved beside the fill.
+6. **Manage.** `adjust_stop` may only tighten or trail; `exit_position` closes at the live price. Code fires stops on
+   the latest finished 1-minute candle.
+7. **Close.** Code squares off everything at 15:10. `end_of_day_report` writes the day's summary.
+
+Every step is written to the journal with its facts, so any day can be replayed (`scripts/replay.py`).
+The session runs in two phases, 08:58–12:25 and 12:27–15:15, so neither run hits GitHub's job limit.
+
+## 3. Swing and long-term (`trader/pools.py`)
+
+Each run after the close:
+
+1. Fill yesterday's decisions at today's open (same costs as above).
+2. Fire stops on today's close.
+3. On a decision day, build the context: holdings, the top 10 candidates from the ranking (`trader/rank.py`)
+   with 400 days of daily prices each, news and the pool's limits.
+4. Claude (Opus) writes a plan: buys with stop and target, sells, stop moves.
+5. The full council reviews it (`trader/llm_council.py`): four members with different lenses (skeptic,
+   technical, fundamentals and news, portfolio risk), four anonymous peer reviews, then a chair (Opus) gives the
+   final plan. The chair's answer is saved with the decision.
+6. Code checks the plan against the limits and queues the orders for tomorrow's open.
+
+A hand-started Pools run with "decide now" ticked makes a pool decide on any trading day.
+
+## 4. Costs
+
+- The live pools take the costs from Upstox's own charges service for every order (`core/costs.py`, `order`).
+- Replays and backtests use an offline formula matched to Upstox's replies of 2 Dec 2026: brokerage ₹20 or 0.06%
+  (the lower) intraday and ₹20 delivery, STT, exchange 0.00307%, SEBI, stamp duty, GST; DP ₹20 + GST on a
+  delivery sell (`intraday_estimate`).
+- Costs run about 0.25–0.3R a trade on intraday setups, so a strategy needs a win rate of roughly 43–50% at 1.5R
+  just to break even.
+
+## 5. What the AI never sees
+
+- The price forecasts (`appdata/forecast.py`): they are for comparison only; a test fails if any file under
+  `trader/` or `shadows/` mentions them.
+- The shadows' results and the backtest.
+- The morning brief and watchlist go to the agents only from the 18 Dec review.
+
+## 6. Modes until go-live
+
+Until the fresh start (Mon 7 Dec), every session and pool runs as a **rehearsal**: live data and the real AI, but
+every write goes under `rehearsal/` in the state bucket and Telegram is kept in a log. See `docs/OPERATIONS.md`.
