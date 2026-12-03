@@ -34,10 +34,11 @@ def order(key, qty, pool, side, price):
 
 def intraday_estimate(qty, side, price):
     """Upstox intraday charges for one order, worked out without the network (replays and backtests):
-    brokerage ₹20 or 0.1% (the lower), STT 0.025% on the sell, exchange and SEBI fees, stamp duty on the buy, GST
-    on brokerage and fees. shortcut: the formula as of Dec 2026; the live pools use Upstox's own figure (order)."""
+    brokerage ₹20 or 0.06% (the lower), STT 0.025% on the sell, exchange 0.00307% and SEBI 0.0001%, stamp duty on
+    the buy, GST on brokerage and fees. Checked against Upstox's own replies on 2 Dec 2026.
+    shortcut: the formula as of Dec 2026; the live pools use Upstox's own figure (order)."""
     t = qty * price
-    brokerage, fees = min(20.0, 0.001 * t), 0.0000297 * t + 0.000001 * t
+    brokerage, fees = min(20.0, 0.0006 * t), 0.0000307 * t + 0.000001 * t
     return round(brokerage + fees + GST * (brokerage + fees) + (0.00025 * t if side == "SELL" else 0.00003 * t), 2)
 
 

@@ -14,8 +14,8 @@ class ReplayTest(unittest.TestCase):
 
 class ChargesTest(unittest.TestCase):
     def test_upstox_intraday_charges(self):  # ₹20 cap on brokerage; STT on the sell, stamp duty on the buy
-        self.assertEqual(replay.charges("k", 10, "intraday", "BUY", 1000.0), 12.46)  # 10 + 0.31 fees + 1.86 GST + 0.30 stamp
-        self.assertEqual(replay.charges("k", 100, "intraday", "SELL", 1000.0), 52.22)  # 20 + 3.07 fees + 4.15 GST + 25 STT
+        self.assertEqual(replay.charges("k", 10, "intraday", "BUY", 1000.0), 7.75)  # 6 (0.06%) + 0.32 fees + 1.14 GST + 0.30 stamp
+        self.assertEqual(replay.charges("k", 100, "intraday", "SELL", 1000.0), 52.34)  # 20 + 3.17 fees + 4.17 GST + 25 STT
 
 
 if __name__ == "__main__":
