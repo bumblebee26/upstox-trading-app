@@ -1,0 +1,54 @@
+# The app's stories (appdata/stories.py, dummy-money paper trader): Claude tells the day's story from the data.
+# Started by the AWS kicker: morning 08:45 and evening 17:10 IST on weekdays, reviews on Saturday 11:00 IST.
+# Never in market hours, so the trader keeps Claude's usage for itself.
+name: Stories
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "morning, evening or reviews"
+        type: choice
+        options: [morning, evening, reviews]
+        default: morning
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stories
+  cancel-in-progress: false
+
+jobs:
+  stories:
+    name: Stories (${{ inputs.kind }})
+    runs-on: ubuntu-latest
+    environment: trading
+    timeout-minutes: 20
+    env:
+      UPX_STATE_BUCKET: upx-state-538498973473
+      UPX_APP_BUCKET: upx-app-538498973473
+      PYTHONUNBUFFERED: "1"
+      AWS_REGION: ap-southeast-2
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install boto3 and Claude Code
+        run: |
+          python -m pip install --quiet boto3
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Write and save the stories
+        env:
+          KIND: ${{ inputs.kind }}
+        run: |
+          unset ANTHROPIC_API_KEY  # bill the subscription, never an API key
+          python -m appdata.stories "$KIND"

@@ -126,6 +126,11 @@ locals {
     "upx-shadows-daily"     = ["cron(10 16 ? * MON-FRI *)", "shadows.yml", {}]
     "upx-nse-evening"       = ["cron(30 19 ? * MON-FRI *)", "nse.yml", { job = "evening" }]
     "upx-morning-brief"     = ["cron(40 8 ? * MON-FRI *)", "nse.yml", { job = "brief" }]
+    # The app's stories (appdata/stories.py): morning after the brief, evening after the 16:55 app update, and the
+    # Saturday reviews (weekly; monthly and quarterly after a month or quarter ends). Nothing in market hours.
+    "upx-stories-morning" = ["cron(45 8 ? * MON-FRI *)", "stories.yml", { kind = "morning" }]
+    "upx-stories-evening" = ["cron(10 17 ? * MON-FRI *)", "stories.yml", { kind = "evening" }]
+    "upx-stories-reviews" = ["cron(0 11 ? * SAT *)", "stories.yml", { kind = "reviews" }]
     # The app's live file and live intraday forecasts, every 10 minutes in market hours (appdata/live.py).
     "upx-live" = ["cron(5/10 9-15 ? * MON-FRI *)", "live.yml", {}]
     # Minute history for the backtests (backtest/backfill.py): a start every hour at :30; it works only inside its
