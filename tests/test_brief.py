@@ -106,6 +106,23 @@ class BriefTest(unittest.TestCase):
         self.assertNotIn("OLD", text)  # a watchlist older than the last session is not shown
         self.assertIn("Nifty 24,500", text)
 
+    def test_a_pre_open_quote_stamped_today_is_yesterdays_session(self):
+        class PreOpen(FakeUx):  # before 09:15 Upstox stamps the index quote with today's time (3 Dec 2026)
+            def quotes(self, keys):
+                q = FakeUx.quotes(self, keys)
+                for v in q.values():
+                    v["timestamp"] = "2026-11-27T08:39:00+05:30"
+                return q
+        self.go(ux=PreOpen())
+        text = self.sent[0]
+        self.assertIn("Nifty 24,500 (-0.30% on 26 Nov)", text)
+        self.assertIn("1. TCS:", text)  # 26 Nov's watchlist is still the latest session's
+
+    def test_the_last_session_skips_weekends_and_holidays(self):
+        hol = [{"date": "2026-11-27", "holiday_type": "TRADING_HOLIDAY", "closed_exchanges": ["NSE"]}]
+        self.assertEqual(brief.last_session(datetime(2026, 11, 30).date(), hol).isoformat(), "2026-11-26")
+        self.assertEqual(brief.last_session(datetime(2026, 12, 3).date(), []).isoformat(), "2026-12-02")
+
     def test_the_vix_levels_are_the_o1_ranges(self):
         self.assertEqual([brief.vix_level(v)[0] for v in (12, 15, 19.99, 20, 25, 31)],
                          ["calm", "normal", "normal", "nervous", "fearful", "fearful"])

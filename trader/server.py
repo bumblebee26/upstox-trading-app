@@ -102,7 +102,7 @@ def review_trade(symbol: str, side: str, setup: str, entry: float, stop: float, 
 
 @mcp.tool()
 def place_trade(review_id: str, why: str) -> dict:
-    """Place a reviewed trade. It fills at the next 1-minute bar's open (under a minute away) plus half the bid/ask
+    """Place a reviewed trade. It fills at the next 1-minute bar's open (up to two minutes away) plus half the bid/ask
     spread and slippage, only if that open is still within 0.3% of your entry and the stop isn't hit.
     In human mode it first waits up to 3 minutes for the owner's YES."""
     return _safe(_e().place_trade, review_id, why)

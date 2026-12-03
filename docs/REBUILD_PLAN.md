@@ -64,7 +64,8 @@ FRED, Yahoo (world tiles only), IBJA, CarDekho, RBI, SEBI, Business Standard.
 - Intraday fills (2 Dec, from the LinkedIn review): an order fills at the next 1-minute bar's open after the
   decision, never at the price that triggered it, plus half the bid/ask spread seen at the decision and 0.05%
   slippage; it is missed if that open is more than 0.3% from the planned entry or past the stop. The decision
-  time and price are saved next to the fill.
+  time and price are saved next to the fill. Upstox may publish a bar only once it has finished (3 Dec), so the
+  engine looks again after the bar ends before falling back to the live quote.
 - Every decision is saved with its facts packet so it can be replayed.
 
 **History kept (owner, 27 Nov): files, never tables.** The old landing volume's NSE bhavcopy (2019 on), delivery

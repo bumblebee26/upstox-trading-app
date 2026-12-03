@@ -67,9 +67,16 @@ tapping it) draws a guide line with a dot on each line, the date on top, and eve
 chart, highest first.
 
 The app is called Paper Trader. It opens on a green screen with the icon and name for at least 2 seconds,
-then fades once the first page is drawn.
+then fades once the first page is drawn. The green screen shows only when the app is first opened: a reload in the
+same tab skips it (the browser remembers until the tab or app is closed).
 
-A card whose data does not exist yet stays hidden (no empty boxes). Where the cards get their data:
+Pulling down at the top of the page fetches the latest numbers and redraws in place, keeping the tab and the scroll
+position; the browser's own pull-to-reload is switched off. The World vs India legend shows each index's flag.
+
+Each intraday trade's details show its own step times (facts, AI, council, approval, placing, fill, held) once
+the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet".
+
+A card whose data does not exist yet stays hidden (no empty boxes), except Time per trade (see above). Where the cards get their data:
 
 | Card | From |
 |---|---|

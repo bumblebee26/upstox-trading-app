@@ -309,13 +309,16 @@ class Engine:
 
     def _next_bar_open(self, key):
         """(price, basis): the open of the 1-minute bar after the decision, which is what an order sent now would
-        get. Waits for that bar to start (under a minute); if Upstox doesn't show it yet, the live quote then."""
+        get. Waits for that bar to start, and if Upstox doesn't show it yet, until it has finished; else the live quote."""
         now = self.now()
         bar = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
         self.sleep((bar - now).total_seconds() + 2)
-        for c in reversed(self.ux.intraday_candles(key, 1) or []):
-            if c["ts"][11:16] == f"{bar:%H:%M}":
-                return c["open"], "next 1-minute bar's open"
+        for attempt in range(2):  # Upstox can publish a bar only once it has finished (3 Dec 2026): look again then
+            if attempt:
+                self.sleep(60)
+            for c in reversed(self.ux.intraday_candles(key, 1) or []):
+                if c["ts"][11:16] == f"{bar:%H:%M}":
+                    return c["open"], "next 1-minute bar's open"
         return self.ux.quotes([key])[key]["last_price"], "live quote (the next bar wasn't out yet)"
 
     def note_pass(self, symbol, reason):

@@ -271,9 +271,11 @@ def run(day):
         for x in (x for x in exits if x.get("reason") == "stop"):
             p = next(f for f in fills if f["symbol"] == x["symbol"])
             stop = next(r for r in by("review") if r["review_id"] == p["review_id"])["stop"]
-            minute = x["at"][11:16]
-            c = next((c for c in ux.by_key[ux.data["stocks"][x["symbol"]]["key"]]["day_1m"] if _minute(c) == minute), None)
-            touched = c and (c["low"] <= stop if p["side"] == "BUY" else c["high"] >= stop)
+            # a stop is judged on finished minutes, so the touching bar is the exit's minute or the one before it
+            t = datetime.strptime(x["at"][11:16], "%H:%M")
+            minutes = {x["at"][11:16], (t - timedelta(minutes=1)).strftime("%H:%M")}
+            touched = any(c["low"] <= stop if p["side"] == "BUY" else c["high"] >= stop
+                          for c in ux.by_key[ux.data["stocks"][x["symbol"]]["key"]]["day_1m"] if _minute(c) in minutes)
             worse = x["price"] <= stop + 0.05 if p["side"] == "BUY" else x["price"] >= stop - 0.05  # slippage allowed
             if not (touched and worse):
                 bad.append(x["symbol"])
