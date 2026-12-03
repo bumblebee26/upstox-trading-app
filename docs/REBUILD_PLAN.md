@@ -134,9 +134,18 @@ UI changes come with light and dark screenshots.
 ## 6. Status and order of work (owner, 27 Nov 2026)
 
 The first live day (27 Nov) showed problems, so **trading is off until go-live**: the trading-session and pools
-schedules (`local.trading_off` in `infra/aws/kicker.tf`), their two workflows and the guardian are off. From 1 Dec the
+schedules (`local.trading_off` in `infra/aws/kicker.tf`), their two workflows and the guardian were turned off. From 1 Dec the
 morning brief, NSE evening files, lakehouse jobs, shadows and the Telegram responder run again.
 Everything is built and tested first; then the system starts fresh.
+
+**Where things stand (4 Dec).**
+- The trading sessions and pools run every day as rehearsals (below). The swing and long-term rehearsal ledgers were
+  started on 2 Dec with a hand-started "decide now" run; they reset at the fresh start.
+- The minute-history backfill finished on 3 Dec (495 stocks and 21 indices); the first full backtest started that
+  night.
+- Stories on the app's logo (Claude, outside market hours) start on Sat 5 Dec (reviews) and Mon 7 Dec (daily);
+  see `docs/APP.md`.
+- Still off until go-live: the 13:05 and 16:55 lakehouse loads (`local.trading_off`) and the guardian.
 
 **Rehearsals (owner, 1 Dec: Plan B).** From 2 Dec until the fresh start, the trading sessions and pools run on
 their normal schedules as rehearsals: live data and the real AI, but `UPX_REHEARSAL` in both workflows sends every

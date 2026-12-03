@@ -10,5 +10,9 @@ show the results.
 
 It replaces the earlier `paper-trader` and `stocks_lakehouse` repos and shares no resources with them.
 
-- Plan and build order: [docs/REBUILD_PLAN.md](docs/REBUILD_PLAN.md)
+- Start here: the Field Guide, [docs/FIELD_GUIDE.md](docs/FIELD_GUIDE.md) (a visual version is
+  [docs/field-guide.html](docs/field-guide.html); download it and open it in a browser)
+- Plan, status and build order: [docs/REBUILD_PLAN.md](docs/REBUILD_PLAN.md)
+- Every shadow strategy and how shadows are judged: [docs/STRATEGIES.md](docs/STRATEGIES.md)
+- The phone app, its data and the stories: [docs/APP.md](docs/APP.md)
 - Working rules for Claude: [CLAUDE.md](CLAUDE.md)
