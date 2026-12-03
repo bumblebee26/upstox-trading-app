@@ -118,6 +118,19 @@ class PaperCheckTest(unittest.TestCase):
         self.assertEqual((rows["E04-X1"]["same"], rows["E04-X1"]["test_n"]), (False, 0))
         self.assertEqual(out["summary"], {"variant_days": 3, "same": 1, "same_pct": 33.3})
 
+    def test_no_overlap_says_when_the_first_comparison_comes(self):
+        # 3 Dec 2026: the minute history runs to the last full month (30 Nov), the paper shadows start on 1 Dec
+        import gzip
+        import json
+        store = storage.Local(tempfile.mkdtemp())
+        store.put("backtest/results/2026.json.gz", gzip.compress(json.dumps({
+            "E01-X1": {"2026-11-30": {"n": 1, "wins": 1, "net": 80.0, "r": [1]}}}).encode()))
+        storage.put_json("shadows/intraday/2026-12-01.json", {"variants": {}}, store=store)
+        out = bt.paper_check(store, [2026])
+        self.assertEqual((out["days"], out["history_to"], out["paper_from"]), ([], "2026-11-30", "2026-12-01"))
+        self.assertIn("history ends 30 Nov and the paper shadows start 1 Dec", bt.paper_note(out))
+        self.assertIn("after the backfill adds December", bt.paper_note(out))
+
 
 if __name__ == "__main__":
     unittest.main()
