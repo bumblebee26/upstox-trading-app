@@ -73,6 +73,28 @@ same tab skips it (the browser remembers until the tab or app is closed).
 Pulling down at the top of the page fetches the latest numbers and redraws in place, keeping the tab and the scroll
 position; the browser's own pull-to-reload is switched off. The World vs India legend shows each index's flag.
 
+## Stories
+
+A coloured ring round the top-left logo means there is a story you haven't seen; it turns grey once you have
+seen them all. Tap the logo to open them full screen: 5 seconds a slide, tap the right side for next and the
+left for back, hold to pause, swipe down (or ×) to close. Seen marks are kept on each device.
+
+Claude writes them (`appdata/stories.py`, workflow `stories.yml`, started by the AWS kicker), never in market hours:
+
+| When (IST) | Stories | Model | Kept until |
+|---|---|---|---|
+| 08:45 weekdays | Morning: the brief, rates and indices that moved, the watchlist (3-5 stories) | Sonnet | midnight |
+| 17:10 weekdays | Evening: the day's trades per pool, holdings, the best shadow (2-4 stories) | Sonnet | midnight |
+| Saturday 11:00 | Weekly review (last Saturday to Friday) | Sonnet | the next weekly review |
+| First Saturday of a month | Monthly review (the month before) | Opus | the next monthly review |
+| First Saturday of Jan, Apr, Jul, Oct | Quarterly review (the quarter before) | Opus | the next quarterly review |
+
+Claude gets the day's data and decides what is worth telling (a rate appears only when its move matters). Each
+slide has a headline, one or two sentences and a picture the app draws: a big number, bars, before and after,
+a short list or the VIX mood. Before saving, a slide is dropped if its shape is wrong, if it quotes a number that
+is not in the data, or if it tells the reader what to buy or sell. If Claude fails, plain-data stories are saved
+instead. Everything lands in `app/data/stories.json`.
+
 Each intraday trade's details show its own step times (facts, AI, council, approval, placing, fill, held) once
 the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet".
 
