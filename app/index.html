@@ -101,6 +101,11 @@ nav.bar button{background:none;border:0;padding:12px 0 calc(14px + env(safe-area
 nav.bar button[aria-current=page]{color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
 .splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#15803D;color:#fff;transition:opacity .35s}
 .splash.gone{opacity:0;pointer-events:none}
+html,body{overscroll-behavior-y:contain}
+.ptr{position:fixed;left:50%;top:0;z-index:4;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;transform:translateY(-44px);opacity:0}
+.ptr i{width:16px;height:16px;border:2.5px solid var(--accent);border-right-color:transparent;border-radius:50%}
+.ptr.spin i{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .splash img{width:76px;height:76px;border-radius:18px;box-shadow:0 0 0 2px rgba(255,255,255,.85),0 8px 24px rgba(0,0,0,.25)}
 .splash b{font-size:22px;letter-spacing:-.01em}.splash span{font-size:13px;color:rgba(255,255,255,.8)}
 .splash i{display:block;width:120px;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden;margin-top:6px}
@@ -115,6 +120,9 @@ nav.bar button[aria-current=page]{color:var(--accent);box-shadow:inset 0 2px 0 v
 </head>
 <body>
 <div class="splash" id="splash" role="status" aria-label="Loading"><img src="icon.svg" alt=""><b>Paper Trader</b><span>Paper money · NSE</span><i></i></div>
+<script>/* the opening screen only when the app is first opened; a reload in the same tab skips it (owner, 3 Dec) */
+try { if (sessionStorage.getItem("upx-opened")) document.getElementById("splash").remove(); } catch (e) { /* private mode: show it */ }</script>
+<div class="ptr" id="ptr" aria-hidden="true"><i></i></div>
 <div class="wrap">
 <header id="hdr"></header>
 <main id="main" aria-live="polite"></main>
@@ -248,7 +256,7 @@ const RANGES = ["1D", "1W", "1M", "3M", "6M", "1Y", "All"], RDAYS = {"1D": 1, "1
 const COLORS = ["#2563EB", "#D97706", "#7C3AED", "#0891B2", "#DB2777", "#64748B", "#DC2626", "#0D9488"];
 const CH = {};
 function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = false, opts = {}) {
-  // series: [{name, pts: [[day, value]], real, dash, home}]; values are ₹ or % (unit).
+  // series: [{name, pts: [[day, value]], real, dash, home, flag}]; values are ₹ or % (unit). flag: shown before the name.
   // rebase: show each line as its % change from the first day in view (prices on different scales).
   // opts.price: the scale fits the prices (no zero line); opts.bare: no card around it;
   // opts.cur: with opts.price, the sign before values ("$", or "" for index points; ₹ when not given);
@@ -292,7 +300,7 @@ function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = 
   const dl = d => lab(d) + (long ? " '" + d.slice(2, 4) : "");
   const yAxis = [hi, (hi + lo) / 2, lo].map(v => `<span class="ya" style="top:${at(v)}">${ax(v)}</span>`).join("");
   const xAxis = `<div class="xa"><span>${dl(days[0])}</span>${days.length > 2 ? `<span>${dl(days[Math.floor(days.length / 2)])}</span>` : ""}${days.length > 1 ? `<span>${dl(days[days.length - 1])}</span>` : ""}</div>`;
-  const legend = shown.length > 1 ? `<details class="lgd"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>Legend (${shown.length}) ▾</summary>${shown.map(s => `<button class="lg" data-hl="${id}" data-name="${esc(s.name)}" aria-pressed="${hl === s.name}"><i style="${s.dash ? `height:0;border-top:3px dashed ${s.color}` : `background:${s.color}`}"></i>${esc(s.name)}</button>`).join("")}</details>` : "";
+  const legend = shown.length > 1 ? `<details class="lgd"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>Legend (${shown.length}) ▾</summary>${shown.map(s => `<button class="lg" data-hl="${id}" data-name="${esc(s.name)}" aria-pressed="${hl === s.name}"><i style="${s.dash ? `height:0;border-top:3px dashed ${s.color}` : `background:${s.color}`}"></i>${s.flag ? s.flag + " " : ""}${esc(s.name)}</button>`).join("")}</details>` : "";
   const body = `${top}<div class="cw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-chart="${id}" role="img" aria-label="${esc(title)} chart; tap to read values">${svg}</svg>${yAxis}<div class="ov" id="ov-${id}"></div></div>${xAxis}<div class="rd" id="tip-${id}" hidden></div>${read}${legend}`, right = `<span>${kSw}${rSw ? "&nbsp;" + rSw : ""}</span>`;
   return opts.bare ? `<div class="bare"><div style="display:flex;justify-content:flex-end">${right}</div>${body}</div>` : card(title, body, right);
 }
@@ -305,7 +313,7 @@ function readChart(id, evt) {  // a guide line at the nearest day, a dot on each
   const at = c.shown.map(s => ({s, p: s.pts.find(q => q[0] === day)})).filter(o => o.p).sort((a, b) => b.p[1] - a.p[1]);
   ov.innerHTML = `<i class="gl" style="left:${left}%"></i>` + at.map(o => `<i class="dot" style="left:${left}%;top:${c.y(o.p[1]) / c.H * 100}%;background:${o.s.color}"></i>`).join("");
   ov.innerHTML += `<span class="gd" style="left:${left}%;transform:translateX(${left > 80 ? -100 : left < 20 ? 0 : -50}%)">${c.lab(day)}</span>`;
-  tip.innerHTML = at.map(o => `<div class="tl"><i style="background:${o.s.color}"></i>${esc(o.s.name)}<b>${fmt(o.p[1])}</b></div>`).join("");
+  tip.innerHTML = at.map(o => `<div class="tl"><i style="background:${o.s.color}"></i>${o.s.flag ? o.s.flag + " " : ""}${esc(o.s.name)}<b>${fmt(o.p[1])}</b></div>`).join("");
   tip.hidden = false;  // the values sit under the chart so they never hide the lines
 }
 const cumulative = rows => { let t = 0; return rows.map(([d, v]) => [d, t += v]); };
@@ -358,6 +366,9 @@ function decisionRow(e, summary) {
     ["Decided → filled", f.decided_price != null && f.price != null ? `${hmz(f.decided_at)} at ${rs(f.decided_price, 2)} → ${hmz(f.at_ist || f.written_at)} at ${rs(f.price, 2)} (${pct((f.price / f.decided_price - 1) * 100)})` : ""],
     ["Fill price", f.fill_basis ? `${f.fill_basis}, plus half the spread and 0.05% slippage` : ""],
     ["Result", e.event === "exit" ? srs(e.net_rs, 2) + " after charges" : ""]].filter(x => x[1]);
+  // this trade's own step times (owner, 3 Dec), from gold.trade_timeline after the evening update
+  const tl = e.review_id && ds("timeline").find(x => x.review_id === e.review_id);
+  if (tl) lines.push(...stepTimes(tl).map(([k, x]) => ["⏱ " + k, x]));
   const text = [r.why && `Why: ${r.why}`, e.reason && `Reason: ${e.reason}`].filter(Boolean).map(t => `<p class="note" style="margin-top:6px">${esc(t)}</p>`).join("");
   return fold(("dr-" + (e.review_id || e.symbol) + "-" + e.event + "-" + (e.at_ist || e.written_at || "")).replace(/[^\w-]/g, "_"), summary,
     `<div style="padding:2px 0 10px">${lines.map(([k, x]) => `<div class="kv"><span>${k}</span><b>${x}</b></div>`).join("")}${text}</div>`);
@@ -607,13 +618,16 @@ function marketCharts(w) {
     return v.map((c, i) => [d.days[i], c]).filter(p => p[1] != null);
   };
   if (view === "World vs India")
-    return chart("world", "Charts", Object.entries(w.series || {}).map(([name, v]) => ({name, real: name === "Nifty 50", dash: name === "Sensex", home: name === "Nifty 50" || name === "Sensex",
+    return chart("world", "Charts", Object.entries(w.series || {}).map(([name, v]) => ({name, flag: FLAGS[name], real: name === "Nifty 50", dash: name === "Sensex", home: name === "Nifty 50" || name === "Sensex",
       pts: v.map((c, i) => [w.days[i], c]).filter(p => p[1] != null)})).filter(x => x.pts.length), "%", "1Y", vsTop(vs), true) || card("Charts", vsTop(vs) + note("No chart data yet."));
   const [pick, on] = seg("homek", HOME.map(x => x[0])), [, name, src, cur] = HOME.find(x => x[0] === on);
   const unit = {"Gold 999": "₹ per gram, IBJA-matched", "Silver 999": "₹ per kg, IBJA-matched", "USD/INR": "₹ per $1", "Accenture": "$ per share, NYSE"}[name] || "points";
   const c = chart("home-" + on, "Charts", [{name, real: true, pts: pts(src, name)}], "₹", "1Y", vsTop(vs) + pick, false, {price: true, cur});
   return (c || card("Charts", vsTop(vs) + pick + note(`No ${esc(name)} history yet; it arrives with the evening update.`))).replace("</section>", `${note(`${esc(name)}, ${unit}.`)}</section>`);
 }
+// National flags beside the World vs India names (owner, 3 Dec). shortcut: emoji flags show as two letters on Windows
+// browsers; draw small flag pictures if the app is used there.
+const FLAGS = {"Nifty 50": "🇮🇳", "Sensex": "🇮🇳", "S&P 500": "🇺🇸", "Nasdaq 100": "🇺🇸", "Nikkei 225": "🇯🇵", "Hang Seng": "🇭🇰", "FTSE 100": "🇬🇧"};
 const vsTop = s => `<div style="margin:-8px 0 8px">${s}</div>`;  // the ‹ Close to home / World vs India › slide
 // Stocks to watch (gold.watchlist, the brief's list): Nifty 500 names with unusual volume, a 3%+ move or a 52-week
 // high/low after the last close; tap for the numbers behind the reason. Context only, not advice.
@@ -799,6 +813,12 @@ function forecastCheck() {
   return card("Forecast check", h + note("Last 30 days. For comparison only: the AI never sees these forecasts."), s);
 }
 
+// Each step of a trade, from gold.trade_timeline: [column, label, unit]. Used per trade and as averages.
+const STEPS = [["facts_s", "Gathering facts", "s"], ["ai_decide_s", "AI deciding", "min"], ["council_s", "Council review", "s"],
+               ["approval_s", "Approval", "s"], ["placing_s", "Placing the order", "s"], ["fill_s", "Order filled", "s"], ["hold_min", "Held for", "held"]];
+const stepTimes = r => STEPS.filter(([k]) => r[k] != null).map(([k, label, u]) =>
+  [label, u === "min" ? num(r[k] / 60, 1) + " min" : u === "held" ? num(r[k], 0) + " min" : num(r[k], r[k] < 10 ? 1 : 0) + " s"]);
+
 // ---- Scorecard (ratings and performance) ---------------------------------------------------------------------
 function ratingsTab() {
   const calls = ds("your_calls"), sum = r => calls.filter(c => c.rating === r).reduce((a, c) => ({t: a.t + c.trades, w: a.w + (r === "up" ? c.won : c.trades - c.won)}), {t: 0, w: 0});
@@ -819,11 +839,9 @@ function ratingsTab() {
   if (tl.length) {
     const avg = k => tl.reduce((a, r) => a + (r[k] || 0), 0) / tl.length;
     const auto = tl.filter(r => r.approval === "auto").length;
-    h += card("Time per trade, on average", row("Gathering facts", "", num(avg("facts_s"), 1) + " s") + row("AI deciding", "", num(avg("ai_decide_s") / 60, 1) + " min")
-      + row("Council review", "", num(avg("council_s"), 1) + " s") + row("Approval", `${auto} of ${tl.length} approved automatically`, num(avg("approval_s"), 0) + " s")
-      + row("Placing the order", "", num(avg("placing_s"), 0) + " s") + row("Order filled", "", num(avg("fill_s"), 1) + " s") + row("Held for", "", num(avg("hold_min"), 0) + " min"),
-      `<span class="lbl">${tl.length} trades</span>`);
-  }
+    h += card("Time per trade, on average", stepTimes(Object.fromEntries(STEPS.map(([k]) => [k, avg(k)])))
+      .map(([k, x]) => row(k, k === "Approval" ? `${auto} of ${tl.length} approved automatically` : "", x)).join(""), `<span class="lbl">${tl.length} trades</span>`);
+  } else h += card("Time per trade, on average", note("No finished trades yet. Each trade's steps appear after the evening update."));
   const bs = ds("by_setup");
   if (bs.length) h += card("By setup", topN("setup", bs.map(r => row(esc(r.setup), `${POOL[r.pool] || r.pool}, ${r.trades} trades, ${num(r.win_pct, 0)}% won`, srs(r.net_rs), cls(r.net_rs)))));
   return h || card("", note("No rated trades yet."));
@@ -903,20 +921,25 @@ document.addEventListener("input", e => { if (e.target.id === "q") { S.q = e.tar
 document.addEventListener("keydown", e => { if (e.key === "Escape" && S.q) { S.q = ""; render(); } });
 
 // ---- Load: the latest data, or the copy saved on this phone ---------------------------------------------------
-async function load() {
+async function fetchDesk() {
   try {
     const r = await fetch("data/desk.json", {cache: "no-cache"});
     if (!r.ok) throw new Error("HTTP " + r.status);
-    S.data = await r.json(); S.offline = false;
+    S.data = await r.json(); S.offline = false; S.error = null;
     await loadLive();
     try { localStorage.setItem("upx-desk", JSON.stringify(S.data)); } catch (e) { /* too big or private mode: fine */ }
   } catch (err) {
-    try { S.data = JSON.parse(localStorage.getItem("upx-desk")); S.offline = !!S.data; } catch (e) { S.data = null; }
-    S.error = String(err);
+    if (!S.data) try { S.data = JSON.parse(localStorage.getItem("upx-desk")); } catch (e) { S.data = null; }
+    S.offline = !!S.data; S.error = String(err);
   }
+}
+async function load() {
+  await fetchDesk();
   render();
   // the opening screen stays at least 2 seconds, then fades once the first page is drawn
-  setTimeout(() => { const sp = document.getElementById("splash"); sp.classList.add("gone"); setTimeout(() => sp.remove(), 400); }, Math.max(0, 2000 - performance.now()));
+  const sp = document.getElementById("splash");
+  if (sp) setTimeout(() => { sp.classList.add("gone"); setTimeout(() => sp.remove(), 400); }, Math.max(0, 2000 - performance.now()));
+  try { sessionStorage.setItem("upx-opened", "1"); } catch (e) { /* private mode */ }
   try {
     const r = await fetch("data/stocks.json");
     if (r.ok) { const s = await r.json(); s.bySym = Object.fromEntries(s.stocks.map(x => [x.s, x])); S.stocks = s; render(); }
@@ -932,6 +955,23 @@ async function loadLive() {
 }
 const marketNow = () => { const n = istNow(), d = n.getUTCDay(), m = n.getUTCHours() * 60 + n.getUTCMinutes(); return d > 0 && d < 6 && m >= 555 && m <= 940; };  // 09:15-15:40
 setInterval(() => { if (document.visibilityState === "visible" && marketNow()) loadLive(); }, 60000);
+// Pull down at the top of the page: fetch the latest numbers and redraw in place (owner, 3 Dec). The page, its
+// scroll position and the open tab stay; the browser's own pull-to-reload is off (overscroll-behavior above).
+(() => {
+  const ptr = document.getElementById("ptr"), PULL = 70;
+  let y0 = null, dy = 0, busy = false;
+  const show = (d, o) => { ptr.style.transform = `translateY(${d - 44}px) rotate(${d * 4}deg)`; ptr.style.opacity = o; };
+  addEventListener("touchstart", e => { ptr.style.top = document.getElementById("hdr").getBoundingClientRect().bottom + "px"; y0 = !busy && scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0; }, {passive: true});
+  addEventListener("touchmove", e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy) show(Math.min(dy / 2, PULL), Math.min(1, dy / PULL)); }, {passive: true});
+  addEventListener("touchend", async () => {
+    if (y0 == null) return; y0 = null;
+    if (dy / 2 < PULL * 0.8) { ptr.style.transition = "transform .2s, opacity .2s"; show(0, 0); setTimeout(() => ptr.style.transition = "", 200); return; }
+    busy = true; ptr.classList.add("spin"); show(PULL * 0.8, 1);
+    await fetchDesk(); render();
+    ptr.classList.remove("spin"); ptr.style.transition = "transform .2s, opacity .2s"; show(0, 0);
+    setTimeout(() => { ptr.style.transition = ""; busy = false; }, 200);
+  });
+})();
 load();
 </script>
 </body>

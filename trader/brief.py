@@ -128,12 +128,26 @@ def _rupee_and_gold(get):
     return out
 
 
+def _closed(day, holidays):
+    return day.weekday() >= 5 or any(h.get("date") == day.isoformat() and h.get("holiday_type") == "TRADING_HOLIDAY"
+                                     and "NSE" in (h.get("closed_exchanges") or []) for h in holidays)
+
+
+def last_session(today, holidays):
+    """The last NSE trading day before today. The brief dates Nifty's move by this, not by the quote's time:
+    before 09:15 Upstox stamps the index quote with today's time although the move is yesterday's (3 Dec 2026)."""
+    day = today - timedelta(days=1)
+    while _closed(day, holidays):
+        day -= timedelta(days=1)
+    return day
+
+
 def run(now=None, store=None, ux=upstox, tg=telegram, fetch=nse.fetch, get=http.request,
         yahoo=lambda sym: markets.yahoo_closes(sym, rng="5d")):
     now = now or datetime.now(nse.IST).replace(tzinfo=None)
     today = now.date()
-    if today.weekday() >= 5 or any(h.get("date") == today.isoformat() and h.get("holiday_type") == "TRADING_HOLIDAY"
-                                   and "NSE" in (h.get("closed_exchanges") or []) for h in ux.holidays()):
+    holidays = ux.holidays()
+    if _closed(today, holidays):
         return {"skipped": "no trading today"}
     store = store or storage.backend()
     saved = {"day": today.isoformat()}
@@ -147,7 +161,7 @@ def run(now=None, store=None, ux=upstox, tg=telegram, fetch=nse.fetch, get=http.
         log.warning("quotes unavailable: %s", err)
         q = {}
     nifty, sensex, vix = (q.get(keys[k]) for k in ("nifty", "sensex", "vix"))
-    last_day = (nifty or {}).get("timestamp", "")[:10] or None
+    last_day = last_session(today, holidays).isoformat()
 
     def move(x):
         return x["net_change"] / (x["last_price"] - x["net_change"]) * 100

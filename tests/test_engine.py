@@ -151,6 +151,18 @@ class EngineTest(unittest.TestCase):
                          ("2026-12-14T10:00:00+05:30", 500.0, "next 1-minute bar's open"))
         self.assertEqual(fill["half_spread"], 0.05)
 
+    def test_a_late_bar_is_read_after_it_finishes(self):
+        # 3 Dec 2026: Upstox hadn't published the 10:31 bar 2 s into it, so the fill fell back to the live quote
+        r = self.review()
+        bars = [[candle("10:00", 499.9, 500.2, 499.8, 500.0)],
+                [candle("10:00", 499.9, 500.2, 499.8, 500.0), candle("10:01", 500.4, 500.6, 500.3, 500.5)]]
+        self.ux.intraday_candles = lambda key, minutes=5: bars.pop(0) if len(bars) > 1 else bars[0]
+        slept = []
+        self.e.sleep = slept.append
+        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "placed")
+        self.assertEqual(slept, [62.0, 60.0])  # once into the bar, then once more after it has finished
+        self.assertEqual(self.events("fill")[0]["fill_basis"], "next 1-minute bar's open")
+
     def test_a_next_bar_that_opens_too_far_from_the_entry_is_missed(self):
         r = self.review()
         self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 502.0, 502.5, 501.8, 502.2)]  # 0.4% above the entry
