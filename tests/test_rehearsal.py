@@ -129,7 +129,3 @@ class ShowRehearsalTest(unittest.TestCase):
             out = sync.landing_files(self.base, date(2026, 12, 2), back_days=0)
         self.assertIn("journal/2026-12-02.jsonl", out)
         self.assertIn(b'"balance": 2', out["pools/2026-12-02-intraday.jsonl"])
-
-    def test_the_jobs_that_show_it_say_so_until_go_live(self):  # remove at go-live, with UPX_REHEARSAL
-        for wf in ("lakehouse.yml", "live.yml"):
-            self.assertIn('UPX_SHOW_REHEARSAL: "1"', (ROOT / ".github/workflows" / wf).read_text(), wf)

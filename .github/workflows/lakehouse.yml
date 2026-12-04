@@ -1,6 +1,6 @@
 # Copy the state bucket into the Databricks landing volume, then run the pipeline each start names, if its own
 # files are new (dummy-money paper trader). Started by the AWS kicker, weekdays: 08:50 IST rebuilds the app's data
-# only; 20:05 IST runs trading, shadows and market. (13:05 and 16:55 trading starts come back with trading.)
+# only; 13:05 and 16:55 IST run trading; 20:05 IST runs trading, shadows and market.
 # Every start rebuilds the app's data. No GitHub cron: a failed AWS start is retried and reported on Telegram.
 name: Lakehouse
 
