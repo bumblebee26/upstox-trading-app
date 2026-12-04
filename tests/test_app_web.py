@@ -1,6 +1,7 @@
 """lambdas/app_web.py: the app is served only at /<secret path>/<known file>; everything else is 404."""
 import base64
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -15,6 +16,14 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(app_web.route(f"/{SECRET}/data/desk.json", SECRET), (200, "data/desk.json"))
         self.assertEqual(app_web.route(f"/{SECRET}/data/stocks.json", SECRET), (200, "data/stocks.json"))
         self.assertEqual(app_web.route(f"/{SECRET}/data/live.json", SECRET), (200, "data/live.json"))
+
+    def test_every_data_file_the_app_fetches_is_served(self):
+        # A file missing from FILES reaches the phone as "not found" (stories.json was missed this way on 3 Dec).
+        page = open(os.path.join(os.path.dirname(__file__), "..", "app", "index.html")).read()
+        wanted = set(re.findall(r'fetch\("(data/[a-z]+\.json)"', page))
+        self.assertIn("data/stories.json", wanted)
+        for name in wanted:
+            self.assertEqual(app_web.route(f"/{SECRET}/{name}", SECRET), (200, name), name)
 
     def test_the_bare_secret_redirects_to_the_folder(self):
         self.assertEqual(app_web.route(f"/{SECRET}", SECRET), (302, f"/{SECRET}/"))

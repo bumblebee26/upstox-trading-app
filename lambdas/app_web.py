@@ -18,6 +18,7 @@ FILES = {
     "data/desk.json": "application/json",
     "data/stocks.json": "application/json",
     "data/live.json": "application/json",
+    "data/stories.json": "application/json",
 }
 
 SECURITY_HEADERS = {
