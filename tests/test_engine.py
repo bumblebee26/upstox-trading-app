@@ -260,6 +260,14 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn("ABC", self.e.state["positions"])
         self.assertEqual(self.events("rating")[0]["rating"], "up")
 
+    def test_setup_names_come_from_the_playbook(self):
+        self.assertEqual(engine.setup_name("  vwap RECLAIM "), "VWAP reclaim")
+        self.assertEqual(engine.setup_name("Opening range breakout"), "Opening range breakout")
+        self.assertIsNone(engine.setup_name("Breakout above 30-min range high (524.6) with volume"))
+        playbook = open(".claude/skills/intraday-playbook/SKILL.md").read()
+        for name in engine.SETUPS:
+            self.assertIn(name, playbook)
+
     def test_help_lists_every_command_in_the_menu(self):
         for text in ("/help", "/start", "/nonsense"):
             self.tg.updates = [{"kind": "command", "text": text}]

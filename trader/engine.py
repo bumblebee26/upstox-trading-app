@@ -23,6 +23,11 @@ REVIEW_EXPIRY_MIN = 10  # a review older than this must be done again before pla
 STALE_MIN = 15          # no new entry when the stock's last 1-minute candle is older than this
 BREAKER_PCT = 12.0      # no new entry once the pool is this far below its best balance (until /resume)
 SQUARE_OFF = (15, 10)
+# The playbook's setups (.claude/skills/intraday-playbook/SKILL.md). review_trade takes only these names, so the
+# results "by setup" and the council's base rate group trades instead of giving each its own line.
+SETUPS = ("Opening range breakout", "VWAP reclaim", "VWAP loss", "Previous day high break", "Previous day low break",
+          "Gap and go", "Gap fade", "First pullback", "Inside bar breakout", "NR7 breakout", "Level reaction",
+          "Mean reversion")
 APPROVAL_WAIT_SEC = 180
 
 
@@ -506,6 +511,11 @@ def _half_spread(quote):
 
 def _secs(a, b):
     return round((b - a).total_seconds(), 1)
+
+
+def setup_name(text):
+    """The playbook's name for a setup, matched ignoring case and spaces at the ends; None if it isn't one."""
+    return next((n for n in SETUPS if n.lower() == (text or "").strip().lower()), None)
 
 
 def heartbeat_age_min(store, now):

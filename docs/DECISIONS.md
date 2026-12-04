@@ -7,6 +7,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 |---|---|---|
 | 4 Dec | Live paper trading from Mon 7 Dec: rehearsal switches off, all pools reset by the fresh start, Claude trades with auto mode on (the default); 13:05 and 16:55 lakehouse loads and the guardian on | `trading-session.yml`, `pools.yml`, `infra/aws/kicker.tf`, `infra/aws/lambdas.tf` |
 | 4 Dec | Telegram command menu with only this repo's commands, plus `/help` | `trader/telegram.py` (`COMMANDS`), `docs/TELEGRAM.md` |
+| 4 Dec | The AI names each intraday trade's setup from the playbook's list (details go in its reasons) | `trader/engine.py` (`SETUPS`), `trader/server.py` |
 | 4 Dec | Docs rebuilt as a set (goal, plan, architecture, trading, data model, operations, setup, troubleshooting, this register); REBUILD_PLAN retired | `docs/` |
 | 3 Dec | Stories on the app's logo, written by Claude from the data, never in market hours; daily stories last until midnight, each review until the next of its kind | `appdata/stories.py`, `stories.yml` |
 | 3 Dec | Keep Upstox's real charges as the cost source (compared with Groww: within ₹12 a trade) | `core/costs.py` |
