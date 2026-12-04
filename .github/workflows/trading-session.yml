@@ -54,9 +54,13 @@ jobs:
 
       - name: Claim today's phase (stops a second run)
         id: claim
-        run: python scripts/claim_session.py "$PHASE" ${WINDOW:+--window "$WINDOW"}
+        # Exit code 3: not running today (a late backup, or it already ran), so the run ends as skipped, not failed.
+        run: |
+          python scripts/claim_session.py "$PHASE" ${WINDOW:+--window "$WINDOW"} && echo "run=true" >> "$GITHUB_OUTPUT" \
+            || { rc=$?; [ "$rc" -eq 3 ] || exit "$rc"; }
 
       - name: Run the AI trader
+        if: steps.claim.outputs.run == 'true'
         env:
           # The council's own claude calls get the same subscription token (trader/council.py).
           COUNCIL_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -81,15 +85,15 @@ jobs:
             --output-format stream-json --verbose > "$RUNNER_TEMP/transcript.jsonl"
 
       - name: Save the session record (every step the AI took) and print its summary
-        if: always() && steps.claim.outcome == 'success'
+        if: always() && steps.claim.outputs.run == 'true'
         run: python scripts/save_transcript.py "$RUNNER_TEMP/transcript.jsonl" "$PHASE"
 
       - name: One line on what the rehearsal would have done
-        if: always() && steps.claim.outcome == 'success' && env.UPX_REHEARSAL
+        if: always() && steps.claim.outputs.run == 'true' && env.UPX_REHEARSAL
         run: python scripts/rehearsal_report.py "$PHASE"
 
       - name: Tell Telegram if the session failed
-        if: failure() && steps.claim.outcome == 'success'
+        if: failure() && steps.claim.outputs.run == 'true'
         run: |  # the reason comes from the session record (e.g. Claude's usage limit and when it resets, in IST)
           why=$(python scripts/save_transcript.py --reason "$RUNNER_TEMP/transcript.jsonl" || echo "reason unknown")
           python -c "import sys; from trader import telegram; telegram.notify(f'⚠️ The {sys.argv[1]} trading session stopped: {sys.argv[2]}. Open positions are checked when the next session starts, and anything left from today closes then; details in the Actions log.')" "$PHASE" "$why"

@@ -1,5 +1,7 @@
+import subprocess
+import sys
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from scripts.claim_session import outside
 
@@ -19,6 +21,16 @@ class WindowTest(unittest.TestCase):
 
     def test_no_window_always_runs(self):  # the AWS kicker and manual starts pass no window
         self.assertFalse(outside(None, datetime(2026, 12, 2, 2, 10)))
+
+
+    def test_a_late_backup_exits_as_skipped_not_failed(self):
+        # Exit code 3 means "not running today" (the workflow shows the run as skipped, not failed); any other
+        # non-zero code is a real error.
+        later = datetime.now(timezone(timedelta(hours=5, minutes=30))) + timedelta(hours=2)
+        window = f"{later:%H:%M}-{later:%H:%M}"
+        done = subprocess.run([sys.executable, "scripts/claim_session.py", "morning", "--window", window],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":
