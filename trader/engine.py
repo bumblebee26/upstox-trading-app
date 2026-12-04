@@ -299,7 +299,10 @@ class Engine:
                            buttons=[[("👍", f"rate:{review_id}:up"), ("👎", f"rate:{review_id}:down")],
                                     [("EXIT", f"exit:{r['symbol']}"), ("ℹ️ Full reasons", f"info:{review_id}")]])
         timeline.update(filled_at=self.now().isoformat(timespec="seconds"),
-                        fill_s=_secs(placed_at, self.now()) - (timeline["approval_s"] or 0))
+                        fill_s=_secs(placed_at, self.now()) - (timeline["approval_s"] or 0),
+                        # What entering late cost, as a share of the risk reviewed (entry to the first stop):
+                        # 0.5 means the fill used up half the risk before the trade could move. Same sign for shorts.
+                        fill_cost_r=round((fill - r["entry"]) / (r["entry"] - r["stop"]), 3))
         self.state["positions"][r["symbol"]].update(setup=r["setup"], review_id=review_id, msg_id=mid,
                                                     key=r["key"], invalid_if=r["invalid_if"], timeline=timeline)
         self.state["msg_index"][str(mid)] = review_id

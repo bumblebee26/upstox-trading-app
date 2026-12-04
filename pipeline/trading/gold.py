@@ -57,7 +57,7 @@ def your_calls():
 
 @dp.materialized_view(name="gold.trade_timeline",
                       comment="Who took how long on each trade: facts, the AI deciding, the council, approval (auto or "
-                              "the owner), placing, the fill, holding and the total from first look to exit.")
+                              "the owner), placing, the fill and what entering late cost (fill_cost_r, a share of the risk), holding and the total from first look to exit.")
 def trade_timeline():
     ev = table("silver.trade_events").where("event = 'exit'").where("raw:timeline IS NOT NULL")
     t = "raw:timeline"
@@ -67,4 +67,4 @@ def trade_timeline():
         f"{t}.ai_decide_s::double AS ai_decide_s", f"{t}.council_s::double AS council_s",
         f"{t}.approval::string AS approval", f"{t}.approval_s::double AS approval_s",
         f"{t}.placing_s::double AS placing_s", f"{t}.fill_s::double AS fill_s",
-        f"{t}.hold_min::double AS hold_min", f"{t}.total_min::double AS total_min")
+        f"{t}.fill_cost_r::double AS fill_cost_r", f"{t}.hold_min::double AS hold_min", f"{t}.total_min::double AS total_min")

@@ -878,9 +878,11 @@ function ratingsTab() {
   const tl = ds("timeline");
   if (tl.length) {
     const avg = k => tl.reduce((a, r) => a + (r[k] || 0), 0) / tl.length;
-    const auto = tl.filter(r => r.approval === "auto").length;
+    const auto = tl.filter(r => r.approval === "auto").length, cost = tl.filter(r => r.fill_cost_r != null);
     h += card("Time per trade, on average", stepTimes(Object.fromEntries(STEPS.map(([k]) => [k, avg(k)])))
-      .map(([k, x]) => row(k, k === "Approval" ? `${auto} of ${tl.length} approved automatically` : "", x)).join(""), `<span class="lbl">${nTrades(tl.length)}</span>`);
+      .map(([k, x]) => row(k, k === "Approval" ? `${auto} of ${tl.length} approved automatically` : "", x)).join("")
+      + (cost.length ? row("Cost of entering late", "fill vs planned entry, share of the risk", `${num(cost.reduce((a, r) => a + r.fill_cost_r, 0) / cost.length * 100, 0)}%`) : ""),
+      `<span class="lbl">${nTrades(tl.length)}</span>`);
   } else h += card("Time per trade, on average", note("No finished trades yet. Each trade's steps appear after the evening update."));
   const bs = ds("by_setup");
   if (bs.length) h += card("By setup", topN("setup", bs.map(r => row(esc(r.setup), `${POOL[r.pool] || r.pool}, ${nTrades(r.trades)}, ${num(r.win_pct, 0)}% won`, srs(r.net_rs), cls(r.net_rs)))));

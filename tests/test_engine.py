@@ -215,6 +215,9 @@ class EngineTest(unittest.TestCase):
         self.assertEqual((t["hold_min"], t["total_min"]), (37, 40))
         self.assertIn("facts_s", t)
         self.assertEqual(self.events("fill")[-1]["timeline"]["placing_s"], 60)
+        fill = self.events("fill")[-1]["price"]          # what entering late cost, as a share of the reviewed risk
+        self.assertAlmostEqual(t["fill_cost_r"], round((fill - 500.0) / (500.0 - 495.0), 3))
+        self.assertGreater(t["fill_cost_r"], 0)
 
     def test_a_pass_records_how_long_the_ai_spent_on_the_stock(self):
         self.clock.t = datetime(2026, 12, 14, 10, 0)

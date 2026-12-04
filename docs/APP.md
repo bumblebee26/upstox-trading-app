@@ -96,7 +96,9 @@ is not in the data, or if it tells the reader what to buy or sell. If Claude fai
 instead. Everything lands in `app/data/stories.json`.
 
 Each intraday trade's details show its own step times (facts, AI, council, approval, placing, fill, held) once
-the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet".
+the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet",
+plus "Cost of entering late": how far the fill landed from the planned entry, as a share of the risk to the first
+stop (`fill_cost_r`, saved with each fill). It is the input for the mid-Dec review's entry-tolerance question.
 
 A card whose data does not exist yet stays hidden (no empty boxes), except Time per trade (see above). Where the cards get their data:
 
