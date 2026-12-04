@@ -19,7 +19,7 @@ and the Field Guide. Dummy money only.*
  Telegram ◄────────────── trader/telegram.py     │          S3 app bucket ──► Lambda upx-app-web ──► phone
                                                  │
  Lambda upx-responder (every minute) ────────────┤  answers Telegram when no session runs
- Lambda upx-guardian (every 5 min, market hours) ┘  safety net for a dead session (off until go-live)
+ Lambda upx-guardian (every 5 min, market hours) ┘  safety net for a dead session
 ```
 
 - **Why the kicker:** GitHub's scheduled workflows can start hours late. EventBridge fires at the exact IST time

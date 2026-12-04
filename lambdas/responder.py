@@ -15,6 +15,7 @@ from core import costs, storage, upstox
 from trader import engine, telegram
 
 QUIET_AFTER_BEAT_MIN = 15
+_menu_set = False  # the command menu is sent once per Lambda start, so a deploy refreshes it within a minute
 WINDOWS = (((8, 50), (9, 10)), ((12, 20), (12, 45)))
 
 
@@ -29,6 +30,13 @@ def session_may_be_running(store, now):
 def run(now=None, store=None, data_dir=None, ux=upstox, tg=telegram, charges=costs.order):
     now = now or datetime.now(engine.IST).replace(tzinfo=None)
     store = store or storage.backend()
+    global _menu_set
+    if not _menu_set:
+        try:
+            tg.set_commands()
+            _menu_set = True
+        except Exception as err:  # the menu is a convenience; answering commands matters more
+            print(f"command menu not set: {err}")
     if session_may_be_running(store, now):
         return {"skipped": "a session may be running"}
     with tempfile.TemporaryDirectory() as fresh:  # never a warm container's old journal copy

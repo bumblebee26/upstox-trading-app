@@ -147,14 +147,10 @@ locals {
   }
 }
 
-# Trading is off until go-live (owner, 27 Nov). From 2 Dec the sessions and pools run as rehearsals (UPX_REHEARSAL
-# in their workflows: live data, nothing real written) until the fresh start, Mon 7 Dec. These schedules stay
-# DISABLED; remove a name from this list to start it.
+# Live paper trading from Mon 7 Dec (owner, 4 Dec). To stop a schedule, put its name in this list: it stays
+# DISABLED until removed.
 locals {
-  trading_off = [
-    "upx-lakehouse-midday",
-    "upx-lakehouse-close",
-  ]
+  trading_off = []
 }
 
 resource "aws_scheduler_schedule" "kick" {

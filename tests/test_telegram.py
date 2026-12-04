@@ -19,6 +19,13 @@ class TelegramTest(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_the_menu_holds_only_this_repos_commands(self):
+        telegram.set_commands()
+        method, params = self.sent[-1]
+        self.assertEqual(method, "setMyCommands")
+        self.assertEqual([c["command"] for c in params["commands"]],
+                         ["ledger", "exit", "pause", "stop", "resume", "auto", "help"])
+
     def _api(self, method, **params):
         self.sent.append((method, params))
         if method == "sendMessage":
@@ -78,3 +85,4 @@ class FormatTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

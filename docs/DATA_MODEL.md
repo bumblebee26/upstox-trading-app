@@ -36,7 +36,7 @@ a local folder (`UPX_DATA_DIR`) in tests. Versioned and private (`infra/modules/
 | `history/daily/`, `history/markets/`, `history/indices/` | Daily history; the market values book for the app | backfill, `appdata/markets.py` | the app, the backtest |
 | `backtest/results/<year>.json.gz`, `backtest/report.json` | Per-rule, per-day backtest results and the report | `backtest/run.py` | the owner |
 | `guardian/` | The guardian's notes | `lambdas/guardian.py` | itself |
-| `rehearsal/` | Until go-live: the same layout for rehearsal sessions and pools; Telegram under `rehearsal/telegram-log/` | every trading job with `UPX_REHEARSAL` | the app and lakehouse with `UPX_SHOW_REHEARSAL` |
+| `rehearsal/` | Only in a rehearsal: the same layout for rehearsal sessions and pools; Telegram under `rehearsal/telegram-log/` | every trading job with `UPX_REHEARSAL` | the app and lakehouse with `UPX_SHOW_REHEARSAL` |
 | `archive/<day>/` | What the fresh start moves aside | `scripts/fresh_start.py` | nobody (kept) |
 
 ## 2. Databricks catalog `upx` (`pipeline/`, `lakehouse/`)

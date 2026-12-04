@@ -10,8 +10,8 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
 
 | Part | State |
 |---|---|
-| Intraday AI trader | Built. Runs every weekday as a **rehearsal**: live data and the real AI, every write under `rehearsal/` |
-| Swing and long-term pools | Built. Rehearsal ledgers started 2 Dec with a "decide now" run |
+| Intraday AI trader | Built. Rehearsals 2–4 Dec; **live paper trading from Mon 7 Dec**, auto mode on |
+| Swing and long-term pools | Built. Rehearsals 2–4 Dec; live paper trading from Mon 7 Dec |
 | Risk gate, fills, costs | Built. Next-bar fills with spread and slippage; Upstox's own charges |
 | Shadows (about 103 strategies) | Built. Run every weekday at 16:10 on paper |
 | Minute-history backfill | Done 3 Dec: 495 stocks and 21 indices, Jan 2022 – Nov 2026 |
@@ -19,15 +19,16 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
 | Lakehouse and dashboard | Built. Pipelines at 20:05; dashboard published on each apply |
 | Phone app | Built. Desk, pools, shadows, markets, feed, explore, scorecard, stories |
 | Stories | Built 3 Dec. First reviews Sat 5 Dec; first daily stories Mon 7 Dec |
-| Guardian, 13:05 and 16:55 lakehouse loads | Off until go-live |
+| Guardian, 13:05 and 16:55 lakehouse loads | On from the go-live merge |
+| Telegram bot | Command menu and `/help` (`docs/TELEGRAM.md`) |
 
 ## 2. What comes next
 
 | When | Step | Who |
 |---|---|---|
 | Sat 5 Dec | First weekly and monthly review stories | automatic |
-| Sun 6 or Mon 7 Dec (before 08:40) | **Fresh start**: Actions › Fresh start, "list" then "yes" (`docs/OPERATIONS.md` §5) | owner |
-| Mon 7 Dec | **Go-live pull request**: rehearsal switches off, 13:05 and 16:55 lakehouse loads and the guardian on | Claude, then owner "merge" and Approve |
+| Sat 5 Dec, after 11:30 | **Go-live pull request** merged: rehearsal switches off, lakehouse loads, guardian and bot menu on | Claude merges; owner approves the Terraform apply |
+| Sun 6 Dec (before Mon 08:40) | **Fresh start**: Actions › Fresh start, "list" then "yes" (`docs/OPERATIONS.md` §5) | owner |
 | Mon 7 Dec onward | Live paper trading; watch the first 3 sessions closely | both |
 | Mid-Dec | **Review 1**: shadow stop floor or dropping tight-stop families, VIX-sized shadows, the engine's zone-less times, the backtest's findings | owner |
 | 18 Dec | **Review 2**: reconfirm the bar for real money; wire the brief and watchlist into the agents | owner |
@@ -71,4 +72,4 @@ at reviews. See `CLAUDE.md`.
 | 1 Dec | Old platform wound down; rehearsals (Plan B) agreed; replay of a recorded day in CI |
 | 2 Dec | Dashboard, backfill, next-bar fills, cost gate in the shadows, failure reasons in alerts, rehearsal ledgers |
 | 3 Dec | Brief and fill fixes, app refresh and flags, stories, cost formula matched to Upstox, backfill done, first backtest |
-| 4 Dec | Field Guide and this doc set |
+| 4 Dec | Field Guide and this doc set; stories reach the app; go-live pull request and the bot's command menu |

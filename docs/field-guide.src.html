@@ -73,7 +73,7 @@ code{overflow-wrap:anywhere}
       <time class="mkt">12:27</time><p class="mkt">Afternoon session: trades until 15:10, then square-off and the day report</p>
       <time>15:50</time><p>Swing and long-term pools: fill yesterday's decisions, fire stops, decide</p>
       <time>16:10</time><p>Shadows: every rule strategy on the day's data</p>
-      <time>16:55</time><p>Lakehouse trading load (on from go-live)</p>
+      <time>16:55</time><p>Lakehouse trading load</p>
       <time>17:10</time><p>Evening stories</p>
       <time>19:30</time><p>NSE evening files: bhavcopy, delivery, deals</p>
       <time>20:05</time><p>Lakehouse full load, price forecasts, app data, watchlist</p>
@@ -160,7 +160,7 @@ code{overflow-wrap:anywhere}
       <li><code>brief/</code> morning briefs and the watchlist</li>
       <li><code>feed/</code> every Telegram message</li>
       <li><code>history/</code> minute history for backtests</li>
-      <li><code>rehearsal/</code> rehearsal copies until go-live</li>
+      <li><code>rehearsal/</code> copies, only in a rehearsal</li>
     </ul></div>
     <div><h3>Databricks <code>upx</code></h3><ul>
       <li>3 pipelines: trading, shadows, market</li>
@@ -207,11 +207,11 @@ code{overflow-wrap:anywhere}
   <ol class="runbook">
     <li><b>Merges:</b> Claude opens a pull request with tests and, for screen changes, light and dark screenshots. Nothing merges until you say "merge".</li>
     <li><b>Terraform:</b> after a merge, the Terraform workflow waits for your approval on the <code>infra</code> environment, then applies.</li>
-    <li><b>Telegram:</b> YES/NO on proposals, 👍/👎 to rate them, EXIT to close, ℹ️ for full reasons; <code>/ledger</code>, <code>/pause</code>, <code>/resume</code>, <code>/auto</code> work at any time through the responder Lambda.</li>
+    <li><b>Telegram:</b> YES/NO on proposals, 👍/👎 to rate them, EXIT to close, ℹ️ for full reasons; <code>/ledger</code>, <code>/exit</code>, <code>/pause</code>, <code>/stop</code>, <code>/resume</code>, <code>/auto</code> and <code>/help</code> work at any time; the menu shows on "/" (docs/TELEGRAM.md).</li>
     <li><b>Failure alerts:</b> a stopped session or pool sends a Telegram line with the reason, for example Claude's usage limit and when it resets in IST.</li>
     <li><b>Claude's usage:</b> the trader, the pools' council and the stories share your subscription's 5-hour limit. Keep heavy Claude work out of 09:00–15:30.</li>
-    <li><b>Fresh start (Mon 7 Dec):</b> Actions › Fresh start, first "list", then "yes". It archives rehearsal and test state to <code>archive/&lt;day&gt;/</code> and resets every ledger.</li>
-    <li><b>Go-live:</b> one pull request removes the rehearsal switches, turns on the 13:05 and 16:55 lakehouse loads and the guardian.</li>
+    <li><b>Go-live (merged 5 Dec, live Mon 7 Dec):</b> the rehearsal switches are off; the 13:05 and 16:55 lakehouse loads and the guardian are on.</li>
+    <li><b>Fresh start (the weekend before 7 Dec):</b> Actions › Fresh start, first "list", then "yes". It archives rehearsal and test state to <code>archive/&lt;day&gt;/</code> and resets every ledger.</li>
     <li><b>Reviews</b> (mid-Dec, 18 Dec, then monthly): clean-up list, docs, this field guide. Code limits change only at a review.</li>
   </ol>
 </section>
@@ -223,7 +223,7 @@ code{overflow-wrap:anywhere}
     <div class="case" data-st="ok"><span class="chip ok">money</span><h3>Dummy money only</h3><p>No broker, bank or demat link; the Upstox token is read-only.</p></div>
     <div class="case" data-st="ok"><span class="chip ok">stops</span><h3>Stops never widen</h3><p>The gate raises an error on any wider stop.</p></div>
     <div class="case" data-st="ok"><span class="chip ok">isolation</span><h3>Only <code>upx-</code> resources</h3><p>CI fails if code touches the old repos' resources.</p></div>
-    <div class="case" data-st="warn"><span class="chip warn">rehearsal</span><h3>Rehearsal until 7 Dec</h3><p>Real AI and prices, writes kept under <code>rehearsal/</code>.</p></div>
+    <div class="case" data-st="ok"><span class="chip ok">commands</span><h3>You can stop it any time</h3><p><code>/pause</code>, <code>/stop</code>, <code>/exit</code> and <code>/auto off</code> from Telegram; the risk gate still checks every trade.</p></div>
     <div class="case" data-st="ok"><span class="chip ok">cost</span><h3>Free plans</h3><p>AWS free plan, Databricks Free Edition, public GitHub repo.</p></div>
   </div>
 </section>

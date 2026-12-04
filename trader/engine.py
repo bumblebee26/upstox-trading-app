@@ -441,8 +441,8 @@ class Engine:
             self.tg.send(messages.ledger(self.state))
         elif cmd == "/exit" and rest:
             self.exit_position(rest[0].upper(), why="you asked", reason="owner_exit")
-        else:
-            self.tg.send("/ledger · /exit SYMBOL · /pause · /resume · /stop · /auto on|off")
+        else:  # /help, /start, or anything unknown
+            self.tg.send(telegram.help_text())
 
     def _button(self, u):
         kind, _, rest = u["data"].partition(":")

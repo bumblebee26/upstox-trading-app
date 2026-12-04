@@ -24,6 +24,7 @@ Start with the **Field Guide**: [docs/FIELD_GUIDE.md](docs/FIELD_GUIDE.md), with
 | [STRATEGIES.md](docs/STRATEGIES.md) | Every shadow strategy and how shadows are judged |
 | [DATA_MODEL.md](docs/DATA_MODEL.md) | Where every piece of data lives: state bucket, lakehouse tables, app files, secrets |
 | [APP.md](docs/APP.md) | The phone app, its data and the stories |
+| [TELEGRAM.md](docs/TELEGRAM.md) | Every bot command, button and message |
 | [OPERATIONS.md](docs/OPERATIONS.md) | The daily schedule, what the owner does, alerts, fresh start, go-live, reviews |
 | [SETUP.md](docs/SETUP.md) | Building it from nothing: bootstrap, GitHub environments, secrets |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Problems already met, their cause and the fix |

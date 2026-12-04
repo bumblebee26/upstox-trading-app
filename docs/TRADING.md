@@ -85,7 +85,9 @@ A hand-started Pools run with "decide now" ticked makes a pool decide on any tra
 - The shadows' results and the backtest.
 - The morning brief and watchlist go to the agents only from the 18 Dec review.
 
-## 6. Modes until go-live
+## 6. Live paper trading and rehearsals
 
-Until the fresh start (Mon 7 Dec), every session and pool runs as a **rehearsal**: live data and the real AI, but
-every write goes under `rehearsal/` in the state bucket and Telegram is kept in a log. See `docs/OPERATIONS.md`.
+From Mon 7 Dec every session and pool trades **live on paper**: the real AI, live prices, dummy money, every
+message to Telegram (commands in `docs/TELEGRAM.md`). Auto mode is on by default (`/auto off` makes each trade wait
+for your YES). From 2 to 4 Dec they ran as **rehearsals**; setting `UPX_REHEARSAL` on a workflow runs one again,
+with every write under `rehearsal/` and Telegram kept in a log. See `docs/OPERATIONS.md`.

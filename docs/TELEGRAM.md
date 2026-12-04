@@ -1,0 +1,68 @@
+# Telegram bot: commands and messages
+
+*What you can send the bot, what it answers, and what it sends on its own. Paper trading with dummy money only:
+nothing here places a real order. As of 4 Dec 2026.*
+
+The bot answers only the owner's chat (`/upx/telegram-chat-id`); a message from anyone else is ignored. The menu
+below shows when you type "/" in the chat. It is set from `trader/telegram.py` (`COMMANDS`) each time the responder
+Lambda starts, so a deploy refreshes it within a minute.
+
+## 1. Commands
+
+Every command acts on the **intraday pool** only. The swing and long-term pools run once a day at 15:50 (long-term
+also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for rating.
+
+| Command | What it does |
+|---|---|
+| `/ledger` | Intraday balance, today's P&L after charges, today's trades, and each open position with its stop |
+| `/exit SYMBOL` | Closes that intraday position now, at the next price, e.g. `/exit TCS` |
+| `/pause` | No new intraday entries until `/resume`. Open positions are still managed (stops, trailing, 15:15 close) |
+| `/stop` | The kill switch: no new intraday entries until `/resume`. Today it acts the same as `/pause` |
+| `/resume` | New intraday entries allowed again. Also resets the drawdown brake's peak to today's balance |
+| `/auto on` | The AI places each trade itself once the risk gate allows it (the default) |
+| `/auto off` | Each trade the risk gate allows waits up to 3 minutes for your ✅ YES; no answer means no trade |
+| `/help` | The list above. `/start` and any unknown command give the same list |
+
+`/balance` and `/status` are other names for `/ledger`. `/pause` and `/stop` stay on across days until `/resume`.
+
+The commands never loosen a limit: the risk gate in `trader/risk.py` checks every trade whatever you send, and a
+stop is never widened.
+
+## 2. Buttons and reactions
+
+| Where | Button | What it does |
+|---|---|---|
+| A trade waiting for you (auto off) | ✅ YES / ❌ NO | Places the trade, or drops it |
+| A placed intraday trade | EXIT | Closes it now, like `/exit` |
+| A placed intraday trade | ℹ️ Full reasons | The AI's case for and against, when it would exit early, and each council member's view |
+| A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app |
+
+A 👍 or 👎 *reaction* on a trade message counts the same as the button.
+
+## 3. Who answers, and when
+
+| When | Who answers | Delay |
+|---|---|---|
+| A trading session is running (about 08:58–15:30 on market days) | The session itself (`trader/engine.py`) | Within a minute (checked while it waits for each 5-minute candle) |
+| Any other time, including nights and weekends | The responder Lambda, `upx-responder`, every minute | Up to a minute |
+| 08:50–09:10 and 12:20–12:45 on weekdays | Nobody, while the sessions start and hand over; your message waits | Answered after the window |
+
+Both read and write the same saved state, so a `/pause` sent at night holds for the next morning's session.
+
+## 4. What the bot sends on its own
+
+| Time (IST) | Message |
+|---|---|
+| 08:40 market days | Morning brief: overnight markets, results, filings, deals, stocks to watch, a one-line read |
+| Session start | ☀️ The day's opening line: intraday balance and the day's risk; 🏖 on a holiday |
+| During the session | Each trade (with its buttons), stop moves 🛑, exits with net P&L after charges |
+| After an intraday trade | The 5-minute forecast for it, once the forecast is saved |
+| Session end | 📒 Day report: trades, wins, P&L after charges, and whether the ledger and journal agree |
+| 15:50 | Swing and long-term decisions, with 👍/👎 |
+| Any time something fails | ⚠️ alerts: no session by 09:10, a silent session (the guardian), a session that stopped and why, the kicker unable to start a job |
+
+## 5. Rehearsals
+
+With `UPX_REHEARSAL` set on a workflow, its messages are kept in `rehearsal/telegram-log/` in the state bucket
+instead of sent; only the failure alerts and the one-line rehearsal summary reach the chat, marked "Rehearsal:".
+Live paper trading (from Mon 7 Dec) sends everything.
