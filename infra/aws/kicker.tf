@@ -137,9 +137,10 @@ locals {
     # windows (outside the trading day and the other Upstox jobs) and ends at once otherwise.
     "upx-backfill" = ["cron(30 * * * ? *)", "backfill.yml", {}]
     # The lakehouse: each start names its pipelines, which run only if their own files are new. Every start also
-    # rebuilds the phone app's data. 08:50 only rebuilds the app (fresh market values); 13:05 and 16:55 load the
-    # morning's and the day's trades; 20:05 loads the day's trades, feed, shadows and NSE files.
-    "upx-lakehouse-morning" = ["cron(50 8 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "" }]
+    # rebuilds the phone app's data. 08:50 only rebuilds the app (fresh market values); it also runs on Saturday,
+    # after Friday's US close, so Accenture and world markets show Friday over the weekend (owner, 6 Dec). 13:05 and
+    # 16:55 load the morning's and the day's trades; 20:05 loads the day's trades, feed, shadows and NSE files.
+    "upx-lakehouse-morning" = ["cron(50 8 ? * MON-SAT *)", "lakehouse.yml", { pipelines = "" }]
     "upx-lakehouse-midday"  = ["cron(5 13 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
     "upx-lakehouse-close"   = ["cron(55 16 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
     "upx-lakehouse-evening" = ["cron(5 20 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading shadows market" }]
