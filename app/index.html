@@ -198,6 +198,7 @@ const POOL = {intraday: "Intraday", swing: "Swing", long_term: "Long-term"};
 // ---- Live (appdata/live.py): in market hours the phone reads data/live.json every 60 s and lays it over the data --
 const istNow = () => new Date(Date.now() + 5.5 * 36e5);  // read with the getUTC... methods
 const istDay = () => istNow().toISOString().slice(0, 10);
+const nTrades = n => `${n} trade${n === 1 ? "" : "s"}`;
 const rehearsing = () => !!((S.data && S.data.rehearsal) || (S.live && S.live.rehearsal));  // until go-live (Mon 7 Dec)
 // India VIX levels (the same ranges as O1 in docs/STRATEGIES.md): [below, word, colour]
 const VIX_LEVELS = [[15, "Calm", "#16A34A"], [20, "Normal", "#84CC16"], [25, "Nervous", "#D97706"], [Infinity, "Fearful", "#DC2626"]];
@@ -382,7 +383,7 @@ function desk() {
 }
 function star() {
   const b = ds("shadow_board").slice().sort((a, c) => c.net_rs - a.net_rs)[0];
-  return b ? note(`★ Best shadow: ${esc(b.variant)} (${esc(b.family || "")}), ${srs(b.net_rs)} over ${b.trades} trades.`) : "";
+  return b ? note(`★ Best shadow: ${esc(b.variant)} (${esc(b.family || "")}), ${srs(b.net_rs)} over ${nTrades(b.trades)}.`) : "";
 }
 function glance() {
   const items = ["nifty50", "sensex", "vix"].map(market).filter(Boolean);
@@ -422,7 +423,7 @@ function intraday() {
                `${ev.filter(e => e.event === "placed").length} placed, ${ev.filter(e => e.event === "exit").length} closed, ${p.open} open`);
   const t = ds("trades").filter(r => r.pool === "intraday"), won = t.filter(r => r.won), wins = won.reduce((a, r) => a + r.net_rs, 0);
   const losses = t.filter(r => !r.won).reduce((a, r) => a + r.net_rs, 0);
-  if (t.length) h += tiles([tile("Win rate", pct(won.length / t.length * 100, 0).replace("+", ""), `of ${t.length} trades`),
+  if (t.length) h += tiles([tile("Win rate", pct(won.length / t.length * 100, 0).replace("+", ""), `of ${nTrades(t.length)}`),
                             tile("Per trade", srs(t.reduce((a, r) => a + r.net_rs, 0) / t.length), "last 90 days", cls(wins + losses)),
                             tile("Profit factor", losses ? num(wins / -losses, 2) : "–", "won ÷ lost", wins + losses >= 0 ? "up" : "dn")], 3, true);
   h += realVsShadows("intraday");
@@ -478,8 +479,8 @@ function councilTest() {
   const won = r => r.net_rs > 0 ? 1 : 0, right = k => c.filter(r => r[k] != null && (r[k] >= 50) === (won(r) === 1)).length;
   const follow = k => c.filter(r => r[k] != null && r[k] >= 50).reduce((a, r) => a + r.net_rs, 0);
   const dis = c.filter(r => r.ai_yes_pct != null && r.council_yes_pct != null && (r.ai_yes_pct >= 50) !== (r.council_yes_pct >= 50));
-  return card("Council test (paper)", row("Council", `right on ${pct(right("council_yes_pct") / c.length * 100, 0).replace("+", "")} of ${c.length} trades`, srs(follow("council_yes_pct")), cls(follow("council_yes_pct")))
-    + row("AI alone", `right on ${pct(right("ai_yes_pct") / c.length * 100, 0).replace("+", "")} of ${c.length} trades`, srs(follow("ai_yes_pct")), cls(follow("ai_yes_pct")))
+  return card("Council test (paper)", row("Council", `right on ${pct(right("council_yes_pct") / c.length * 100, 0).replace("+", "")} of ${nTrades(c.length)}`, srs(follow("council_yes_pct")), cls(follow("council_yes_pct")))
+    + row("AI alone", `right on ${pct(right("ai_yes_pct") / c.length * 100, 0).replace("+", "")} of ${nTrades(c.length)}`, srs(follow("ai_yes_pct")), cls(follow("ai_yes_pct")))
     + (dis.length ? note(`They disagreed on ${dis.length}: the council's side made ${srs(dis.filter(r => r.council_yes_pct >= 50).reduce((a, r) => a + r.net_rs, 0))}.`) : ""),
     `<span class="lbl">last 90 days</span>`);
 }
@@ -518,9 +519,9 @@ function rulesCompared() {
   if (!board.length) return "";
   const real = ds("trades").filter(r => r.pool === "intraday").reduce((a, r) => a + r.net_rs, 0);
   const [s, mode] = sw("rules", ["vs real", "Total"]);
-  const rows = board.sort((a, b) => b.net_rs - a.net_rs).map((r, i) => row(`${i === 0 ? "★ " : ""}${esc(r.variant)}`, `${esc(r.family || "")}, ${r.trades} trades, ${esc(r.status || "")}`,
+  const rows = board.sort((a, b) => b.net_rs - a.net_rs).map((r, i) => row(`${i === 0 ? "★ " : ""}${esc(r.variant)}`, `${esc(r.family || "")}, ${nTrades(r.trades)}, ${esc(r.status || "")}`,
     mode === "Total" ? srs(r.net_rs) : srs(r.net_rs - real), cls(mode === "Total" ? r.net_rs : r.net_rs - real)));
-  return card("Rules compared (same trades)", row("Real", `${ds("trades").filter(r => r.pool === "intraday").length} trades, last 90 days`, srs(real), cls(real)) + topN("rules", rows), s);
+  return card("Rules compared (same trades)", row("Real", `${nTrades(ds("trades").filter(r => r.pool === "intraday").length)}, last 90 days`, srs(real), cls(real)) + topN("rules", rows), s);
 }
 
 // ---- Stocks › Shadows: each shadow's results and, on tap, its rule (shadows/rules.py, from docs/STRATEGIES.md) ----
@@ -550,8 +551,8 @@ function shadowDays() {  // intraday shadows by day: tap a day for each shadow's
   if (!days.length) return "";
   const rows = days.map(d => {
     const list = by[d].sort((a, b) => b.net_rs - a.net_rs), tot = list.reduce((a, r) => a + r.net_rs, 0), n = list.reduce((a, r) => a + r.trades, 0);
-    return fold("sd-" + d, row(dm(d), `${list.length} shadows, ${n} trades`, srs(tot), cls(tot)),
-      `<div style="padding-left:14px">${list.map(r => row(esc(r.variant), `${r.trades} trades`, srs(r.net_rs), cls(r.net_rs))).join("")}</div>`);
+    return fold("sd-" + d, row(dm(d), `${list.length} shadows, ${nTrades(n)}`, srs(tot), cls(tot)),
+      `<div style="padding-left:14px">${list.map(r => row(esc(r.variant), `${nTrades(r.trades)}`, srs(r.net_rs), cls(r.net_rs))).join("")}</div>`);
   });
   return card("Intraday shadows by day", topN("sday", rows));
 }
@@ -576,13 +577,13 @@ function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; 
   const rows = all.map(r => {
     const x = R[r.variant] || {}, id = ("sr-" + r.variant).replace(/[^\w-]/g, "_");
     return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${r === best ? "★ " : ""}${esc(r.variant)}`,
-      `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${r.trades || 0} trades, ${esc(r.status || "")}`, val(r.net_rs), r.net_rs == null ? "mute" : cls(r.net_rs))}</summary>
+      `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(r.trades || 0)}, ${esc(r.status || "")}`, val(r.net_rs), r.net_rs == null ? "mute" : cls(r.net_rs))}</summary>
       <div style="margin-top:8px">${tiles([tile("Trades", String(r.trades || 0), ""), tile("Per trade", val(r.avg_trade_rs), ""), tile("Luck line", val(r.luck_line), "")], 3, true)}</div>
       <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p></details>`;
   });
   let h = card(`${pick} shadows, latest day`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), s);
   h += shadowValues() + shadowDays() + shadowRules(R);
-  return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(best.net_rs)} over ${best.trades} trades.`) : "");
+  return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(best.net_rs)} over ${nTrades(best.trades)}.`) : "");
 }
 
 const BENCH = {swing: "B01-swing", long_term: "B02-long"};  // each pool's NIFTYBEES benchmark, as named in shadow_values
@@ -634,7 +635,7 @@ function holdPool(pool) {
   const rows = ds("shadow_values").filter(r => r.day === latest && (r.kind === kind || r.shadow === benchId)).sort((a, b) => b.gain_pct - a.gain_pct);
   const bench = rows.find(r => r.shadow === benchId);
   const fmt = r => mode === "Current" ? two(rs(r.value), "from " + rs(r.capital)) : mode === "Returns" ? pct(r.gain_pct) : pct(r.gain_pct - (bench ? bench.gain_pct : 0));
-  const realRow = row("Real", `${ds("trades").filter(r => r.pool === pool).length} trades`, mode === "Current" ? two(rs(p.balance), "from " + rs(p.start)) : mode === "Returns" ? pct((p.balance / p.start - 1) * 100) : pct((p.balance / p.start - 1) * 100 - (bench ? bench.gain_pct : 0)), cls(p.balance - p.start));
+  const realRow = row("Real", `${nTrades(ds("trades").filter(r => r.pool === pool).length)}`, mode === "Current" ? two(rs(p.balance), "from " + rs(p.start)) : mode === "Returns" ? pct((p.balance / p.start - 1) * 100) : pct((p.balance / p.start - 1) * 100 - (bench ? bench.gain_pct : 0)), cls(p.balance - p.start));
   if (rows.length) h += card("Scoreboard", realRow + topN("sb" + pool, rows.map((r, i) => row(`${i === 0 && r.kind !== "benchmark" ? "★ " : ""}${esc(r.shadow)}`, r.kind === "benchmark" ? "NIFTYBEES, benchmark" : `${r.holdings} held, ${r.closed_trades} closed`, fmt(r), cls(r.gain_pct)))), s);
   const best = rows.find(r => r.kind !== "benchmark");
   return h + (best ? note(`★ Best shadow: ${esc(best.shadow)}, ${pct(best.gain_pct)}.`) : "");
@@ -773,7 +774,7 @@ function explorePage() {  // one selected index, sector or list on its own page
   return back + card(esc(name), (extra ? `<span>${extra}</span>` : "") + (rows.length ? rows.join("") : note("Nothing here today.")), `<span class="lbl">${rows.length}</span>`);
 }
 function exploreTab() {
-  if (!S.stocks) return card("", note("The stock list hasn't loaded yet."));
+  if (!S.stocks) { loadStocks(); return card("", note("The stock list hasn't loaded yet.")); }
   if (S.page) return explorePage();
   let h = searchBox();
   const recent = P.recent || [];
@@ -856,7 +857,7 @@ function forecastCheck() {
 const STEPS = [["facts_s", "Gathering facts", "s"], ["ai_decide_s", "AI deciding", "min"], ["council_s", "Council review", "s"],
                ["approval_s", "Approval", "s"], ["placing_s", "Placing the order", "s"], ["fill_s", "Order filled", "s"], ["hold_min", "Held for", "held"]];
 const stepTimes = r => STEPS.filter(([k]) => r[k] != null).map(([k, label, u]) =>
-  [label, u === "min" ? num(r[k] / 60, 1) + " min" : u === "held" ? num(r[k], 0) + " min" : num(r[k], r[k] < 10 ? 1 : 0) + " s"]);
+  [label, u === "min" && r[k] >= 60 ? num(r[k] / 60, 1) + " min" : u === "held" ? num(r[k], 0) + " min" : num(r[k], r[k] < 10 ? 1 : 0) + " s"]);  // under a minute shows in seconds
 
 // ---- Scorecard (ratings and performance) ---------------------------------------------------------------------
 function ratingsTab() {
@@ -877,12 +878,14 @@ function ratingsTab() {
   const tl = ds("timeline");
   if (tl.length) {
     const avg = k => tl.reduce((a, r) => a + (r[k] || 0), 0) / tl.length;
-    const auto = tl.filter(r => r.approval === "auto").length;
+    const auto = tl.filter(r => r.approval === "auto").length, cost = tl.filter(r => r.fill_cost_r != null);
     h += card("Time per trade, on average", stepTimes(Object.fromEntries(STEPS.map(([k]) => [k, avg(k)])))
-      .map(([k, x]) => row(k, k === "Approval" ? `${auto} of ${tl.length} approved automatically` : "", x)).join(""), `<span class="lbl">${tl.length} trades</span>`);
+      .map(([k, x]) => row(k, k === "Approval" ? `${auto} of ${tl.length} approved automatically` : "", x)).join("")
+      + (cost.length ? row("Cost of entering late", "fill vs planned entry, share of the risk", `${num(cost.reduce((a, r) => a + r.fill_cost_r, 0) / cost.length * 100, 0)}%`) : ""),
+      `<span class="lbl">${nTrades(tl.length)}</span>`);
   } else h += card("Time per trade, on average", note("No finished trades yet. Each trade's steps appear after the evening update."));
   const bs = ds("by_setup");
-  if (bs.length) h += card("By setup", topN("setup", bs.map(r => row(esc(r.setup), `${POOL[r.pool] || r.pool}, ${r.trades} trades, ${num(r.win_pct, 0)}% won`, srs(r.net_rs), cls(r.net_rs)))));
+  if (bs.length) h += card("By setup", topN("setup", bs.map(r => row(esc(r.setup), `${POOL[r.pool] || r.pool}, ${nTrades(r.trades)}, ${num(r.win_pct, 0)}% won`, srs(r.net_rs), cls(r.net_rs)))));
   return h || card("", note("No rated trades yet."));
 }
 
@@ -982,10 +985,18 @@ async function load() {
   const sp = document.getElementById("splash");
   if (sp) setTimeout(() => { sp.classList.add("gone"); setTimeout(() => sp.remove(), 400); }, Math.max(0, 2000 - performance.now()));
   try { sessionStorage.setItem("upx-opened", "1"); } catch (e) { /* private mode */ }
+  await loadStocks();
+}
+// The stock list (search, Explore) loads once; a failed download is tried again on the next refresh or tab switch.
+let stocksLoading = false;
+async function loadStocks() {
+  if (S.stocks || stocksLoading) return;
+  stocksLoading = true;
   try {
     const r = await fetch("data/stocks.json");
     if (r.ok) { const s = await r.json(); s.bySym = Object.fromEntries(s.stocks.map(x => [x.s, x])); S.stocks = s; render(); }
-  } catch (e) { /* search and links wait for the next load */ }
+  } catch (e) { /* tried again on the next refresh or tab switch */ }
+  stocksLoading = false;
 }
 async function loadLive() {
   try {
@@ -1096,7 +1107,7 @@ document.addEventListener("click", e => { if (e.target.closest("#stories")) open
     if (y0 == null) return; y0 = null;
     if (dy / 2 < PULL * 0.8) { ptr.style.transition = "transform .2s, opacity .2s"; show(0, 0); setTimeout(() => ptr.style.transition = "", 200); return; }
     busy = true; ptr.classList.add("spin"); show(PULL * 0.8, 1);
-    await fetchDesk(); render();
+    await fetchDesk(); render(); loadStocks();
     ptr.classList.remove("spin"); ptr.style.transition = "transform .2s, opacity .2s"; show(0, 0);
     setTimeout(() => { ptr.style.transition = ""; busy = false; }, 200);
   });

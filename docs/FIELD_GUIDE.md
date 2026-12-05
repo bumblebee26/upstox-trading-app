@@ -51,7 +51,7 @@ GitHub's own schedules can run hours late. 18 schedules in all.
 | **12:27** | **Afternoon session: trades until 15:10, then square-off and the day report** |
 | 15:50 | Swing and long-term pools: fill yesterday's decisions, fire stops, decide |
 | 16:10 | Shadows: every rule strategy on the day's data |
-| 16:55 | Lakehouse trading load (switched on at go-live) |
+| 16:55 | Lakehouse trading load |
 | 17:10 | Evening stories |
 | 19:30 | NSE evening files |
 | 20:05 | Lakehouse full load, price forecasts, app data, watchlist |
@@ -109,7 +109,7 @@ chair gives the final plan.
 
 | Place | What is there |
 |---|---|
-| State bucket `upx-state-…` | `state/` ledgers and settings · `journal/` every event · `shadows/` · `brief/` briefs and watchlist · `feed/` every Telegram message · `history/` minute history · `rehearsal/` rehearsal copies until go-live |
+| State bucket `upx-state-…` | `state/` ledgers and settings · `journal/` every event · `shadows/` · `brief/` briefs and watchlist · `feed/` every Telegram message · `history/` minute history · `rehearsal/` copies, only in a rehearsal |
 | Databricks catalog `upx` | 3 pipelines (trading, shadows, market): bronze (raw) → silver (clean) → gold (views for the app and dashboard), plus `gold.watchlist` and `gold.forecasts`. Free Edition: one pipeline at a time |
 | App bucket `upx-app-…` | `app/index.html` (the whole app) · `app/data/desk.json` nightly · `app/data/live.json` every 10 minutes · `app/data/stories.json` · served by the `app_web` Lambda URL |
 | SSM `/upx/` | Tokens and keys (the owner adds secrets; never in chat or code) |
@@ -136,16 +136,17 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
 1. **Merges.** Claude opens a pull request with tests and, for screen changes, light and dark screenshots. Nothing
    merges until the owner says "merge".
 2. **Terraform.** After a merge, the Terraform workflow waits for the owner's approval on the `infra` environment.
-3. **Telegram.** YES/NO on proposals, 👍/👎 to rate them, EXIT to close, ℹ️ for full reasons. `/ledger`, `/pause`,
-   `/resume` and `/auto` work at any time through the responder Lambda.
+3. **Telegram.** YES/NO on proposals, 👍/👎 to rate them, EXIT to close, ℹ️ for full reasons. `/ledger`, `/exit`,
+   `/pause`, `/stop`, `/resume`, `/auto` and `/help` work at any time (the menu shows on "/"); see
+   [TELEGRAM.md](TELEGRAM.md).
 4. **Failure alerts.** A stopped session or pool sends a Telegram line with the reason, for example Claude's usage
    limit and when it resets (IST).
 5. **Claude's usage.** The trader, the pools' council and the stories share the owner's subscription and its 5-hour
    limit. Keep heavy Claude work (councils, repo maps) out of 09:00–15:30.
-6. **Fresh start (Mon 7 Dec).** Actions › Fresh start (one-off): first "list", then "yes". It archives rehearsal
-   and test state to `archive/<day>/` and resets every ledger.
-7. **Go-live.** One pull request removes the rehearsal switches and turns on the 13:05 and 16:55 lakehouse loads and
-   the guardian.
+6. **Go-live (merged 5 Dec, live Mon 7 Dec).** The rehearsal switches are off; the 13:05 and 16:55 lakehouse loads
+   and the guardian are on.
+7. **Fresh start (the weekend before 7 Dec).** Actions › Fresh start (one-off): first "list", then "yes". It
+   archives rehearsal and test state to `archive/<day>/` and resets every ledger.
 8. **Reviews** (mid-Dec, 18 Dec, then monthly): a clean-up list, the docs, and this field guide.
 
 ## 9. Safety rails
@@ -155,5 +156,5 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
 | Dummy money only | No broker, bank or demat link; the Upstox token is read-only |
 | Stops never widen | The risk gate raises an error on any wider stop |
 | Isolation | Only `upx-` resources; `scripts/check_isolation.py` in CI fails on any old-repo resource |
-| Rehearsal until 7 Dec | Real AI and prices; every write goes under `rehearsal/`; Telegram kept in a log |
+| Rehearsal switch | `UPX_REHEARSAL` on a workflow: real AI and prices, every write under `rehearsal/`, Telegram kept in a log |
 | Free plans | AWS free plan, Databricks Free Edition, public GitHub repo |

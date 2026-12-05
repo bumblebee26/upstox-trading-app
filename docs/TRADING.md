@@ -36,7 +36,8 @@ with a different stop just to get past a limit.
 2. **Facts.** `get_facts` builds a packet: candles at 1, 5 and 15 minutes and daily, every indicator and pattern
    in the catalog, levels, volume, sector and index, news and filings, flows, costs, and the pool's own record
    (`trader/facts.py`).
-3. **Review.** `review_trade` with entry, stop, target and reasons. The risk gate checks every limit and the costs,
+3. **Review.** `review_trade` with the setup's name (one of the playbook's 12, `engine.SETUPS`; anything else is
+   refused, so results and the base rate group by setup), entry, stop, target and reasons. The risk gate checks every limit and the costs,
    including half the bid/ask spread seen now. The quick council then scores it: a skeptic and a tape reader
    (Claude Sonnet, who see only the facts, never the AI's reasons) and a base rate worked out by code
    (`trader/council.py`). Their scores are logged; the AI makes the call.
@@ -85,7 +86,9 @@ A hand-started Pools run with "decide now" ticked makes a pool decide on any tra
 - The shadows' results and the backtest.
 - The morning brief and watchlist go to the agents only from the 18 Dec review.
 
-## 6. Modes until go-live
+## 6. Live paper trading and rehearsals
 
-Until the fresh start (Mon 7 Dec), every session and pool runs as a **rehearsal**: live data and the real AI, but
-every write goes under `rehearsal/` in the state bucket and Telegram is kept in a log. See `docs/OPERATIONS.md`.
+From Mon 7 Dec every session and pool trades **live on paper**: the real AI, live prices, dummy money, every
+message to Telegram (commands in `docs/TELEGRAM.md`). Auto mode is on by default (`/auto off` makes each trade wait
+for your YES). From 2 to 4 Dec they ran as **rehearsals**; setting `UPX_REHEARSAL` on a workflow runs one again,
+with every write under `rehearsal/` and Telegram kept in a log. See `docs/OPERATIONS.md`.

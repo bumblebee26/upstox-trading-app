@@ -23,6 +23,11 @@ REVIEW_EXPIRY_MIN = 10  # a review older than this must be done again before pla
 STALE_MIN = 15          # no new entry when the stock's last 1-minute candle is older than this
 BREAKER_PCT = 12.0      # no new entry once the pool is this far below its best balance (until /resume)
 SQUARE_OFF = (15, 10)
+# The playbook's setups (.claude/skills/intraday-playbook/SKILL.md). review_trade takes only these names, so the
+# results "by setup" and the council's base rate group trades instead of giving each its own line.
+SETUPS = ("Opening range breakout", "VWAP reclaim", "VWAP loss", "Previous day high break", "Previous day low break",
+          "Gap and go", "Gap fade", "First pullback", "Inside bar breakout", "NR7 breakout", "Level reaction",
+          "Mean reversion")
 APPROVAL_WAIT_SEC = 180
 
 
@@ -294,7 +299,10 @@ class Engine:
                            buttons=[[("👍", f"rate:{review_id}:up"), ("👎", f"rate:{review_id}:down")],
                                     [("EXIT", f"exit:{r['symbol']}"), ("ℹ️ Full reasons", f"info:{review_id}")]])
         timeline.update(filled_at=self.now().isoformat(timespec="seconds"),
-                        fill_s=_secs(placed_at, self.now()) - (timeline["approval_s"] or 0))
+                        fill_s=_secs(placed_at, self.now()) - (timeline["approval_s"] or 0),
+                        # What entering late cost, as a share of the risk reviewed (entry to the first stop):
+                        # 0.5 means the fill used up half the risk before the trade could move. Same sign for shorts.
+                        fill_cost_r=round((fill - r["entry"]) / (r["entry"] - r["stop"]), 3))
         self.state["positions"][r["symbol"]].update(setup=r["setup"], review_id=review_id, msg_id=mid,
                                                     key=r["key"], invalid_if=r["invalid_if"], timeline=timeline)
         self.state["msg_index"][str(mid)] = review_id
@@ -441,8 +449,8 @@ class Engine:
             self.tg.send(messages.ledger(self.state))
         elif cmd == "/exit" and rest:
             self.exit_position(rest[0].upper(), why="you asked", reason="owner_exit")
-        else:
-            self.tg.send("/ledger · /exit SYMBOL · /pause · /resume · /stop · /auto on|off")
+        else:  # /help, /start, or anything unknown
+            self.tg.send(telegram.help_text())
 
     def _button(self, u):
         kind, _, rest = u["data"].partition(":")
@@ -506,6 +514,11 @@ def _half_spread(quote):
 
 def _secs(a, b):
     return round((b - a).total_seconds(), 1)
+
+
+def setup_name(text):
+    """The playbook's name for a setup, matched ignoring case and spaces at the ends; None if it isn't one."""
+    return next((n for n in SETUPS if n.lower() == (text or "").strip().lower()), None)
 
 
 def heartbeat_age_min(store, now):

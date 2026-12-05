@@ -27,7 +27,7 @@ COLUMNS = {
     "shadow_rules": "shadow family name rule",
     "shadow_values": "day shadow kind capital value gain_rs gain_pct holdings closed_trades",
     "timeline": "trade_date pool symbol review_id net_rs facts_s ai_decide_s council_s approval approval_s placing_s fill_s "
-                "hold_min total_min",
+                "fill_cost_r hold_min total_min",
     "trades": "trade_date pool symbol qty exit_price net_rs charges_rs exit_reason review_id setup rating won",
     "trading_daily": "day pool trades wins net_rs charges_rs balance",
     "your_calls": "pool rating trades won net_rs call_right_pct",

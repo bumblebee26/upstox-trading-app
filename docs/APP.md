@@ -96,7 +96,9 @@ is not in the data, or if it tells the reader what to buy or sell. If Claude fai
 instead. Everything lands in `app/data/stories.json`.
 
 Each intraday trade's details show its own step times (facts, AI, council, approval, placing, fill, held) once
-the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet".
+the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet",
+plus "Cost of entering late": how far the fill landed from the planned entry, as a share of the risk to the first
+stop (`fill_cost_r`, saved with each fill). It is the input for the mid-Dec review's entry-tolerance question.
 
 A card whose data does not exist yet stays hidden (no empty boxes), except Time per trade (see above). Where the cards get their data:
 
@@ -118,7 +120,7 @@ A card whose data does not exist yet stays hidden (no empty boxes), except Time 
 | Decisions | On each pool's page, in Today's trades: every row (closed, skipped, passed, not approved, bought, sold) opens on tap to its time, setup, side, quantity, price, entry/stop/target, reward ÷ risk, AI and council YES %, result, the decision's time and price next to the fill's (decided → filled) and how the fill was priced, and the full why and reason. Desk no longer has a Decisions card |
 | Markets charts | One card, ‹ Close to home › then ‹ World vs India ›. Close to home shows one series at a time (Nifty, Sensex, Gold, Silver, USD, ACN buttons) in its own units: Nifty and Sensex from the World vs India history (Upstox); gold, silver, USD/INR and Accenture from five years of Yahoo daily closes (`appdata/markets.py` `close_to_home`, data file `home`), gold and silver turned into ₹ per gram / per kg with that day's USD/INR and lined up with today's IBJA rate. A series that fails keeps its last copy. USD/INR and Accenture tiles show their own day |
 | Header dots | Three dots of one size: India VIX (coloured by level: under 15 calm green, 15-20 normal yellow-green, 20-25 nervous amber, over 25 fearful red; the live value in market hours), the mode (Paper money green, Rehearsal amber, Live blue in market hours) and the theme. Tap the VIX or mode dot for its details in its colour; a tap anywhere else closes them. The levels match O1 in `docs/STRATEGIES.md` (a test checks) |
-| Rehearsal (until go-live) | The mode dot says "Rehearsal" instead of "Paper money": every pool page shows the rehearsals' ledgers, trades and forecasts (`UPX_SHOW_REHEARSAL`) |
+| Rehearsal | Only when `UPX_SHOW_REHEARSAL` is set on the live and lakehouse jobs: the mode dot says "Rehearsal" instead of "Paper money" and every pool page shows the rehearsals' ledgers, trades and forecasts. Off from go-live (7 Dec) |
 | Open now (Intraday) | The live file: each open intraday position at its live price, with its profit or loss so far |
 | Forecasts (Intraday, Swing and Long-term) | `appdata/forecast.py` at 20:05 IST: a Databricks `ai_forecast` (version 2, 80% band) for each AI proposal and holding and the ★ best shadow's picks; the first row's chart is open; tap a row for its chart (price, the forecast made when it was proposed, the latest one, the band, stop and target). An AI intraday trade gets its forecast live, within about 10 minutes of being decided (never before your YES/NO), with one Telegram line; the 20:05 run fills in its actual prices |
 | Shadows (Stocks) | The dashboard's Shadows page as four cards: the latest scoreboard (`shadow_board.sql`; ‹ All / Intraday / Swing / Long-term ›, best net first, tap for per trade, luck line and the rule), swing and long-term values (`shadow_values.sql`; tap for value day by day), intraday shadows by day (`shadow_intraday.sql`; tap a day for each shadow) and what each shadow does (‹ family ›). Rules are spelled out from `docs/STRATEGIES.md` by `shadows/rules.py` (in the data file as `rules`) |

@@ -19,6 +19,26 @@ TOKEN_PARAM = os.environ.get("UPX_TELEGRAM_TOKEN_PARAM", "/upx/telegram-bot-toke
 CHAT_PARAM = "/upx/telegram-chat-id"
 
 
+# The bot's command menu (Telegram shows it on "/"), in the order shown. trader/engine.py answers each one.
+COMMANDS = [
+    ("ledger", "Intraday pool: balance, today's P&L and trades, open positions"),
+    ("exit", "Close an intraday position now, e.g. /exit TCS"),
+    ("pause", "No new intraday entries until /resume; open positions are still managed"),
+    ("stop", "Kill switch: no new intraday entries until /resume"),
+    ("resume", "Allow new intraday entries again"),
+    ("auto", "/auto on: the AI places trades itself; /auto off: each trade waits for your YES"),
+    ("help", "All commands"),
+]
+
+
+def help_text():
+    return "\n".join(f"/{name} – {what}" for name, what in COMMANDS)
+
+
+def set_commands():
+    _api("setMyCommands", commands=[{"command": c, "description": d} for c, d in COMMANDS])
+
+
 def _chat_id():
     return ssm.get(CHAT_PARAM)
 

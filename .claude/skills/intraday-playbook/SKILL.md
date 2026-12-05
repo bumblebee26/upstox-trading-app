@@ -38,6 +38,10 @@ fine; a forced trade is not. Protect the day first: one good trade beats five av
   control, round numbers, 52-week high/low. A level is stronger when several line up.
 - **Mean reversion**: RSI(2) under 5 or over 95 at a level, with the daily trend in your favour. Smaller target.
 
+In `review_trade`, `setup` must be exactly one of these names; put the details (levels, volume, strength) in `pros`:
+Opening range breakout · VWAP reclaim · VWAP loss · Previous day high break · Previous day low break · Gap and go ·
+Gap fade · First pullback · Inside bar breakout · NR7 breakout · Level reaction · Mean reversion
+
 ## Reading candles and charts
 - Reversal candles (hammer, shooting star, engulfing, harami, stars, tweezers) matter only **at a level and after
   a move**. In the middle of a range they are noise.

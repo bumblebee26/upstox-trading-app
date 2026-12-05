@@ -38,6 +38,12 @@ class ResponderTest(Base):
         self.assertIn("skipped", self.run_at(12, 30))  # sessions hand over around 12:25-12:27
         self.assertFalse(self.state()["paused"])
 
+    def test_sets_the_command_menu_once_even_while_a_session_runs(self):
+        responder._menu_set = False
+        self.run_at(10, 5)
+        self.run_at(20, 0)
+        self.assertEqual(self.tg.menus, 1)
+
     def test_answers_when_no_session_runs(self):
         self.tg.updates = [{"kind": "command", "text": "/pause"}]
         before = self.state()["tg_offset"]

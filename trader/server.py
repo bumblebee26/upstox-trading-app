@@ -95,8 +95,12 @@ def review_trade(symbol: str, side: str, setup: str, entry: float, stop: float, 
                  cons: str, agent_yes_pct: int, invalid_if: str) -> dict:
     """Check a trade idea: the risk gate (size from your stop, every limit) and then the quick council
     (skeptic, tape reader, base rate; they see the facts, not your reasons). Returns review_id, qty, risk
-    and the council's view, or the reason it is blocked. Then decide with place_trade or skip_trade."""
-    return _safe(_e().review_trade, symbol.upper(), side, setup, entry, stop, target, pros, cons, agent_yes_pct,
+    and the council's view, or the reason it is blocked. Then decide with place_trade or skip_trade.
+    setup: exactly one of the playbook's setup names (engine.SETUPS); details go in pros."""
+    name = engine.setup_name(setup)
+    if name is None:
+        return {"allowed": False, "reason": "setup must be one of: " + ", ".join(engine.SETUPS)}
+    return _safe(_e().review_trade, symbol.upper(), side, name, entry, stop, target, pros, cons, agent_yes_pct,
                  invalid_if)
 
 

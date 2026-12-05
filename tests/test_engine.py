@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 
 from core import journal, storage
-from trader import engine
+from trader import engine, telegram
 
 DAY = "2026-12-14"
 
@@ -58,7 +58,10 @@ class FakeUx:
 
 class FakeTg:
     def __init__(self):
-        self.sent, self.edits, self.updates, self.next_id = [], [], [], 100
+        self.sent, self.edits, self.updates, self.next_id, self.menus = [], [], [], 100, 0
+
+    def set_commands(self):
+        self.menus += 1
 
     def send(self, text, buttons=None, reply_to=None, now_ist=None):
         self.next_id += 1
@@ -212,6 +215,9 @@ class EngineTest(unittest.TestCase):
         self.assertEqual((t["hold_min"], t["total_min"]), (37, 40))
         self.assertIn("facts_s", t)
         self.assertEqual(self.events("fill")[-1]["timeline"]["placing_s"], 60)
+        fill = self.events("fill")[-1]["price"]          # what entering late cost, as a share of the reviewed risk
+        self.assertAlmostEqual(t["fill_cost_r"], round((fill - 500.0) / (500.0 - 495.0), 3))
+        self.assertGreater(t["fill_cost_r"], 0)
 
     def test_a_pass_records_how_long_the_ai_spent_on_the_stock(self):
         self.clock.t = datetime(2026, 12, 14, 10, 0)
@@ -256,6 +262,21 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(self.e.state["paused"])
         self.assertNotIn("ABC", self.e.state["positions"])
         self.assertEqual(self.events("rating")[0]["rating"], "up")
+
+    def test_setup_names_come_from_the_playbook(self):
+        self.assertEqual(engine.setup_name("  vwap RECLAIM "), "VWAP reclaim")
+        self.assertEqual(engine.setup_name("Opening range breakout"), "Opening range breakout")
+        self.assertIsNone(engine.setup_name("Breakout above 30-min range high (524.6) with volume"))
+        playbook = open(".claude/skills/intraday-playbook/SKILL.md").read()
+        for name in engine.SETUPS:
+            self.assertIn(name, playbook)
+
+    def test_help_lists_every_command_in_the_menu(self):
+        for text in ("/help", "/start", "/nonsense"):
+            self.tg.updates = [{"kind": "command", "text": text}]
+            self.e.handle_updates()
+            for name, _ in telegram.COMMANDS:
+                self.assertIn(f"/{name}", self.tg.sent[-1]["text"], text)
 
     def test_human_mode_waits_for_yes(self):
         self.e.state["auto"] = False
