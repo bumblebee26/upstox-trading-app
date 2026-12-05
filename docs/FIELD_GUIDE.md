@@ -45,7 +45,7 @@ GitHub's own schedules can run hours late. 18 schedules in all.
 | 00:00–08:30 | Minute-history backfill window (finished 3 Dec; now ends at once) |
 | 08:40 | Morning brief to Telegram: market, overnight, today, stocks to watch, read |
 | 08:45 | Morning stories, written by Claude (Sonnet) |
-| 08:50 | App data rebuilt from the lakehouse |
+| 08:50 | App data rebuilt from the lakehouse (also Saturday, for Friday's US close) |
 | **08:58** | **Morning trading session: the AI trades intraday until the 12:25 candle** |
 | 09:05–15:55 | Live app file and live forecasts, every 10 minutes |
 | **12:27** | **Afternoon session: trades until 15:10, then square-off and the day report** |
