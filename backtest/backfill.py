@@ -28,11 +28,11 @@ FIRST_YEAR = 2022
 DAILY_FROM = date(2020, 1, 1)
 LONGEST = timedelta(hours=5, minutes=30)
 # When it may run, India time, by weekday (Mon=0): clear of the brief (08:40), app update (08:50), sessions
-# (08:58-15:15), live job, pools (15:50), shadows (16:10), lakehouse and forecasts (20:05), and the Saturday
-# long-term pool (10:15).
+# (08:58-15:15), live job, pools (15:50), shadows (16:10), lakehouse and forecasts (20:05), and on Saturday the
+# app update (08:50) and the long-term pool (10:15).
 WEEKDAY = (("00:00", "08:30"), ("18:30", "19:55"), ("20:30", "24:00"))
 WINDOWS = {0: WEEKDAY, 1: WEEKDAY, 2: WEEKDAY, 3: WEEKDAY, 4: WEEKDAY,
-           5: (("00:00", "10:00"), ("11:00", "24:00")), 6: (("00:00", "24:00"),)}
+           5: (("00:00", "08:30"), ("11:00", "24:00")), 6: (("00:00", "24:00"),)}
 
 
 def pack(rows, through):

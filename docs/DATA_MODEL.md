@@ -58,14 +58,14 @@ The history volume `/Volumes/upx/bronze/history/` holds the old lakehouse's NSE 
 27 Nov 2026 and loaded by `upx-market`.
 
 **Times:** all three pipelines at 20:05 IST; `upx-trading` also at 13:05 and 16:55 once trading is live. The
-08:50 start only rebuilds the app's data.
+08:50 start (Monday to Saturday) only rebuilds the app's data; the Saturday one picks up Friday's US close.
 
 ## 3. App bucket `upx-app-<account>` (`appdata/`)
 
 | File | What | Written | By |
 |---|---|---|---|
 | `app/index.html` (+ icon, manifest) | The whole phone app | each Terraform apply | `infra/aws/app.tf` |
-| `app/data/desk.json` | Every dataset the app shows (one per `appdata/queries/*.sql`), market values, pools, Close to home, World vs India, today's feed | 08:50 and 20:05 | `appdata/export.py` |
+| `app/data/desk.json` | Every dataset the app shows (one per `appdata/queries/*.sql`), market values, pools, Close to home, World vs India, today's feed | 08:50 (Mon–Sat), 13:05, 16:55 and 20:05 | `appdata/export.py` |
 | `app/data/live.json` | Index values, the intraday pool, today's events and feed | every 10 min, 09:05–15:55 | `appdata/live.py` |
 | `app/data/stocks.json` | Every NSE stock for Explore and search | once a day | `appdata/export.py` |
 | `app/data/stories.json` | Today's stories and the latest reviews | 08:45, 17:10, Saturday 11:00 | `appdata/stories.py` |
