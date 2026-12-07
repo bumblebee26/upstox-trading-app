@@ -45,10 +45,16 @@ class ExitTest(unittest.TestCase):
         t = self.trade(candles)
         self.assertEqual(t["exit"], round(97 * 0.9995, 2))
 
-    def test_square_off_at_1510(self):
+    def test_a_stock_whose_trading_stopped_early_closes_at_its_last_candle(self):
+        # Aug-Dec 2026: continuous trading in F&O stocks stopped at 15:15, so their minute history ends at 15:14.
+        candles = [m("10:00", 100, 100, 100, 100)] + [c for c in flat_after("10:01", 100.5) if c["ts"][11:16] < "15:15"]
+        t = self.trade(candles, exit_rule="X6")
+        self.assertEqual((t["exit_reason"], t["exit_time"][11:16]), ("close", "15:14"))
+
+    def test_square_off_at_1515(self):
         candles = [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 100.5)
         t = self.trade(candles, exit_rule="X6")
-        self.assertEqual((t["exit_reason"], t["exit_time"][11:16]), ("square_off", "15:10"))
+        self.assertEqual((t["exit_reason"], t["exit_time"][11:16]), ("square_off", "15:15"))
 
     def test_trailing_stop_locks_gains(self):
         up = [m(f"10:{i:02d}", 100 + i * 0.5, 100 + i * 0.5 + 0.2, 100 + i * 0.5 - 0.1, 100 + i * 0.5 + 0.1)

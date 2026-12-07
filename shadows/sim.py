@@ -2,7 +2,7 @@
 
 Rules (docs/STRATEGIES.md section 1): fill at the next 1-minute open after the 5-minute signal plus 0.05%
 slippage; stops checked on every 1-minute candle (stop first if a candle touches stop and target); exits other
-than a target are slipped too; everything closes at the 15:10 open; ₹400 risk a trade on a ₹40,000 pool, at
+than a target are slipped too; everything closes at the 15:15 open (or the last close, if a stock's trading stopped before); ₹400 risk a trade on a ₹40,000 pool, at
 most 30% of the pool as margin (5x), 5 open and 10 trades a day, one entry per stock; Upstox charges.
 
 shortcut: shadows ignore the daily loss limit and cool-off of the real gate; they compare entries and exits,
@@ -18,7 +18,7 @@ MAX_OPEN = 5
 MAX_TRADES = 10
 SLIPPAGE = 0.0005
 MAX_COST_SHARE_PCT = 30.0  # the real pool's gate (trader/risk.py); recorded per trade here, not applied
-SQUARE_OFF = "15:10"
+SQUARE_OFF = "15:15"
 TIME_STOP_MIN = 60
 
 

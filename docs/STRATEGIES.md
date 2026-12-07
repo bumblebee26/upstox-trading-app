@@ -15,7 +15,7 @@ Status: **built** = in code; **PR n** = planned in that pull request.
   and 10 trades a day per strategy, one entry per stock per strategy per day.
 - Signals are judged on **5-minute closes** from 09:30 to 14:30. The fill is the **next 1-minute open** plus
   0.05% slippage. Stops are checked on every 1-minute candle; if one candle touches both the stop and the
-  target, the stop counts (the cautious reading). Everything still open closes at the 15:10 1-minute open.
+  target, the stop counts (the cautious reading). Everything still open closes at the 15:15 1-minute open (or the last close, if a stock's trading stopped earlier).
 - Costs: Upstox's own charges for each order (the same as the real pools). R:R at least 1.5 where a target exists.
 - Each trade also records its costs (charges + 2 x slippage) as a share of its risk and whether the real pool's
   cost gate (at most 30%) would take it (`cost_share_pct`, `gate_ok`). The shadows still trade either way, so the
@@ -64,7 +64,7 @@ Status: **built** = in code; **PR n** = planned in that pull request.
 | X3 | No target; from +1R the stop trails 1R behind the best price |
 | X4 | Stop to breakeven at +1R, target 2R |
 | X5 | Time stop: out after 60 minutes if the target isn't hit |
-| X6 | Stop only, held to 15:10 |
+| X6 | Stop only, held to 15:15 |
 | X7 | Out on the first 5-minute close back through VWAP |
 
 Exit variants X2-X7 run on the four core entries E02, E04, E05, E09 (24 variants).

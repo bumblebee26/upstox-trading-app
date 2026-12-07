@@ -246,9 +246,12 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(engine.heartbeat_age_min(self.store, self.clock()), 0)
         self.assertIsNone(engine.heartbeat_age_min(storage.Local(tempfile.mkdtemp()), self.clock()))
 
-    def test_square_off_at_1510(self):
+    def test_square_off_at_1515(self):
         self.e.place_trade(self.review()["review_id"], why="-")
-        self.clock.t = self.clock.t.replace(hour=15, minute=10)
+        self.clock.t = self.clock.t.replace(hour=15, minute=14)
+        self.e.monitor_once()
+        self.assertEqual(self.events("exit"), [])  # NSE trades to 15:30; Upstox squares off intraday at 15:20
+        self.clock.t = self.clock.t.replace(hour=15, minute=15)
         self.e.monitor_once()
         self.assertEqual(self.events("exit")[0]["reason"], "square_off")
 
@@ -336,7 +339,7 @@ class EngineTest(unittest.TestCase):
 
     def test_report_squares_off_anything_still_open(self):
         self.e.place_trade(self.review()["review_id"], why="-")
-        self.clock.t = self.clock.t.replace(hour=15, minute=11)
+        self.clock.t = self.clock.t.replace(hour=15, minute=16)
         out = self.e.report()
         self.assertEqual(self.e.state["positions"], {})
         self.assertTrue(out["reconciled"])

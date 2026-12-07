@@ -16,7 +16,7 @@ also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for
 |---|---|
 | `/ledger` | Intraday balance, today's P&L after charges, today's trades, and each open position with its stop |
 | `/exit SYMBOL` | Closes that intraday position now, at the next price, e.g. `/exit TCS` |
-| `/pause` | No new intraday entries until `/resume`. Open positions are still managed (stops, trailing, 15:10 square-off) |
+| `/pause` | No new intraday entries until `/resume`. Open positions are still managed (stops, trailing, 15:15 square-off) |
 | `/stop` | The kill switch: no new intraday entries until `/resume`. Today it acts the same as `/pause` |
 | `/resume` | New intraday entries allowed again. Also resets the drawdown brake's peak to today's balance |
 | `/auto on` | The AI places each trade itself once the risk gate allows it (the default) |

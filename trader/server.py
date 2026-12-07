@@ -140,13 +140,13 @@ def exit_position(symbol: str, why: str) -> dict:
 @mcp.tool()
 def wait_for_next_candle() -> dict:
     """Wait until 3 s after the next 5-minute candle closes. Meanwhile code checks stops every minute,
-    squares off at 15:10 and answers the owner on Telegram. Returns the account. One per cycle."""
+    squares off at 15:15 and answers the owner on Telegram. Returns the account. One per cycle."""
     return _safe(_e().wait_for_next_candle)
 
 
 @mcp.tool()
 def end_of_day_report() -> dict:
-    """After 15:10: send the day report and check that the ledger and the journal agree within ₹1."""
+    """After 15:15: send the day report and check that the ledger and the journal agree within ₹1."""
     return _safe(_e().report)
 
 

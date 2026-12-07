@@ -5,7 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
-| 7 Dec | NSE's new closing auction (15:30–15:40, from 7 Dec): no change to the 15:10 square-off; the live app file runs to 15:55 for the auction close. The ☀️ line is sent once a day | `appdata/live.py`, `trader/engine.py` |
+| 7 Dec | NSE's new hours (closing auction 15:30–15:40) and Upstox's 15:20 intraday square-off: the pool squares off at 15:15 (was 15:10), the guardian closes from 15:17, shadows close at 15:15, the live app file runs to 15:55. Owner: apply now, not at a review. The ☀️ line is sent once a day | `trader/engine.py`, `lambdas/guardian.py`, `shadows/sim.py`, `appdata/live.py` |
 | 4 Dec | Live paper trading from Mon 7 Dec: rehearsal switches off, all pools reset by the fresh start, Claude trades with auto mode on (the default); 13:05 and 16:55 lakehouse loads and the guardian on | `trading-session.yml`, `pools.yml`, `infra/aws/kicker.tf`, `infra/aws/lambdas.tf` |
 | 4 Dec | Telegram command menu with only this repo's commands, plus `/help` | `trader/telegram.py` (`COMMANDS`), `docs/TELEGRAM.md` |
 | 4 Dec | The AI names each intraday trade's setup from the playbook's list (details go in its reasons). No fill-method shadow (council, 4 Dec): the old fill is unattainable; each fill instead saves what entering late cost as a share of the risk, for the mid-Dec review | `trader/engine.py` (`SETUPS`), `trader/server.py` |
@@ -29,7 +29,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 | 27 Nov | History kept as files, never tables: NSE bhavcopy, delivery and indices from 2019, US daily from Nov 2024 | `infra/databricks/main.tf` (history volume) |
 | 26 Nov | One repository replaces `paper-trader` and `stocks_lakehouse`, with Upstox as the data source; nothing shared with the old resources | `scripts/check_isolation.py` |
 | 26 Nov | The AI decides; code guards the money. All three real pools in auto mode on fresh ledgers (₹40,000, ₹60,000, ₹1,00,000) | `trader/risk.py` |
-| 26 Nov | Hard limits in code: 1% risk per intraday trade (VIX-scaled), 4R daily limit, 8R weekly brake, entry window 09:30–14:30, 15:10 square-off; the AI may never widen a stop | `trader/risk.py`, `docs/TRADING.md` |
+| 26 Nov | Hard limits in code: 1% risk per intraday trade (VIX-scaled), 4R daily limit, 8R weekly brake, entry window 09:30–14:30, 15:10 square-off (15:15 from 7 Dec); the AI may never widen a stop | `trader/risk.py`, `docs/TRADING.md` |
 | 26 Nov | About 60 intraday, 25 swing and 18 long-term shadow strategies, listed before any was built; NIFTYBEES as the benchmark, never as parking | `docs/STRATEGIES.md` |
 | 26 Nov | Price forecasts are for comparison only: nothing under `trader/` or `shadows/` reads them | `tests/test_forecast.py` |
 | 26 Nov | Stay on free plans: AWS free plan, Databricks Free Edition, public GitHub repo | `docs/SETUP.md` |

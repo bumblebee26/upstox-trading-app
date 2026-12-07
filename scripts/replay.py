@@ -17,9 +17,9 @@ Checks, each pass or fail in the report (tests/test_replay.py runs them in CI):
   trades       at least one trade was filled and closed (so the other checks are not passing on nothing)
   proposals    every proposal went through the risk gate and was journaled
   stops        every stop exit happened in a minute whose price touched the stop, at the stop or worse
-  square_off   nothing was open after 15:10, and every exit was by 15:11
+  square_off   nothing was open after 15:15, and every exit was by 15:16
   ledger       the ledger and the journal agree to the rupee
-  guardian     a session that "dies" at 11:00 leaves its positions to the AWS guardian, which closes them at 15:12
+  guardian     a session that "dies" at 11:00 leaves its positions to the AWS guardian, which closes them at 15:17
 """
 import gzip
 import json
@@ -251,7 +251,7 @@ def _session(data, day, folder, die_at=None):
         if die_at > clock():
             e.wait_until(die_at)
         return e, store, ux, tg, clock, done
-    e.wait_until(clock().replace(hour=15, minute=12))
+    e.wait_until(clock().replace(hour=15, minute=17))
     e.report()
     return e, store, ux, tg, clock, done
 
@@ -280,7 +280,7 @@ def run(day):
             if not (touched and worse):
                 bad.append(x["symbol"])
         checks["stops"] = not bad
-        checks["square_off"] = not e.state["positions"] and all(x["at"][11:16] <= "15:11" for x in exits)
+        checks["square_off"] = not e.state["positions"] and all(x["at"][11:16] <= "15:16" for x in exits)
         checks["ledger"] = bool(by("report")) and by("report")[-1]["reconciled"]
         lines += [f"Replay of {day}: " + ("the real AI's" if data["variant"] == "AI" else f"the {data['variant']} shadow's")
                   + f" first {len(done)} trades, through the real engine.",
@@ -301,12 +301,12 @@ def run(day):
         die = datetime.fromisoformat(f"{day}T11:00")
         e, store, ux, tg, clock, done = _session(data, day, folder, die_at=die)
         held = sorted(e.state["positions"])
-        clock.t = datetime.fromisoformat(f"{day}T15:12")
+        clock.t = datetime.fromisoformat(f"{day}T15:17")
         out = guardian.run(now=clock(), store=store, data_dir=folder, ux=ux, tg=tg,
                            charges=charges)
         after = storage.get_json(engine.STATE_KEY, store=store)["positions"]
         checks["guardian"] = out.get("closed", []) == held and not after
-        lines.append(f"Guardian: the session stopped at 11:00 holding {', '.join(held) or 'nothing'}; at 15:12 the "
+        lines.append(f"Guardian: the session stopped at 11:00 holding {', '.join(held) or 'nothing'}; at 15:17 the "
                      f"guardian closed {', '.join(out.get('closed', [])) or 'nothing'}.")
     lines.append("Checks: " + ", ".join(f"{k} {'pass' if v else 'FAIL'}" for k, v in checks.items()))
     return checks, "\n".join(lines)

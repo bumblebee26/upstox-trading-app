@@ -1,4 +1,4 @@
-# The AI trading session (paper money). Morning 09:00-12:25 and afternoon 12:27-15:15 IST, Mon-Fri.
+# The AI trading session (paper money). Morning 09:00-12:25 and afternoon 12:27-15:20 IST, Mon-Fri.
 # Started by the AWS kicker; the cron below is only a backup, run only if GitHub starts it on time (morning
 # 08:45-09:30, afternoon 12:15-13:00 IST). Each phase runs once a day (scripts/claim_session.py).
 name: Trading session

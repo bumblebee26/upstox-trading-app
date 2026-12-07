@@ -1,8 +1,8 @@
-"""AWS Lambda, every 5 minutes from 09:10 to 15:20 on weekdays: the safety net for the intraday session.
+"""AWS Lambda, every 5 minutes from 09:10 to 15:25 on weekdays: the safety net for the intraday session.
 
 - No session started by 09:10: one Telegram alert.
 - A session started but has been silent for 15 minutes (no heartbeat): one alert per silence.
-- From 15:12, if the session is silent and intraday positions are still open: close them on paper at the
+- From 15:17, if the session is silent and intraday positions are still open: close them on paper at the
   last price (reason guardian_square_off) and say so. Intraday positions never stay open overnight.
 A live session is never touched. Dummy money only.
 """
@@ -13,8 +13,8 @@ from core import costs, storage, upstox
 from trader import engine, telegram
 
 STALE_MIN = 15
-CLOSE_FROM = (15, 12)
-WATCH = ((9, 10), (15, 20))
+CLOSE_FROM = (15, 17)
+WATCH = ((9, 10), (15, 25))
 
 
 def run(now=None, store=None, data_dir=None, ux=upstox, tg=telegram, charges=costs.order):
@@ -22,7 +22,7 @@ def run(now=None, store=None, data_dir=None, ux=upstox, tg=telegram, charges=cos
     store = store or storage.backend()
     day = now.date().isoformat()
     if not WATCH[0] <= (now.hour, now.minute) <= WATCH[1]:
-        return {"skipped": "outside 09:10-15:20"}
+        return {"skipped": "outside 09:10-15:25"}
     if now.weekday() >= 5 or any(h.get("date") == day and h.get("holiday_type") == "TRADING_HOLIDAY"
                                  and "NSE" in (h.get("closed_exchanges") or []) for h in ux.holidays()):
         return {"skipped": "no trading today"}
@@ -56,7 +56,7 @@ def run(now=None, store=None, data_dir=None, ux=upstox, tg=telegram, charges=cos
     if seen.get("stale_since") != beat:
         since = f"since {beat[11:16]}" if beat[:10] == day else "today"
         tg.send(f"⚠️ The trading session looks stopped: no heartbeat {since}. Open positions are guarded by "
-                f"nothing until it restarts; the guardian closes them from 15:12. Check the Actions tab.")
+                f"nothing until it restarts; the guardian closes them from 15:17. Check the Actions tab.")
         seen["stale_since"] = beat
         storage.put_json(seen_key, seen, store=store)
     return {"alert": "session silent"}

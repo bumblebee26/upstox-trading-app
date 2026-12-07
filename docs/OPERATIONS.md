@@ -17,7 +17,7 @@ run hours late, so the workflows' cron lines are only backups, and they run only
 | 08:50 Mon–Sat | `upx-lakehouse-morning` | `lakehouse.yml` (no pipeline) → app data | `app/data/desk.json` |
 | 08:58 weekdays | `upx-morning-session` | `trading-session.yml` (morning) → Claude + `trader/server.py` | journal, ledger, Telegram |
 | 09:05–15:55, every 10 min | `upx-live` | `live.yml` → `appdata/live.py` | `app/data/live.json`, forecasts |
-| Every 5 min, 09:10–15:20 | guardian Lambda | `lambdas/guardian.py`: alerts on a session silent for 15 minutes; from 15:12 closes what a dead one left open | Telegram |
+| Every 5 min, 09:10–15:25 | guardian Lambda | `lambdas/guardian.py`: alerts on a session silent for 15 minutes; from 15:17 closes what a dead one left open | Telegram |
 | Every minute | responder Lambda | `lambdas/responder.py`: answers Telegram when no session is running | state, Telegram |
 | 12:27 weekdays | `upx-afternoon-session` | `trading-session.yml` (afternoon) | journal, ledger, Telegram |
 | 13:05 weekdays | `upx-lakehouse-midday` | `lakehouse.yml` (trading) | lakehouse |
