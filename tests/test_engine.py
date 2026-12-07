@@ -390,6 +390,12 @@ class EngineTest(unittest.TestCase):
         self.assertIn("ABC", again.state["positions"])
         self.assertEqual(again.state["trades_today"], 1)
 
+    def test_the_morning_line_is_sent_once_a_day(self):
+        again = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
+                              council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
+        again.start_day()  # the afternoon session
+        self.assertEqual(sum(m["text"].startswith("☀️") for m in self.tg.sent), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

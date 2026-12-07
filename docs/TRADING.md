@@ -86,6 +86,13 @@ A hand-started Pools run with "decide now" ticked makes a pool decide on any tra
 - The shadows' results and the backtest.
 - The morning brief and watchlist go to the agents only from the 18 Dec review.
 
+## 5a. NSE market hours (from 7 Dec 2026)
+
+Continuous trading runs 09:15–15:30 for every stock. For stocks with derivatives, a closing auction then runs
+15:30–15:40 and sets the official close by 15:45 (SEBI circular of 15 Oct 2026; from 3 Aug to 4 Dec the auction was
+15:15–15:35 and continuous trading in those stocks stopped at 15:15). The intraday pool squares off at 15:10, before
+either, and never trades in the auction. The live app file runs until 15:55 so it picks up the auction close.
+
 ## 6. Live paper trading and rehearsals
 
 From Mon 7 Dec every session and pool trades **live on paper**: the real AI, live prices, dummy money, every

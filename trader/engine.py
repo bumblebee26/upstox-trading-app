@@ -91,8 +91,9 @@ class Engine:
                 self.exit_position(sym, why="carried overnight; intraday positions close at the next start",
                                    reason="carried_over")
         self._save()
-        self.tg.send(f"☀️ {day:%a %d %b} · intraday {messages.inr(self.state['balance'])} · "
-                     f"risk {self.state['day_risk_pct']}% a trade (India VIX {vix if vix is not None else 'unknown'})")
+        if new:  # the afternoon session starts the same day again; the owner needs the line once
+            self.tg.send(f"☀️ {day:%a %d %b} · intraday {messages.inr(self.state['balance'])} · "
+                         f"risk {self.state['day_risk_pct']}% a trade (India VIX {vix if vix is not None else 'unknown'})")
         return ledger_view(self.state)
 
     # ---- market data -------------------------------------------------------------------------------------------

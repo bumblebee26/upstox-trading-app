@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 7 Dec | NSE's new closing auction (15:30–15:40, from 7 Dec): no change to the 15:10 square-off; the live app file runs to 15:55 for the auction close. The ☀️ line is sent once a day | `appdata/live.py`, `trader/engine.py` |
 | 4 Dec | Live paper trading from Mon 7 Dec: rehearsal switches off, all pools reset by the fresh start, Claude trades with auto mode on (the default); 13:05 and 16:55 lakehouse loads and the guardian on | `trading-session.yml`, `pools.yml`, `infra/aws/kicker.tf`, `infra/aws/lambdas.tf` |
 | 4 Dec | Telegram command menu with only this repo's commands, plus `/help` | `trader/telegram.py` (`COMMANDS`), `docs/TELEGRAM.md` |
 | 4 Dec | The AI names each intraday trade's setup from the playbook's list (details go in its reasons). No fill-method shadow (council, 4 Dec): the old fill is unattainable; each fill instead saves what entering late cost as a share of the risk, for the mid-Dec review | `trader/engine.py` (`SETUPS`), `trader/server.py` |

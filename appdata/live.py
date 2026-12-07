@@ -25,7 +25,8 @@ from core import storage, upstox
 from trader import messages, telegram
 
 IST = timezone(timedelta(hours=5, minutes=30))
-OPEN, CLOSE = time(9, 15), time(15, 35)
+# Until 15:55: from 7 Dec 2026 the NSE closing auction (F&O stocks) runs 15:30-15:40, with closing prices by 15:45.
+OPEN, CLOSE = time(9, 15), time(15, 55)
 LIVE = "app/data/live.json"
 DECIDED = {"fill", "skipped", "not_approved", "missed", "expired"}
 SHOWN = {"review", "fill", "exit", "skipped", "not_approved", "pass", "missed", "expired"}
