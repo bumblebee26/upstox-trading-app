@@ -75,7 +75,8 @@ class GuardianTest(Base):
         self.assertEqual(len([a for a in self.alerts() if "No trading session started" in a]), 1)
 
     def test_closes_positions_a_dead_session_left_open(self):
-        out = self.run_at(15, 12)
+        self.assertNotIn("closed", self.run_at(15, 12))  # 15:12: the session may still square off itself
+        out = self.run_at(15, 17)
         self.assertEqual(out["closed"], ["ABC"])
         self.assertEqual(self.state()["positions"], {})
         exits = [e for e in journal.read(DAY, base_dir=self.local) if e["event"] == "exit"]
@@ -84,8 +85,8 @@ class GuardianTest(Base):
         self.assertIn('"review"', mirrored)  # the earlier events survived the guardian's write
 
     def test_leaves_a_live_session_alone_and_skips_closed_days(self):
-        storage.put_json(engine.HEARTBEAT_KEY, {"at": "2026-12-14T15:10:00"}, store=self.store)
-        self.assertEqual(self.run_at(15, 12), {"ok": "session alive"})
+        storage.put_json(engine.HEARTBEAT_KEY, {"at": "2026-12-14T15:15:00"}, store=self.store)
+        self.assertEqual(self.run_at(15, 17), {"ok": "session alive"})
         self.assertIn("ABC", self.state()["positions"])
         self.assertIn("skipped", self.run_at(11, 0, day=19))  # Saturday
         self.assertIn("skipped", self.run_at(9, 5, day=15))   # before 09:10 a session may still be starting

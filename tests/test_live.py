@@ -20,7 +20,8 @@ class MarketHoursTest(unittest.TestCase):
         self.assertTrue(live.in_market(NOW))
         self.assertTrue(live.in_market(NOW.replace(hour=9, minute=15)))
         self.assertFalse(live.in_market(NOW.replace(hour=9, minute=5)))
-        self.assertFalse(live.in_market(NOW.replace(hour=15, minute=45)))
+        self.assertTrue(live.in_market(NOW.replace(hour=15, minute=45)))  # the closing auction ends 15:40, prices by 15:45
+        self.assertFalse(live.in_market(NOW.replace(hour=16, minute=0)))
         self.assertFalse(live.in_market(NOW + timedelta(days=3)))  # Saturday
 
 

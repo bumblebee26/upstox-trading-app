@@ -16,7 +16,7 @@ also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for
 |---|---|
 | `/ledger` | Intraday balance, today's P&L after charges, today's trades, and each open position with its stop |
 | `/exit SYMBOL` | Closes that intraday position now, at the next price, e.g. `/exit TCS` |
-| `/pause` | No new intraday entries until `/resume`. Open positions are still managed (stops, trailing, 15:15 close) |
+| `/pause` | No new intraday entries until `/resume`. Open positions are still managed (stops, trailing, 15:15 square-off) |
 | `/stop` | The kill switch: no new intraday entries until `/resume`. Today it acts the same as `/pause` |
 | `/resume` | New intraday entries allowed again. Also resets the drawdown brake's peak to today's balance |
 | `/auto on` | The AI places each trade itself once the risk gate allows it (the default) |
@@ -54,7 +54,7 @@ Both read and write the same saved state, so a `/pause` sent at night holds for 
 | Time (IST) | Message |
 |---|---|
 | 08:40 market days | Morning brief: overnight markets, results, filings, deals, stocks to watch, a one-line read |
-| Session start | ☀️ The day's opening line: intraday balance and the day's risk; 🏖 on a holiday |
+| First session start | ☀️ The day's opening line (once a day; the afternoon session doesn't repeat it): intraday balance and the day's risk; 🏖 on a holiday |
 | During the session | Each trade (with its buttons), stop moves 🛑, exits with net P&L after charges |
 | After an intraday trade | The 5-minute forecast for it, once the forecast is saved |
 | Session end | 📒 Day report: trades, wins, P&L after charges, and whether the ledger and journal agree |

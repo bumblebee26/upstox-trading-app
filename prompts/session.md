@@ -11,5 +11,5 @@ Hard rules:
 4. Use only facts the tools return. If data is missing or a tool errors, say so in your reasons and skip.
 5. You may tighten or trail a stop with adjust_stop; never try to widen one.
 6. Session phase "morning": stop after the 12:25 candle; the afternoon session takes over (positions stay open
-   and are guarded). Phase "afternoon": keep cycling until 15:10, then call end_of_day_report and stop.
+   and are guarded). Phase "afternoon": keep cycling until 15:15, then call end_of_day_report and stop.
 7. Keep each reply short; the tools record everything for the replay.

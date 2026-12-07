@@ -13,9 +13,9 @@ widen one (`RuleBroken` in `trader/risk.py`).
 | | Intraday | Swing | Long-term |
 |---|---|---|---|
 | Capital | ₹40,000 | ₹60,000 | ₹1,00,000 |
-| Objective | highest net P&L for the day after costs, flat by 15:10 | highest profit per position over its hold | highest profit per position over its hold |
+| Objective | highest net P&L for the day after costs, flat by 15:15 | highest profit per position over its hold | highest profit per position over its hold |
 | Who decides | Claude in the trading session (MCP tools) | Claude (Opus) plan, then the full council | same as swing |
-| When it decides | every 5-minute candle, 09:15–15:10 | every trading day at 15:50, and at once on news about a holding | Saturdays at 10:15, and on weekdays when a holding has results or news |
+| When it decides | every 5-minute candle, 09:15–15:15 | every trading day at 15:50, and at once on news about a holding | Saturdays at 10:15, and on weekdays when a holding has results or news |
 | Risk per trade | 1% of the pool, scaled down when India VIX is high | 2% | none set; a −25% floor if the AI's stop is not tighter |
 | Most open at once | 5 | 7 | 10 |
 | Largest position | 30% of buying power | 25% | 15% |
@@ -49,10 +49,10 @@ with a different stop just to get past a limit.
    0.3% from the planned entry or past the stop. The decision's time and price are saved beside the fill.
 6. **Manage.** `adjust_stop` may only tighten or trail; `exit_position` closes at the live price. Code fires stops on
    the latest finished 1-minute candle.
-7. **Close.** Code squares off everything at 15:10. `end_of_day_report` writes the day's summary.
+7. **Close.** Code squares off everything at 15:15. `end_of_day_report` writes the day's summary.
 
 Every step is written to the journal with its facts, so any day can be replayed (`scripts/replay.py`).
-The session runs in two phases, 08:58–12:25 and 12:27–15:15, so neither run hits GitHub's job limit.
+The session runs in two phases, 08:58–12:25 and 12:27–15:20, so neither run hits GitHub's job limit.
 
 ## 3. Swing and long-term (`trader/pools.py`)
 
@@ -85,6 +85,16 @@ A hand-started Pools run with "decide now" ticked makes a pool decide on any tra
   `trader/` or `shadows/` mentions them.
 - The shadows' results and the backtest.
 - The morning brief and watchlist go to the agents only from the 18 Dec review.
+
+## 5a. NSE market hours (from 7 Dec 2026)
+
+Continuous trading runs 09:15–15:30 for every stock. For stocks with derivatives, a closing auction then runs
+15:30–15:40 and sets the official close by 15:45 (SEBI circular of 15 Oct 2026; from 3 Aug to 4 Dec the auction was
+15:15–15:35 and continuous trading in those stocks stopped at 15:15). Upstox squares off intraday positions at 15:20
+from 7 Dec, so the pool squares off at **15:15** (was 15:10), keeping the same 5-minute margin; the guardian closes
+what a dead session left from 15:17 and watches until 15:25. Shadows also close at 15:15; in the Aug–Dec history,
+where F&O stocks stopped trading at 15:15, they close at the last minute's close instead. The live app file runs
+until 15:55 so it picks up the auction close.
 
 ## 6. Live paper trading and rehearsals
 

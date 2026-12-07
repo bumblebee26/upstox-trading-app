@@ -2,7 +2,7 @@
 
 Flow for a trade: review_trade (risk gate, then the quick council) -> the AI decides -> place_trade (or
 skip_trade). Stops: the AI may tighten them (adjust_stop); code fires them (monitor_once, every minute)
-and squares everything off at 15:10. Every decision is journaled with its facts packet, so it can be replayed.
+and squares everything off at 15:15. Every decision is journaled with its facts packet, so it can be replayed.
 """
 import logging
 import time
@@ -22,7 +22,7 @@ ENTRY_TOLERANCE_PCT = 0.3
 REVIEW_EXPIRY_MIN = 10  # a review older than this must be done again before placing
 STALE_MIN = 15          # no new entry when the stock's last 1-minute candle is older than this
 BREAKER_PCT = 12.0      # no new entry once the pool is this far below its best balance (until /resume)
-SQUARE_OFF = (15, 10)
+SQUARE_OFF = (15, 15)  # 5 minutes before Upstox's intraday auto square-off (15:20 from 7 Dec 2026)
 # The playbook's setups (.claude/skills/intraday-playbook/SKILL.md). review_trade takes only these names, so the
 # results "by setup" and the council's base rate group trades instead of giving each its own line.
 SETUPS = ("Opening range breakout", "VWAP reclaim", "VWAP loss", "Previous day high break", "Previous day low break",
@@ -91,8 +91,9 @@ class Engine:
                 self.exit_position(sym, why="carried overnight; intraday positions close at the next start",
                                    reason="carried_over")
         self._save()
-        self.tg.send(f"☀️ {day:%a %d %b} · intraday {messages.inr(self.state['balance'])} · "
-                     f"risk {self.state['day_risk_pct']}% a trade (India VIX {vix if vix is not None else 'unknown'})")
+        if new:  # the afternoon session starts the same day again; the owner needs the line once
+            self.tg.send(f"☀️ {day:%a %d %b} · intraday {messages.inr(self.state['balance'])} · "
+                         f"risk {self.state['day_risk_pct']}% a trade (India VIX {vix if vix is not None else 'unknown'})")
         return ledger_view(self.state)
 
     # ---- market data -------------------------------------------------------------------------------------------
@@ -390,14 +391,14 @@ class Engine:
 
     # ---- guarding ---------------------------------------------------------------------------------------------
     def monitor_once(self):
-        """Fire stops on the latest 1-minute candle; square everything off from 15:10."""
+        """Fire stops on the latest 1-minute candle; square everything off from 15:15."""
         now = self.now()
         if self._beat is None or (now - self._beat).total_seconds() >= HEARTBEAT_EVERY_MIN * 60:
             storage.put_json(HEARTBEAT_KEY, {"at": now.isoformat(timespec="seconds")}, store=self.store)
             self._beat = now
         if (now.hour, now.minute) >= SQUARE_OFF:
             for sym in list(self.state["positions"]):
-                self.exit_position(sym, why="15:10 square-off", reason="square_off")
+                self.exit_position(sym, why="15:15 square-off", reason="square_off")
             return
         minute = now.strftime("%Y-%m-%dT%H:%M")
         for sym, p in list(self.state["positions"].items()):
@@ -486,7 +487,7 @@ class Engine:
             left = (nxt - self.now()).total_seconds()
             if self.handle_updates(wait=int(max(0, min(25, left)))) == 0 and left > 0:
                 self.sleep(min(1, left))
-        self.monitor_once()  # once more at the end, so the 15:10 square-off can't fall between checks
+        self.monitor_once()  # once more at the end, so the 15:15 square-off can't fall between checks
         return ledger_view(self.state)
 
     def report(self):

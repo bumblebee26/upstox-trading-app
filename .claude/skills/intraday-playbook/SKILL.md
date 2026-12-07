@@ -6,14 +6,14 @@ description: How the paper trader's AI trades NSE intraday (dummy money) - objec
 # Intraday playbook (paper trading, dummy money; never investment advice)
 
 ## Objective
-The highest **net** P&L for the day after Upstox charges and slippage, flat by 15:10. A day with no trade is
+The highest **net** P&L for the day after Upstox charges and slippage, flat by 15:15. A day with no trade is
 fine; a forced trade is not. Protect the day first: one good trade beats five average ones.
 
 ## What code already does (don't fight it)
 - Quantity comes from your stop so every trade risks the same rupees (1% of the pool, less when India VIX is high).
 - The risk gate refuses trades outside its limits (window 09:30-14:30, 5 open, 10 a day, sector caps, 4R daily
   loss limit, cool-off after 3 losses, R:R at least 1.5, costs at most 30% of the risk). A refusal is final.
-- Stops are fired by code every minute; you may tighten or trail, never widen. 15:10 square-off is automatic.
+- Stops are fired by code every minute; you may tighten or trail, never widen. 15:15 square-off is automatic.
 
 ## Each 5-minute cycle
 1. `screen` once. Pick at most 3 names worth a look; call `get_facts` on them (more only for a clear reason).
@@ -59,7 +59,7 @@ is late; a stock breaking out on results with rising volume is not. Regulatory o
 
 ## Time of day
 09:15-09:30 watch only (the gate blocks entries). 09:30-11:00 the best breakouts. 11:30-13:30 lunch lull:
-fewer, smaller ideas. After 14:30 no new entries; manage and take profits into 15:10.
+fewer, smaller ideas. After 14:30 no new entries; manage and take profits into 15:15.
 
 ## Never
 Average down; widen a stop; trade on stale data; invent facts not in the packet or news; re-propose the same

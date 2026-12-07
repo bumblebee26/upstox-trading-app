@@ -48,7 +48,7 @@ GitHub's own schedules can run hours late. 18 schedules in all.
 | 08:50 | App data rebuilt from the lakehouse (also Saturday, for Friday's US close) |
 | **08:58** | **Morning trading session: the AI trades intraday until the 12:25 candle** |
 | 09:05–15:55 | Live app file and live forecasts, every 10 minutes |
-| **12:27** | **Afternoon session: trades until 15:10, then square-off and the day report** |
+| **12:27** | **Afternoon session: trades until 15:15, then square-off and the day report** |
 | 15:50 | Swing and long-term pools: fill yesterday's decisions, fire stops, decide |
 | 16:10 | Shadows: every rule strategy on the day's data |
 | 16:55 | Lakehouse trading load |
@@ -86,7 +86,7 @@ Limits are in `trader/risk.py` (`POOLS`) and change only at a review.
 4. **Fill.** `place_trade` fills at the next 1-minute bar's open plus half the spread and 0.05% slippage. It is
    missed if that open is more than 0.3% from the planned entry or past the stop.
 5. **Stop check.** Code checks the stop every minute.
-6. **Exit.** At the stop, the target, an AI exit, or the automatic 15:10 square-off.
+6. **Exit.** At the stop, the target, an AI exit, or the automatic 15:15 square-off.
 
 Every step is saved in the journal with its facts, so a day can be replayed (`scripts/replay.py`). The AI's rules
 for a session are in `prompts/session.md` and the playbook in `.claude/skills/intraday-playbook/SKILL.md`.
