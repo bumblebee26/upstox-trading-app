@@ -51,10 +51,12 @@ def trades():
                     (F.col("net_rs") > 0).alias("won"), "written_at"))
 
 
-@dp.materialized_view(name="silver.pool_days", comment="The balance of each real pool at the end of each day.")
+@dp.materialized_view(name="silver.pool_days", comment="Each real pool at the end of each day: balance (closed trades only) and value (swing and "
+                                 "long-term: the balance plus holdings at that day's close).")
 def pool_days():
     df = parsed("bronze.pools_raw").selectExpr(
         "to_date(v:day::string) AS day", "v:pool::string AS pool", "v:balance::double AS balance",
+        "v:value::double AS value",
         "v:starting_capital::double AS starting_capital", "v:realized_today::double AS realized_today",
         "v:open_positions::int AS open_positions", "_file_modified_at")
     return newest(df, "day", "pool")

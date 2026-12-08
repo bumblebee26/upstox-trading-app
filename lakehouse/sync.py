@@ -86,6 +86,7 @@ def landing_files(store, today, back_days=3):
         if st and st.get("day"):
             out[f"pools/{st['day']}-{pool}.jsonl"] = _jsonl([
                 {"day": st["day"], "pool": pool, "balance": st.get("balance"),
+                 "value": st.get("value") if st.get("value_day") == st["day"] else None,
                  "starting_capital": st.get("starting_capital"), "realized_today": st.get("realized_today"),
                  "open_positions": len(st.get("positions") or {})}])
     return {k: v for k, v in out.items() if v}

@@ -30,6 +30,9 @@ class SyncTest(unittest.TestCase):
         storage.put_json("state/intraday.json", {"pool": "intraday", "day": DAY, "balance": 40100.0,
                                                  "starting_capital": 40000, "realized_today": 100.0, "positions": {}},
                          store=s)
+        storage.put_json("state/swing.json", {"pool": "swing", "day": DAY, "balance": 60000.0, "value": 60450.0,
+                                              "value_day": DAY, "starting_capital": 60000, "realized_today": 0.0,
+                                              "positions": {"ABC": {}}}, store=s)
         storage.put_json(f"nse/{DAY}/bhav.json", {"ABC": {"close": 10.0, "deliv_pct": 55.0}}, store=s)
         storage.put_json(f"nse/{DAY}/bulk.json", [{"symbol": "ABC", "side": "BUY"}], store=s)
 
@@ -44,6 +47,8 @@ class SyncTest(unittest.TestCase):
         led = lines(out[f"shadow_ledgers/{DAY}.jsonl"])[0]
         self.assertEqual((led["id"], led["value"], led["holdings"], led["closed"]), ("S03", 60500.0, 1, 1))
         self.assertEqual(lines(out[f"pools/{DAY}-intraday.jsonl"])[0]["balance"], 40100.0)
+        self.assertIsNone(lines(out[f"pools/{DAY}-intraday.jsonl"])[0]["value"])  # intraday holds nothing overnight
+        self.assertEqual(lines(out[f"pools/{DAY}-swing.jsonl"])[0]["value"], 60450.0)
         self.assertEqual(lines(out[f"nse_bhav/{DAY}.jsonl"]), [{"day": DAY, "symbol": "ABC", "close": 10.0, "deliv_pct": 55.0}])
         self.assertEqual(lines(out[f"nse_deals/{DAY}-bulk.jsonl"])[0]["kind"], "bulk")
 

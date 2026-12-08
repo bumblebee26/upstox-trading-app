@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 8 Dec | Swing and long-term show their value with holdings at the day's close, not only closed trades, so the real pool compares with the shadows like for like | `trader/pools.py`, `lakehouse/sync.py`, `silver.pool_days`, `app/index.html` |
 | 8 Dec | After 2 days with no trades (4 council reviews at 41–46%, all skipped as "under 50%"): council members give the chance the target is hit before the stop; the base rate counts only after 10 trades of a setup; each review returns its break-even win rate (reward:risk counted at most 2.5) and the take-from bar 5 points above; the skeptic has no separate veto; skipped reviews are replayed at 16:10 (council review, 8 Dec) | `trader/council.py`, `trader/engine.py`, `trader/risk.py`, `shadows/run.py`, the playbook |
 | 7 Dec | NSE's new hours (closing auction 15:30–15:40) and Upstox's 15:20 intraday square-off: the pool squares off at 15:15 (was 15:10), the guardian closes from 15:17, shadows close at 15:15, the live app file runs to 15:55. Owner: apply now, not at a review. The ☀️ line is sent once a day | `trader/engine.py`, `lambdas/guardian.py`, `shadows/sim.py`, `appdata/live.py` |
 | 4 Dec | Live paper trading from Mon 7 Dec: rehearsal switches off, all pools reset by the fresh start, Claude trades with auto mode on (the default); 13:05 and 16:55 lakehouse loads and the guardian on | `trading-session.yml`, `pools.yml`, `infra/aws/kicker.tf`, `infra/aws/lambdas.tf` |
