@@ -92,3 +92,27 @@ class RunTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkippedReviewsTest(unittest.TestCase):
+    """What a reviewed-but-skipped trade would have done: entry, stop and target as reviewed, from the next minute."""
+
+    def test_replays_only_reviews_that_never_filled(self):
+        from tests.test_shadow_sim import m, flat_after
+        events = [
+            {"event": "review", "review_id": "AAA-1", "symbol": "AAA", "key": "K|AAA", "side": "BUY",
+             "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0,
+             "council": {"yes_pct": 43.0}, "take_from_pct": 44.0, "setup": "Opening range breakout"},
+            {"event": "skip", "review_id": "AAA-1"},
+            {"event": "review", "review_id": "BBB-1", "symbol": "BBB", "key": "K|BBB", "side": "BUY",
+             "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0, "council": {"yes_pct": 60}},
+            {"event": "fill", "review_id": "BBB-1", "at": "2026-12-14T10:01:00"},
+        ]
+        candles = {"K|AAA": [m("10:01", 100, 100.2, 99.9, 100.1), m("10:02", 100.1, 102.5, 100, 102.4)]
+                   + flat_after("10:03", 102.4)}
+        out = run.skipped_outcomes(events, candles)
+        self.assertEqual([o["symbol"] for o in out], ["AAA"])
+        self.assertEqual(out[0]["exit_reason"], "target")
+        self.assertTrue(out[0]["reached_target"])
+        self.assertEqual(out[0]["council_yes_pct"], 43.0)
+        self.assertGreater(out[0]["r"], 1.5)

@@ -39,8 +39,14 @@ with a different stop just to get past a limit.
 3. **Review.** `review_trade` with the setup's name (one of the playbook's 12, `engine.SETUPS`; anything else is
    refused, so results and the base rate group by setup), entry, stop, target and reasons. The risk gate checks every limit and the costs,
    including half the bid/ask spread seen now. The quick council then scores it: a skeptic and a tape reader
-   (Claude Sonnet, who see only the facts, never the AI's reasons) and a base rate worked out by code
-   (`trader/council.py`). Their scores are logged; the AI makes the call.
+   (Claude Sonnet, who see only the facts, never the AI's reasons) give their chance that the target is hit
+   before the stop or 15:15; a base rate worked out by code (how often the setup reached its target here)
+   counts once the setup has 10 real trades (`trader/council.py`). The review also returns the trade's own bar:
+   `break_even_pct` = (1 + costs ÷ risk) ÷ (1 + reward:risk, counted at most 2.5) and `take_from_pct`, 5 points
+   above it. The playbook says to take the trade when the council reaches `take_from_pct`, not 50%, unless a
+   member names a fact that breaks the setup. The AI makes the call; every score is logged.
+   At 16:10 the shadow job replays each reviewed-but-skipped trade with its own stop and target and reports
+   what it would have done, so the council's percentages can be checked against outcomes.
 4. **Approval.** In auto mode (the default) the trade goes ahead. With `/auto off`, Telegram asks YES/NO and no
    answer within 3 minutes means no trade.
 5. **Fill.** `place_trade` fills at the next 1-minute bar's open after the decision, never at the price that

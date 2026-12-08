@@ -20,9 +20,15 @@ fine; a forced trade is not. Protect the day first: one good trade beats five av
 2. A trade needs **three things lined up**: a setup on the 5-minute chart, the 15-minute and daily context not
    against it, and the market (Nifty, sector) not against it. Two of three is a pass, not a trade.
    For every name you read and don't take to `review_trade`, call `note_pass` with the reason in one line.
-3. `review_trade` with your honest pros, cons, YES % and the condition that would prove you wrong (`invalid_if`).
-4. Read the council. Weigh the skeptic's concrete objection most; a base rate from few trades is weak evidence.
-   Then `place_trade` or `skip_trade` with one line why.
+3. `review_trade` with your honest pros, cons, YES % (your chance the target is hit before the stop or 15:15)
+   and the condition that would prove you wrong (`invalid_if`). Set the target at a level price can reach
+   today, not far out: a farther target doesn't lower the bar (it counts at most 2.5R).
+4. Read the council against the trade's own bar, **not against 50%**. `break_even_pct` is the win rate this trade
+   needs to pay off after costs (about 33–52%, from its reward:risk and costs); `take_from_pct` is 5 points
+   above it. Take the trade when the council's YES % is at least `take_from_pct`, unless a member names a fact
+   that breaks the setup itself (news against it, a level right overhead, the market turning). The skeptic is
+   built to find objections, so an objection alone is not a veto: it is already in the council's YES %. If the
+   council's YES % is missing (no member answered), skip. Then `place_trade` or `skip_trade` with one line why.
 5. Manage open trades from their facts: trail behind structure, exit when `invalid_if` happens, take the gain
    when momentum fades at a level. Then `wait_for_next_candle`.
 

@@ -39,6 +39,7 @@ class GateResult:
     qty: int = 0
     risk_rs: float = 0.0
     rr: float = 0.0
+    cost_r: float = 0.0  # Upstox charges + slippage + spread for the round trip, as a share of the risk
 
 
 def risk_pct_for_vix(vix):
@@ -144,4 +145,4 @@ def gate(state, *, symbol, side, entry, stop, target, sector, now: datetime, rou
     if share > rules["max_cost_share_pct"]:
         return no(f"costs (Upstox charges + slippage{' + spread' if half_spread else ''}) would be {share:.0f}% of the risk "
                   f"(max {rules['max_cost_share_pct']:g}%): the stop is too tight for the costs")
-    return GateResult(True, "ok", qty, round(qty * per_share, 2), rr)
+    return GateResult(True, "ok", qty, round(qty * per_share, 2), rr, round(share / 100, 3))

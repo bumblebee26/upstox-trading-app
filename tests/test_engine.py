@@ -266,6 +266,22 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn("ABC", self.e.state["positions"])
         self.assertEqual(self.events("rating")[0]["rating"], "up")
 
+    def test_the_track_record_notes_whether_the_target_was_reached(self):
+        self.e.place_trade(self.review()["review_id"], why="-")
+        self.e.exit_position("ABC", why="-", price=511.0)  # target 510
+        self.e.place_trade(self.review(symbol="ABC")["review_id"], why="-")
+        self.e.exit_position("ABC", why="-", price=503.0)  # in profit, short of the target
+        self.assertEqual([t["target"] for t in self.e.track], [True, False])
+        self.assertEqual([t["won"] for t in self.e.track], [True, True])
+
+    def test_review_gives_the_win_rate_needed_to_break_even(self):
+        r = self.review()  # 2R target
+        self.assertGreater(r["cost_r"], 0)
+        self.assertEqual(r["break_even_pct"], round(100 * (1 + r["cost_r"]) / (1 + 2.0), 1))
+        self.assertEqual(r["take_from_pct"], round(r["break_even_pct"] + 5, 1))
+        far = self.review(target=540.0)  # 8R: the bar counts at most 2.5R, so a far target can't lower it
+        self.assertEqual(far["break_even_pct"], round(100 * (1 + far["cost_r"]) / (1 + 2.5), 1))
+
     def test_setup_names_come_from_the_playbook(self):
         self.assertEqual(engine.setup_name("  vwap RECLAIM "), "VWAP reclaim")
         self.assertEqual(engine.setup_name("Opening range breakout"), "Opening range breakout")
