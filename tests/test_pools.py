@@ -93,6 +93,19 @@ class PoolsTest(unittest.TestCase):
         self.assertEqual(st["positions"]["ABC"]["fill_price"], pools.ledger.slip(530.0, "BUY"))  # today's open + slippage
         self.assertEqual(self.events("2026-12-15", "fill")[0]["pool"], "swing")
 
+    def test_value_counts_holdings_at_todays_close(self):
+        self.job().run_day()
+        self.clock.t = datetime(2026, 12, 15, 15, 50)
+        self.final = {"buys": [], "sells": [], "stops": [], "notes": "-"}
+        self.ux.q["NSE_EQ|ABC"] = {"open": 530.0, "close": 540.0}
+        self.job().run_day()
+        st = storage.get_json("state/swing.json", store=self.store)
+        p = st["positions"]["ABC"]
+        self.assertEqual(st["balance"], 60000.0)  # nothing sold yet
+        self.assertEqual(st["value"], round(60000.0 + (540.0 - p["fill_price"]) * p["qty"], 2))
+        self.assertEqual(st["value_day"], "2026-12-15")
+        self.assertIn("value with holdings at today's close", self.tg.sent[-1])
+
     def test_stop_fires_on_the_close(self):
         self.job().run_day()
         self.clock.t = datetime(2026, 12, 15, 15, 50)

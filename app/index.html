@@ -238,6 +238,9 @@ const market = item => {
 };
 const stockOf = sym => (S.stocks && S.stocks.bySym[sym]) || null;
 const link = sym => { const s = stockOf(sym); return s ? `<a href="${esc(s.u)}" target="_blank" rel="noopener" aria-label="${esc(sym)} on Upstox">Upstox ↗</a>` : ""; };
+// A pool's worth on a day: value counts swing and long-term holdings at that day's close; the balance alone counts
+// only what has been sold. Older rows and intraday (nothing held overnight) have the balance only.
+const worth = r => r.value != null ? r.value : r.balance;
 function poolSeries(pool) { return ds("pool_days").filter(r => !pool || r.pool === pool); }
 function latestDay(rows, key = "day") { return rows.reduce((m, r) => r[key] > m ? r[key] : m, ""); }
 function poolNow(pool) {  // {balance, prev, start, open, day}
@@ -245,9 +248,9 @@ function poolNow(pool) {  // {balance, prev, start, open, day}
   if (!rows.length) return null;
   const last = rows[rows.length - 1], prev = rows.length > 1 ? rows[rows.length - 2] : null;
   const lb = pool === "intraday" && liveOn() ? S.live.intraday.balance : null;
-  if (lb != null) return last.day < S.live.day ? {balance: lb, prev: last.balance, start: last.starting_capital, open: S.live.intraday.positions.length, day: S.live.day}
-                                               : {balance: lb, prev: prev ? prev.balance : last.starting_capital, start: last.starting_capital, open: S.live.intraday.positions.length, day: last.day};
-  return {balance: last.balance, prev: prev ? prev.balance : last.starting_capital, start: last.starting_capital,
+  if (lb != null) return last.day < S.live.day ? {balance: lb, prev: worth(last), start: last.starting_capital, open: S.live.intraday.positions.length, day: S.live.day}
+                                               : {balance: lb, prev: prev ? worth(prev) : last.starting_capital, start: last.starting_capital, open: S.live.intraday.positions.length, day: last.day};
+  return {balance: worth(last), prev: prev ? worth(prev) : last.starting_capital, start: last.starting_capital,
           open: last.open_positions || 0, day: last.day};
 }
 const pools = () => { const p = (S.data && S.data.pools) || {};
@@ -370,7 +373,7 @@ function desk() {
   let h = hero(`Today's desk · ${dm(pools[0][1].day)}`, rs(bal), bal - prev, prev ? (bal / prev - 1) * 100 : 0,
                `${placed} placed, ${closed} closed, ${open} open${skipped ? `; ${skipped} skipped, ${lost} of them would have lost` : ""}`);
   // Portfolio vs NIFTYBEES (% since the start)
-  const byDay = {}; ds("pool_days").forEach(r => { (byDay[r.day] = byDay[r.day] || {b: 0, s: 0}); byDay[r.day].b += r.balance; byDay[r.day].s += r.starting_capital; });
+  const byDay = {}; ds("pool_days").forEach(r => { (byDay[r.day] = byDay[r.day] || {b: 0, s: 0}); byDay[r.day].b += worth(r); byDay[r.day].s += r.starting_capital; });
   const mine = Object.keys(byDay).sort().map(d => [d, (byDay[d].b / byDay[d].s - 1) * 100]);
   const nb = {}; ds("shadow_values").filter(r => r.kind === "benchmark").forEach(r => { (nb[r.day] = nb[r.day] || []).push(r.gain_pct); });
   const bees = Object.keys(nb).sort().map(d => [d, nb[d].reduce((a, b) => a + b, 0) / nb[d].length]);
@@ -506,7 +509,7 @@ function realVsShadows(pool) {
     return chart("rvs-" + pool + show, "P&L: real vs shadows", series, "₹", "1M", segH);
   }
   const kind = pool === "swing" ? "swing" : "long-term", bench = BENCH[pool];
-  const real = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (r.balance / r.starting_capital - 1) * 100]);
+  const real = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (worth(r) / r.starting_capital - 1) * 100]);
   const by = {}; ds("shadow_values").filter(r => r.kind === kind).forEach(r => (by[r.shadow] = by[r.shadow] || []).push([r.day, r.gain_pct]));
   const sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: pts.sort()})).sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]);
   const pick = sh.length > 7 ? sh.slice(0, 5).concat(sh.slice(-2)) : sh;

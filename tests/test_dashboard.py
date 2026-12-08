@@ -21,7 +21,7 @@ COLUMNS = {
     "filings": "symbol filed_at what detail link",
     "forecast_check": "pool point ord n dir_pct band_pct width_pct miss_pct naive_pct beat_pct disagreed forecast_right ai_right",
     "forecast_trades": "made_on pool source symbol side start_price forecast lower upper actual in_band err_pct dir_right",
-    "pool_days": "day pool balance starting_capital realized_today open_positions",
+    "pool_days": "day pool balance value starting_capital realized_today open_positions",
     "shadow_board": "day variant family trades net_rs avg_trade_rs luck_line status",
     "shadow_intraday": "day variant net_rs trades",
     "shadow_rules": "shadow family name rule",

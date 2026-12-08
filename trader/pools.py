@@ -109,6 +109,12 @@ class DeliveryPool:
                 close = (quotes.get(sym) or {}).get("last_price")
                 if close is not None and close <= p["stop"]:
                     self._exit(sym, close, "stop", "closed under its stop")
+            # The balance changes only when something is sold; value also counts what is held, at today's close
+            # (a holding without a price today counts at its buy price), so the app and shadows compare like for like.
+            self.state["value"] = round(self.state["balance"] + sum(
+                ((quotes.get(sym) or {}).get("last_price", p["fill_price"]) - p["fill_price"]) * p["qty"]
+                for sym, p in self.state["positions"].items()), 2)
+            self.state["value_day"] = self.day
         storage.put_json(self.key, self.state, store=self.store)  # fills and stops are saved before any decision
         decided = None
         try:
@@ -242,6 +248,8 @@ class DeliveryPool:
     def _report(self, decided):
         lines = [f"{NAMES[self.pool]} · {self.now():%d %b} · {messages.inr(self.state['balance'])} · "
                  f"today {messages.inr(self.state['realized_today'], sign=True)}"]
+        if self.state["positions"] and self.state.get("value") is not None:
+            lines.append(f"{messages.inr(self.state['value'])} value with holdings at today's close")
         lines += self.notes
         orders = [f"{o['side']} {o['symbol']}" + (f" {o['qty']} (🛑 {messages.inr(o['stop'])})" if o["side"] == "BUY"
                                                     else "") for o in self.state["pending"]]
