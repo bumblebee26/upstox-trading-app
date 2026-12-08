@@ -46,6 +46,27 @@ def ai_entries(day, store):
     return out
 
 
+def skipped_outcomes(events, candles):
+    """What each reviewed-but-never-filled AI trade would have done: from the minute after the review, with its own
+    stop and target, to the 15:15 square-off (no slippage on a target, as for every shadow). r is the result in
+    multiples of the risk, before costs. This checks whether the council's YES % matches what happens."""
+    filled = {e.get("review_id") for e in events if e["event"] == "fill"}
+    out = []
+    for r in (e for e in events if e["event"] == "review" and e["review_id"] not in filled):
+        start = datetime.fromisoformat(r["at"]).replace(second=0) + timedelta(minutes=1)
+        sig = sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16], float(r["stop"]),
+                         float(r["target"]) if r.get("target") is not None else None)
+        t = sim.simulate_trade(sig, candles.get(r["key"]) or [], "X1")
+        if t is None:
+            continue
+        sign = 1 if r["side"] == "BUY" else -1
+        out.append({"symbol": r["symbol"], "review_id": r["review_id"], "setup": r.get("setup"),
+                    "council_yes_pct": (r.get("council") or {}).get("yes_pct"), "take_from_pct": r.get("take_from_pct"),
+                    "exit_reason": t["exit_reason"], "reached_target": t["exit_reason"] == "target",
+                    "r": round(sign * (t["exit"] - t["entry"]) / t["risk_per_share"], 2)})
+    return out
+
+
 def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=costs.order):
     now = now or datetime.now(IST).replace(tzinfo=None)
     day = now.date()
@@ -123,9 +144,14 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
                          "wins": sum(1 for t in trades if t["net_rs"] > 0)}
         total += len(trades)
     ai = ai_entries(day.isoformat(), store)
-    for sig in ai:
-        if sig.key not in candles:  # the AI may trade a stock outside the shadows' universe
-            candles[sig.key] = today_1m(sig.key)
+    local = tempfile.mkdtemp()
+    journal.restore(day.isoformat(), base_dir=local, mirror=store)
+    events = journal.read(day.isoformat(), base_dir=local)
+    keys = {s.key for s in ai} | {e["key"] for e in events if e["event"] == "review" and e.get("key")}
+    for key in keys:
+        if key not in candles:  # the AI may trade or review a stock outside the shadows' universe
+            candles[key] = today_1m(key)
+    skipped = skipped_outcomes(events, candles)
     for name, exit_rule in AI_SPLITS.items():
         trades = sim.run_day(ai, candles, exit_rule, charge, five_vwap)
         results[name] = {"trades": trades, "net_rs": round(sum(t["net_rs"] for t in trades), 2),
@@ -133,7 +159,7 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         total += len(trades)
     storage.put_json(f"shadows/intraday/{day.isoformat()}.json",
                      {"day": day.isoformat(), "universe": liquid, "vix_prev": vix_prev, "nifty_above_200": above,
-                      "variants": results}, store=store)
+                      "variants": results, "skipped_reviews": skipped}, store=store)
     ranked = sorted(results.items(), key=lambda kv: -kv[1]["net_rs"])
     traded = [(n, r) for n, r in ranked if r["trades"]]
     lines = [f"🧪 Shadows · {day.day} {day:%b} · {len(results)} variants · {total} paper trades · {len(liquid)} stocks"]
@@ -141,6 +167,9 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         best, worst = traded[0], traded[-1]
         lines.append(f"Best {best[0]} {messages.inr(best[1]['net_rs'], sign=True)} · "
                      f"worst {worst[0]} {messages.inr(worst[1]['net_rs'], sign=True)} (one day says little)")
+    if skipped:
+        lines.append("Skipped reviews, had they been taken: " + " · ".join(
+            f"{o['symbol']} {o['r']:+.1f}R ({o['exit_reason']}, council {o['council_yes_pct']}%)" for o in skipped))
     tg.send("\n".join(lines))
     return {"trades": total, "variants": len(results), "universe": len(liquid)}
 

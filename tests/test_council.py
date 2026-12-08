@@ -30,11 +30,27 @@ class CouncilTest(unittest.TestCase):
         }))
         self.assertEqual(r["members"]["skeptic"]["yes_pct"], 40)
         self.assertEqual(r["members"]["tape"]["yes_pct"], 70)
-        self.assertEqual(r["members"]["base_rate"]["yes_pct"], 50.0)  # no history yet
-        self.assertAlmostEqual(r["yes_pct"], 53.3, places=1)
+        self.assertEqual(r["members"]["base_rate"]["yes_pct"], 50.0)  # no history yet: shown, but not averaged
+        self.assertEqual(r["yes_pct"], 55.0)
+
+    def test_the_base_rate_counts_once_a_setup_has_10_trades(self):
+        track = [{"setup": "Opening range breakout", "target": True}] * 4 + \
+                [{"setup": "Opening range breakout", "target": False}] * 6
+        case = dict(CASE, setup="Opening range breakout")
+        r = council.review(case, track=track, runner=fake({
+            "skeptic": '{"yes_pct": 40, "verdict": "against", "why": "-"}',
+            "tape": '{"yes_pct": 70, "verdict": "for", "why": "-"}'}))
+        self.assertEqual(r["members"]["base_rate"]["yes_pct"], 45.0)  # (4+5)/(10+10)
+        self.assertEqual(r["yes_pct"], 51.7)
+
+    def test_members_are_asked_for_the_target_before_the_stop(self):
+        asked = []
+        council.review(CASE, track=[], runner=lambda prompt, timeout: asked.append(prompt) or '{"yes_pct": 50}')
+        self.assertIn("target is hit before the stop", asked[0])
+        self.assertNotIn("after costs", asked[0])
 
     def test_base_rate_shrinks_toward_50(self):
-        track = [{"setup": "ORB long", "won": True}] * 8 + [{"setup": "ORB long", "won": False}] * 2
+        track = [{"setup": "ORB long", "target": True}] * 8 + [{"setup": "ORB long", "target": False}] * 2
         self.assertEqual(council.base_rate(track, "ORB long")["yes_pct"], 65.0)  # (8+5)/(10+10)
         self.assertEqual(council.base_rate(track, "VWAP reclaim")["n"], 0)
 
@@ -43,7 +59,7 @@ class CouncilTest(unittest.TestCase):
             "skeptic": TimeoutError("30 s"), "tape": "no json here"}))
         self.assertIn("error", r["members"]["skeptic"])
         self.assertIn("error", r["members"]["tape"])
-        self.assertEqual(r["yes_pct"], 50.0)  # only the base rate answered
+        self.assertIsNone(r["yes_pct"])  # no member answered and the base rate has no history: no score
 
     def test_members_never_see_the_ais_pitch(self):
         seen = []

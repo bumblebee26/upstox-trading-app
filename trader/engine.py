@@ -22,6 +22,10 @@ ENTRY_TOLERANCE_PCT = 0.3
 REVIEW_EXPIRY_MIN = 10  # a review older than this must be done again before placing
 STALE_MIN = 15          # no new entry when the stock's last 1-minute candle is older than this
 BREAKER_PCT = 12.0      # no new entry once the pool is this far below its best balance (until /resume)
+# The win rate a trade needs to pay off after costs: a target hit pays rr - cost_r, a stop costs 1 + cost_r, so
+# break-even is (1 + cost_r) / (1 + rr). For the bar, rr counts at most BAR_RR_CAP (a far target is no easier to
+# reach, so it may not lower the bar), and the AI takes a trade only from TAKE_MARGIN_PTS above it.
+BAR_RR_CAP, TAKE_MARGIN_PTS = 2.5, 5
 SQUARE_OFF = (15, 15)  # 5 minutes before Upstox's intraday auto square-off (15:20 from 7 Dec 2026)
 # The playbook's setups (.claude/skills/intraday-playbook/SKILL.md). review_trade takes only these names, so the
 # results "by setup" and the council's base rate group trades instead of giving each its own line.
@@ -213,6 +217,8 @@ class Engine:
             return {"allowed": False, "reason": g.reason}
         case = {"symbol": symbol, "side": side, "setup": setup, "entry": entry, "stop": stop, "target": target,
                 "gate": {"qty": g.qty, "risk_rs": g.risk_rs, "rr": g.rr}, "facts": packet}
+        break_even = round(100 * (1 + g.cost_r) / (1 + min(g.rr, BAR_RR_CAP)), 1)
+        bar = {"cost_r": g.cost_r, "break_even_pct": break_even, "take_from_pct": round(break_even + TAKE_MARGIN_PTS, 1)}
         c0 = self.now()
         verdict = self.council_fn(case, self.track)  # members see facts and numbers only, not the AI's reasons
         council_s = verdict.get("seconds") if isinstance(verdict, dict) else None
@@ -225,10 +231,11 @@ class Engine:
         self.state["reviews"][rid] = dict(case, key=key, sector=sector, qty=g.qty, risk_rs=g.risk_rs, rr=g.rr,
                                           at=now.isoformat(timespec="seconds"),
                                           pros=pros, cons=cons, agent_yes_pct=agent_yes_pct, invalid_if=invalid_if,
-                                          council=verdict, timeline=timeline)
+                                          council=verdict, timeline=timeline, **bar)
         self._journal("review", review_id=rid, **{k: v for k, v in self.state["reviews"][rid].items()})
         self._save()
-        return {"allowed": True, "review_id": rid, "qty": g.qty, "risk_rs": g.risk_rs, "rr": g.rr, "council": verdict}
+        return {"allowed": True, "review_id": rid, "qty": g.qty, "risk_rs": g.risk_rs, "rr": g.rr, "council": verdict,
+                **bar}
 
     def _await_owner(self, rid, wait_sec):
         """Human mode: YES/NO buttons; no answer in time means no trade."""
@@ -373,7 +380,8 @@ class Engine:
         charges = self.charges(key, p["qty"], POOL, side, fill)  # an exit is never blocked by missing charges
         net = ledger.close_position(self.state, symbol, fill, charges=charges or 0.0, now=self.now(), reason=reason)
         self.state["peak_balance"] = max(self.state.get("peak_balance", self.state["balance"]), self.state["balance"])
-        self.track.append({"setup": p.get("setup"), "won": net > 0, "day": self._day()})
+        reached = p.get("target") is not None and ((fill >= p["target"]) if p["side"] == "BUY" else (fill <= p["target"]))
+        self.track.append({"setup": p.get("setup"), "won": net > 0, "target": reached, "day": self._day()})
         storage.put_json(TRACK_KEY, self.track, store=self.store)
         timeline = dict(p.get("timeline") or {})
         now = self.now()
