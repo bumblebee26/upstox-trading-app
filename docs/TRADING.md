@@ -47,6 +47,13 @@ with a different stop just to get past a limit.
    member names a fact that breaks the setup. The AI makes the call; every score is logged.
    At 16:10 the shadow job replays each reviewed-but-skipped trade with its own stop and target and reports
    what it would have done, so the council's percentages can be checked against outcomes.
+   It also writes them to the journal (`skip_outcome`) and its run log; `gold.review_log` joins every review with
+   its decision and result, shown on the Scorecard as "Reviewed trades".
+   **Stops and costs (10 Dec):** costs are about 0.25% of the position for a round trip, and risk is fixed, so a
+   tight stop buys more shares and loses a large share of the risk to costs (a 0.5% stop: about 43%, needing ~57%
+   wins). The playbook asks for stops at real levels, targets of 2R or more reachable today, and costs at most
+   20% of the risk; `get_facts` gives `costs.min_stop_pct`, the tightest stop that meets it (the gate's hard limit
+   stays 30%).
 4. **Approval.** In auto mode (the default) the trade goes ahead. With `/auto off`, Telegram asks YES/NO and no
    answer within 3 minutes means no trade.
 5. **Fill.** `place_trade` fills at the next 1-minute bar's open after the decision, never at the price that

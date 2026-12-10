@@ -36,6 +36,20 @@ class ImportTest(unittest.TestCase):
 
 
 class SizingTest(unittest.TestCase):
+    def test_smallest_stop_that_keeps_costs_low(self):
+        from core import costs
+        est = lambda entry, target: lambda q: (costs.intraday_estimate(q, "BUY", entry)
+                                               + costs.intraday_estimate(q, "SELL", target))
+        s = fresh()
+        pct = risk.min_stop_pct(s, entry=500.0, side="BUY", max_share_pct=20, charges_for=est, now=MON_1000)
+        self.assertTrue(1.0 < pct < 2.0, pct)  # tighter stops: more shares, costs above 20% of the risk
+        stop = 500.0 * (1 - pct / 100)
+        g = gate(s, entry=500.0, stop=stop, target=500.0 + 2 * (500.0 - stop), charges=est(500.0, 500.0 + 2 * (500.0 - stop)))
+        self.assertTrue(g.allowed)
+        self.assertLessEqual(g.cost_r, 0.20)
+        self.assertIsNone(risk.min_stop_pct(s, entry=500.0, side="BUY", max_share_pct=20, charges_for=est,
+                                            now=datetime(2026, 12, 14, 15, 0)))  # outside the entry window
+
     def test_risk_per_trade_follows_vix(self):
         self.assertEqual([risk.risk_pct_for_vix(v) for v in (15, 20, 29.9, 30, None)], [1.0, 0.75, 0.75, 0.5, 0.75])
 

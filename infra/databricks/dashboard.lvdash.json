@@ -163,6 +163,18 @@
    ]
   },
   {
+   "name": "review_log",
+   "displayName": "Review log",
+   "queryLines": [
+    "-- Every intraday review: council vs the trade's bar, the decision and what happened (Scorecard: Reviewed trades).\n",
+    "SELECT day, time, symbol, side, setup, council_yes_pct, ai_yes_pct, break_even_pct, take_from_pct, rr, cost_r,\n",
+    "       decision, skip_why, net_rs, result, result_r\n",
+    "FROM upx.gold.review_log\n",
+    "WHERE day >= current_date() - INTERVAL 90 DAYS\n",
+    "ORDER BY day DESC, time DESC\n"
+   ]
+  },
+  {
    "name": "shadow_board",
    "displayName": "Shadow board",
    "queryLines": [

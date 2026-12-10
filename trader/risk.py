@@ -59,6 +59,23 @@ def loss_limit_reached(state):
     return bool(limit_r) and -state["realized_today"] >= limit_r * one_r(state)
 
 
+def min_stop_pct(state, *, entry, side, max_share_pct, charges_for, now, sector="probe", **flags):
+    """The tightest stop (% from the entry, 0.1% steps up to 5%) at which a trade with a 2R target passes the gate
+    with costs at most max_share_pct of the risk; None if no stop does (or the gate refuses for another reason).
+    A tighter stop buys more shares for the same risk, so the charges and slippage take a bigger share of it.
+    charges_for(entry, target) returns a round-trip charges function of the quantity."""
+    for tenth in range(1, 51):
+        d = entry * tenth / 1000
+        stop, target = (entry - d, entry + 2 * d) if side == "BUY" else (entry + d, entry - 2 * d)
+        g = gate(state, symbol="probe", side=side, entry=entry, stop=stop, target=target, sector=sector, now=now,
+                 round_trip_charges=charges_for(entry, target), **flags)
+        if g.allowed and g.cost_r * 100 <= max_share_pct:
+            return tenth / 10
+        if not g.allowed and "too tight for the costs" not in g.reason:
+            return None
+    return None
+
+
 def gate(state, *, symbol, side, entry, stop, target, sector, now: datetime, round_trip_charges,
          tradable=True, breaker_on=False, data_stale=False, half_spread=0.0):
     """Check one proposed trade. round_trip_charges(qty) returns Upstox's charges for the entry and exit orders

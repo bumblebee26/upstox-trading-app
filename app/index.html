@@ -888,6 +888,15 @@ function ratingsTab() {
       `<span class="lbl">${nTrades(tl.length)}</span>`);
   } else h += card("Time per trade, on average", note("No finished trades yet. Each trade's steps appear after the evening update."));
   const bs = ds("by_setup");
+  const rl = ds("review_log");
+  if (rl.length) {
+    const r1 = v => v == null ? "–" : `${v > 0 ? "+" : ""}${num(v, 2)}R`;
+    h += card("Reviewed trades", topN("rlog", rl.map(r => row(
+      `${esc(r.symbol)} · ${esc(r.setup || "")}`,
+      `${dm(r.day)} ${r.time || ""} · council ${num(r.council_yes_pct, 0)}% vs ${num(r.take_from_pct, 0)}% needed · ${r.decision === "taken" ? "taken" : "skipped"}`,
+      r.result ? two(r1(r.result_r), `${({square_off: "15:15 close"})[r.result] || esc(r.result)}${r.decision === "taken" ? "" : ", if taken"}`) : "–", cls(r.result_r || 0))
+    )), `<span class="lbl">${rl.filter(r => r.decision === "taken").length} taken of ${rl.length}</span>`);
+  }
   if (bs.length) h += card("By setup", topN("setup", bs.map(r => row(esc(r.setup), `${POOL[r.pool] || r.pool}, ${nTrades(r.trades)}, ${num(r.win_pct, 0)}% won`, srs(r.net_rs), cls(r.net_rs)))));
   return h || card("", note("No rated trades yet."));
 }
