@@ -116,3 +116,10 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertTrue(out[0]["reached_target"])
         self.assertEqual(out[0]["council_yes_pct"], 43.0)
         self.assertGreater(out[0]["r"], 1.5)
+
+    def test_outcome_lines_read_plainly(self):
+        line = run.outcome_line({"symbol": "SWIGGY", "setup": "Opening range breakout", "council_yes_pct": 40.0,
+                                 "take_from_pct": 48.8, "exit_reason": "stop", "r": -1.0})
+        self.assertEqual(line, "SWIGGY (Opening range breakout): council 40.0% vs 48.8% needed; "
+                               "had it been taken: stop, -1.00R")
+

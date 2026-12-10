@@ -47,7 +47,7 @@ a time and a daily compute quota.
 
 | Pipeline | Bronze (raw) | Silver (clean) | Gold (what the app and dashboard read) |
 |---|---|---|---|
-| `upx-trading` | `journal_raw`, `pools_raw`, `feed_raw` | `trade_events`, `trades`, `pool_days`, `feed` | `trading_daily`, `track_record`, `trading_by_setup`, `your_calls`, `trade_timeline` |
+| `upx-trading` | `journal_raw`, `pools_raw`, `feed_raw` | `trade_events`, `trades`, `pool_days`, `feed` | `trading_daily`, `track_record`, `trading_by_setup`, `your_calls`, `trade_timeline`, `review_log` |
 | `upx-shadows` | `shadow_trades_raw`, `shadow_status_raw`, `shadow_ledgers_raw` | `shadow_trades`, `shadow_status`, `shadow_ledgers` | `shadow_scoreboard`, `shadow_values` |
 | `upx-market` | `nse_bhav_raw`, `nse_deals_raw`, `nse_filings_raw`, `nse_calendar_raw`, `hist_*_raw` | `nse_eq_daily`, `nse_index_daily`, `us_daily`, `deals`, `filings`, `board_meetings` | `deals_board`, `data_freshness`, `watchlist` |
 

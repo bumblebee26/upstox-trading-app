@@ -26,6 +26,7 @@ BREAKER_PCT = 12.0      # no new entry once the pool is this far below its best 
 # break-even is (1 + cost_r) / (1 + rr). For the bar, rr counts at most BAR_RR_CAP (a far target is no easier to
 # reach, so it may not lower the bar), and the AI takes a trade only from TAKE_MARGIN_PTS above it.
 BAR_RR_CAP, TAKE_MARGIN_PTS = 2.5, 5
+LOW_COST_SHARE_PCT = 20  # the playbook's aim for costs as a share of the risk (the gate's hard limit stays 30%)
 SQUARE_OFF = (15, 15)  # 5 minutes before Upstox's intraday auto square-off (15:20 from 7 Dec 2026)
 # The playbook's setups (.claude/skills/intraday-playbook/SKILL.md). review_trade takes only these names, so the
 # results "by setup" and the council's base rate group trades instead of giving each its own line.
@@ -146,6 +147,14 @@ class Engine:
                               sector_1m=self._index_1m(universe.sector_index(self._sector(symbol))),
                               warm_1m=self._warm_1m(symbol, daily))
         packet["filings"] = self.filings(symbol)  # NSE filings of the last 2 days (results, orders, board outcomes)
+        # The tightest stop that keeps costs (charges + slippage + spread) at most 20% of the risk with a 2R target:
+        # a tighter stop buys more shares, so costs eat more of the trade (playbook: stops and costs).
+        price = quote.get("last_price")
+        est = lambda entry, target: lambda q: (costs.intraday_estimate(q, "BUY", entry)
+                                               + costs.intraday_estimate(q, "SELL", target))
+        packet["costs"] = {"max_cost_share_pct": LOW_COST_SHARE_PCT, "min_stop_pct": risk.min_stop_pct(
+            self.state, entry=price, side="BUY", max_share_pct=LOW_COST_SHARE_PCT, charges_for=est, now=self.now(),
+            half_spread=_half_spread(quote)) if price else None}
         t1 = self.now()
         seen = self._looked.setdefault(symbol, {"start": t0})
         seen.update(end=t1, facts_s=round((t1 - t0).total_seconds(), 1))

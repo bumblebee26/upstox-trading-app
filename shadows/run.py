@@ -67,6 +67,11 @@ def skipped_outcomes(events, candles):
     return out
 
 
+def outcome_line(o):
+    return (f"{o['symbol']} ({o.get('setup') or 'no setup'}): council {o['council_yes_pct']}% vs "
+            f"{o.get('take_from_pct')}% needed; had it been taken: {o['exit_reason']}, {o['r']:+.2f}R")
+
+
 def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=costs.order):
     now = now or datetime.now(IST).replace(tzinfo=None)
     day = now.date()
@@ -152,6 +157,10 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         if key not in candles:  # the AI may trade or review a stock outside the shadows' universe
             candles[key] = today_1m(key)
     skipped = skipped_outcomes(events, candles)
+    for o in skipped:  # in the journal, so the lakehouse's review log shows what each skip would have done
+        journal.append(day.isoformat(), "skip_outcome", base_dir=local, mirror=store,
+                       event_id=f"{o['review_id']}-outcome", **o)
+        print("skipped review:", outcome_line(o))
     for name, exit_rule in AI_SPLITS.items():
         trades = sim.run_day(ai, candles, exit_rule, charge, five_vwap)
         results[name] = {"trades": trades, "net_rs": round(sum(t["net_rs"] for t in trades), 2),
@@ -168,8 +177,7 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         lines.append(f"Best {best[0]} {messages.inr(best[1]['net_rs'], sign=True)} · "
                      f"worst {worst[0]} {messages.inr(worst[1]['net_rs'], sign=True)} (one day says little)")
     if skipped:
-        lines.append("Skipped reviews, had they been taken: " + " · ".join(
-            f"{o['symbol']} {o['r']:+.1f}R ({o['exit_reason']}, council {o['council_yes_pct']}%)" for o in skipped))
+        lines += ["Skipped reviews:"] + [outcome_line(o) for o in skipped]
     tg.send("\n".join(lines))
     return {"trades": total, "variants": len(results), "universe": len(liquid)}
 

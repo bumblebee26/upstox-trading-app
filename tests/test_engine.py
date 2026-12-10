@@ -274,6 +274,11 @@ class EngineTest(unittest.TestCase):
         self.assertEqual([t["target"] for t in self.e.track], [True, False])
         self.assertEqual([t["won"] for t in self.e.track], [True, True])
 
+    def test_facts_give_the_tightest_stop_with_low_costs(self):
+        f = self.e.get_facts("ABC")
+        self.assertIn("min_stop_pct", f["costs"])
+        self.assertEqual(f["costs"]["max_cost_share_pct"], 20)
+
     def test_review_gives_the_win_rate_needed_to_break_even(self):
         r = self.review()  # 2R target
         self.assertGreater(r["cost_r"], 0)
