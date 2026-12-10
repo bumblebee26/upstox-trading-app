@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 11 Dec | The minute-history backfill starts only on the 1st–3rd of each month (it adds a month once it has ended; hourly no-change checks took about 18 minutes each) | `infra/aws/kicker.tf` |
 | 10 Dec | After 4 days with no trades (bars of 51–58% from tight stops): stops at real levels, targets of 2R or more, costs at most 20% of the risk (playbook; get_facts shows the tightest such stop); every review and what it led to is logged (`gold.review_log`, Scorecard "Reviewed trades", the 16:10 run log) for the weekend review | the playbook, `trader/risk.py` (`min_stop_pct`), `trader/engine.py`, `shadows/run.py`, `pipeline/trading/gold.py` |
 | 8 Dec | Swing and long-term show their value with holdings at the day's close, not only closed trades, so the real pool compares with the shadows like for like | `trader/pools.py`, `lakehouse/sync.py`, `silver.pool_days`, `app/index.html` |
 | 8 Dec | After 2 days with no trades (4 council reviews at 41–46%, all skipped as "under 50%"): council members give the chance the target is hit before the stop; the base rate counts only after 10 trades of a setup; each review returns its break-even win rate (reward:risk counted at most 2.5) and the take-from bar 5 points above; the skeptic has no separate veto; skipped reviews are replayed at 16:10 (council review, 8 Dec) | `trader/council.py`, `trader/engine.py`, `trader/risk.py`, `shadows/run.py`, the playbook |

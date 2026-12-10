@@ -11,7 +11,7 @@ run hours late, so the workflows' cron lines are only backups, and they run only
 
 | Time | Schedule | Workflow → job | Writes |
 |---|---|---|---|
-| Every hour at :30 | `upx-backfill` | `backfill.yml` → `backtest/backfill.py` (works only in its windows: weekdays 00:00–08:30, 18:30–19:55, 20:30–24:00; weekends all day but Sat 10:00–11:00) | `history/` |
+| Every hour at :30, 1st–3rd of the month | `upx-backfill` | `backfill.yml` → `backtest/backfill.py` (works only in its windows: weekdays 00:00–08:30, 18:30–19:55, 20:30–24:00; weekends all day but Sat 10:00–11:00) | `history/` |
 | 08:40 weekdays | `upx-morning-brief` | `nse.yml` (brief) → `trader/brief.py` | Telegram, `brief/<day>.json` |
 | 08:45 weekdays | `upx-stories-morning` | `stories.yml` → `appdata/stories.py` (Sonnet) | `app/data/stories.json` |
 | 08:50 Mon–Sat | `upx-lakehouse-morning` | `lakehouse.yml` (no pipeline) → app data | `app/data/desk.json` |

@@ -42,7 +42,7 @@ GitHub's own schedules can run hours late. 18 schedules in all.
 
 | Time (IST) | Job |
 |---|---|
-| 00:00–08:30 | Minute-history backfill window (finished 3 Dec; now ends at once) |
+| 00:00–08:30 | Minute-history backfill window (1st–3rd of each month: adds the month just ended) |
 | 08:40 | Morning brief to Telegram: market, overnight, today, stocks to watch, read |
 | 08:45 | Morning stories, written by Claude (Sonnet) |
 | 08:50 | App data rebuilt from the lakehouse (also Saturday, for Friday's US close) |

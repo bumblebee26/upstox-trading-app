@@ -133,9 +133,10 @@ locals {
     "upx-stories-reviews" = ["cron(0 11 ? * SAT *)", "stories.yml", { kind = "reviews" }]
     # The app's live file and live intraday forecasts, every 10 minutes in market hours (appdata/live.py).
     "upx-live" = ["cron(5/10 9-15 ? * MON-FRI *)", "live.yml", {}]
-    # Minute history for the backtests (backtest/backfill.py): a start every hour at :30; it works only inside its
-    # windows (outside the trading day and the other Upstox jobs) and ends at once otherwise.
-    "upx-backfill" = ["cron(30 * * * ? *)", "backfill.yml", {}]
+    # Minute history for the backtests (backtest/backfill.py): it adds each month once the month has ended, so it
+    # starts every hour at :30 on the 1st to 3rd of each month only (owner, 11 Dec; a no-change check takes about
+    # 18 minutes). It works only inside its windows (outside the trading day and the other Upstox jobs).
+    "upx-backfill" = ["cron(30 * 1-3 * ? *)", "backfill.yml", {}]
     # The lakehouse: each start names its pipelines, which run only if their own files are new. Every start also
     # rebuilds the phone app's data. 08:50 only rebuilds the app (fresh market values); it also runs on Saturday,
     # after Friday's US close, so Accenture and world markets show Friday over the weekend (owner, 6 Dec). 13:05 and
