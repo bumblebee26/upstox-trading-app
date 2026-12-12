@@ -422,6 +422,7 @@ function decisionRow(e, summary) {
 
 // ---- Stocks › Intraday ---------------------------------------------------------------------------------------
 const EXIT_RULE = {X3: "trailing stop", X4: "breakeven, then 2R", X5: "60-minute limit", X7: "VWAP close"};  // trader/exits.py
+const SETUP_OF = {E02: "Opening range breakout", E04: "VWAP reclaim or loss", E05: "Previous day high or low break", E09: "First pullback"};
 function intraday() {
   const p = poolNow("intraday");
   if (!p) return card("", note("No intraday data yet."));
@@ -454,7 +455,7 @@ function intraday() {
     return row(`${esc(x.symbol)} ${link(x.symbol)}`, `${x.side === "SELL" ? "Short" : "Long"} ${num(x.qty)} at ${rs(x.avg, 2)}${x.now != null ? `, now ${rs(x.now, 2)}` : ""}${x.setup ? `, ${esc(x.setup)}` : ""}${x.exit_rule ? `, exit: ${EXIT_RULE[x.exit_rule] || x.exit_rule}` : ""}`, srs(pl), cls(pl)); })));
   if (wl.length) h += card(`Today's list · ${esc(wl[0].at || "")}`, topN("iwl", wl.map(w => row(`${esc(w.symbol)} ${link(w.symbol)}`, esc(w.reason) + ((w.why || []).length ? `. Code: ${esc(w.why.join(", "))}` : ""), "", "mute"))));
   if (exits.length || passes.length || ideas.length) h += card(`Today's trades · ${dm(day)}`, topN("itr", exits.concat(ideas, passes)));
-  h += forecastCard("intraday") + intradayPlan(day) + rulesCompared() + councilTest() + autoBar();
+  h += forecastCard("intraday") + intradayPlan(day) + rulesCompared() + autoBar();
   return h + star();
 }
 function candleChart(c, exit) {  // 5-minute bars with entry, stop, target and exit lines; ‹ Candles › or Line
@@ -472,26 +473,14 @@ function candleChart(c, exit) {  // 5-minute bars with entry, stop, target and e
   return `<div style="display:flex;justify-content:flex-end">${s}</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:130px;background:var(--tile);border-radius:8px" role="img" aria-label="${esc(c.symbol)} 5-minute chart with entry, stop and target">${g}</svg>`;
 }
 function intradayPlan(day) {
-  const lim = (pools().intraday || {}).limits || {}, scr = ds("decisions").find(e => e.pool === "intraday" && e.event === "screen" && e.trade_date === day);
-  const top = js(scr && scr.top) || [];
-  if (!Object.keys(lim).length && !top.length) return "";
+  const pi = pools().intraday || {}, lim = pi.limits || {}, ch = pi.exit_choice || null;
+  if (!Object.keys(lim).length) return "";
   const rows = [lim.risk_pct != null ? row("Risk a trade", lim.vix_scaled ? "scaled by India VIX" : "", num(lim.risk_pct, 1) + "% of the pool") : "",
     lim.entry_window ? row("New entries", "", esc(lim.entry_window)) : "",
     lim.max_open != null ? row("Most open at once", "", num(lim.max_open)) : "",
-    lim.min_rr != null ? row("Reward at least", "", num(lim.min_rr, 1) + " × the risk") : "",
-    top.length ? note(`Stocks in play at ${hmz(scr.at_ist || scr.written_at)}: ${esc(top.slice(0, 8).join(", "))}.`) : ""].join("");
+    ...Object.entries(SETUP_OF).map(([e, name]) => row(name, "exit rule this week", EXIT_RULE[(ch && ch.choice && ch.choice[e]) || "X4"])),
+    ch ? note(`Chosen by the shadows on ${dm(ch.as_of)} from ${ch.days} days; a rule needs 30 trades, else breakeven, then 2R.`) : note("Until the shadows choose (Fridays), every setup uses breakeven, then 2R.")].join("");
   return card(`Intraday plan · ${dm(day)}`, rows);
-}
-function councilTest() {
-  const c = ds("council").filter(r => r.net_rs != null);
-  if (!c.length) return "";
-  const won = r => r.net_rs > 0 ? 1 : 0, right = k => c.filter(r => r[k] != null && (r[k] >= 50) === (won(r) === 1)).length;
-  const follow = k => c.filter(r => r[k] != null && r[k] >= 50).reduce((a, r) => a + r.net_rs, 0);
-  const dis = c.filter(r => r.ai_yes_pct != null && r.council_yes_pct != null && (r.ai_yes_pct >= 50) !== (r.council_yes_pct >= 50));
-  return card("Council test (paper)", row("Council", `right on ${pct(right("council_yes_pct") / c.length * 100, 0).replace("+", "")} of ${nTrades(c.length)}`, srs(follow("council_yes_pct")), cls(follow("council_yes_pct")))
-    + row("AI alone", `right on ${pct(right("ai_yes_pct") / c.length * 100, 0).replace("+", "")} of ${nTrades(c.length)}`, srs(follow("ai_yes_pct")), cls(follow("ai_yes_pct")))
-    + (dis.length ? note(`They disagreed on ${dis.length}: the council's side made ${srs(dis.filter(r => r.council_yes_pct >= 50).reduce((a, r) => a + r.net_rs, 0))}.`) : ""),
-    `<span class="lbl">last 90 days</span>`);
 }
 function autoBar() {
   const p = pools().intraday;
@@ -630,15 +619,11 @@ function holdPool(pool) {
     const buys = ((js(dec.final) || {}).buys) || [], cands = js(dec.candidates) || [];
     const rowsB = buys.map(b => row(`${esc(b.symbol)} ${link(b.symbol)}`, `stop ${rs(b.stop, 2)}, target ${rs(b.target, 2)}${b.fundamental ? "; " + esc(b.fundamental) : ""}${b.news ? "; " + esc(b.news) : ""}${b.why ? "; " + esc(b.why) : ""}`, "Buy", "up"));
     const rowsC = cands.filter(c => !buys.some(b => b.symbol === c.symbol)).map((c, i) => row(`${i + 1}. ${esc(c.symbol)} ${link(c.symbol)}`,
-      pool === "swing" ? `1 month ${pct(c.ret_1m_pct, 1)}, 3 months ${pct(c.ret_3m_pct, 1)}` : `ROCE ${num(c.roce_pct, 1)}%, ROE ${num(c.roe_pct, 1)}%, P/E ${num(c.pe, 1)} vs sector ${num(c.sector_pe, 1)}`,
+      pool === "swing" ? `${esc(c.gold_reason || "")}${c.pe != null ? `, P/E ${num(c.pe, 1)}` : ""}${c.roce_pct != null ? `, ROCE ${num(c.roce_pct, 1)}%` : ""}` : `ROCE ${num(c.roce_pct, 1)}%, ROE ${num(c.roe_pct, 1)}%, P/E ${num(c.pe, 1)} vs sector ${num(c.sector_pe, 1)}`,
       c.close ? rs(c.close, 2) : ""));
     if (rowsB.length || rowsC.length) h += card(`Suggested · ${dm(dec.trade_date)}`, topN("sug" + pool, rowsB.concat(rowsC)));
   }
   h += forecastCard(pool);
-  const news = new Set(ds("filings").map(f => f.symbol));
-  const brk = ds("eq_day").filter(r => news.has(r.symbol) && r.change_pct >= 3).sort((a, b) => b.change_pct - a.change_pct);
-  if (brk.length) h += card("News breakouts", topN("news" + pool, brk.map(r => { const f = ds("filings").find(x => x.symbol === r.symbol);
-    return row(`${esc(r.symbol)} ${link(r.symbol)}`, `${esc((f.what || "").slice(0, 60))}; ${num(r.volume)} shares`, pct(r.change_pct), "up"); })));
   const [s, mode] = sw("score" + pool, ["Current", "Returns", "vs NIFTYBEES"]);
   const benchId = BENCH[pool];
   const rows = ds("shadow_values").filter(r => r.day === latest && (r.kind === kind || r.shadow === benchId)).sort((a, b) => b.gain_pct - a.gain_pct);
@@ -727,15 +712,29 @@ function marketsTab() {
 }
 
 // ---- TFeed ---------------------------------------------------------------------------------------------------
-const KIND = t => /\b(BUY|SELL)\b.*(entry|stop|target)/i.test(t) ? "Proposals" : /\b(closed|exit|square)/i.test(t) ? "Exits"
-  : /(brief|gift nifty|FII|DII|good morning|watch)/i.test(t) ? "Briefs" : /(alert|failed|silent|error|token)/i.test(t) ? "Alerts" : "Other";
+// Each Telegram message's group, from how the code starts it (trader/messages.py, engine.py, pools.py, brief.py,
+// shadows/run.py, lessons.py, the Lambdas). A reply to a trade (stop move, exit, forecast) joins its trade.
+const KIND = t => /^(🟢|🔴|ℹ️)/u.test(t) ? "Trades" : /^(✅|❌)\s\S+ closed|^🛑 \S+ stop now|^Forecast for /u.test(t) ? "Trades"
+  : /^(Swing|Long-term) · /.test(t) ? "Pools" : /^🌅/u.test(t) ? "Briefs"
+  : /^(⚠️|🏖)/u.test(t) ? "Alerts" : /^(📒|☀️|🧪|📚)/u.test(t) ? "Reports" : "Replies";
+const FEED_KINDS = ["All", "Trades", "Pools", "Reports", "Briefs", "Alerts", "Replies"];
+function feedThreads(rows) {  // newest thread first; a reply sits under the message it answers, oldest reply first
+  const byId = new Map(rows.map(r => [r.message_id, r])), kids = new Map(), roots = [];
+  rows.forEach(r => { const p = r.reply_to != null && byId.get(r.reply_to);
+    if (p) (kids.get(p.message_id) || kids.set(p.message_id, []).get(p.message_id)).push(r); else roots.push(r); });
+  const out = [], walk = (r, d) => { out.push({...r, depth: d});
+    (kids.get(r.message_id) || []).slice().sort((a, b) => ist(a.sent_at) < ist(b.sent_at) ? -1 : 1).forEach(k => walk(k, Math.min(d + 1, 1))); };
+  roots.forEach(r => walk(r, 0));
+  return out;
+}
 function feedTab() {
   const rows = ds("feed");
   if (!rows.length) return card("", note("No messages yet."));
-  const kinds = ["All", "Proposals", "Exits", "Briefs", "Alerts"];
-  const chips = `<div class="chips">${kinds.map(k => `<button class="chip" data-feed="${k}" aria-pressed="${S.feed === k}">${k}</button>`).join("")}</div>`;
-  const shown = rows.filter(r => S.feed === "All" || KIND(r.text || "") === S.feed);
-  const items = shown.map(r => `<article class="msg"><div class="ch lbl"><span>${KIND(r.text || "")}</span><span>${dm(r.sent_at)} · ${hmz(r.sent_at)}</span></div><p>${esc(r.text)}</p></article>`);
+  if (!FEED_KINDS.includes(S.feed)) S.feed = "All";  // a group saved before 13 Dec (Proposals, Exits)
+  const count = k => k === "All" ? rows.length : rows.filter(r => KIND(r.text || "") === k).length;
+  const chips = `<div class="chips">${FEED_KINDS.filter(k => count(k)).map(k => `<button class="chip" data-feed="${k}" aria-pressed="${S.feed === k}">${k} ${count(k)}</button>`).join("")}</div>`;
+  const kept = rows.filter(r => S.feed === "All" || KIND(r.text || "") === S.feed);
+  const items = feedThreads(kept).map(r => `<article class="msg"${r.depth ? ' style="margin-left:18px;border-left:3px solid var(--line)"' : ""}><div class="ch lbl"><span>${r.depth ? "↳ " : ""}${KIND(r.text || "")}</span><span>${dm(r.sent_at)} · ${hmz(r.sent_at)}</span></div><p>${esc(r.text)}</p></article>`);
   return chips + topN("feed", items, 20);
 }
 
@@ -765,7 +764,7 @@ function exploreLists() {  // name -> rows, for Today's lists
     "Bulk and block deals": () => ds("deals").map(d => row(`${esc(d.symbol)} ${link(d.symbol)}`, `${esc(d.kind)}, ${esc(d.client)}, ${dm(d.day)}`, `${esc(d.side)} ${rs(d.value_cr, 1)} cr`)),
     "In the news": () => ds("filings").map(f => row(`${esc(f.symbol)} ${link(f.symbol)}`, `${esc((f.what || "").slice(0, 60))}, ${dm(f.filed_at)}`, f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener">Filing ↗</a>` : "")),
     "From our pools": () => [...new Set(ds("decisions").map(e => e.symbol).filter(Boolean))].map(sym => { const e = ds("decisions").find(x => x.symbol === sym);
-      return srow(sym, `${POOL[e.pool] || e.pool}, ${({exit: "sold", pass: "passed", fill: "bought", placed: "placed", review: "proposed", skipped: "skipped", not_approved: "not approved"})[e.event] || e.event}, ${dm(e.trade_date)}`); }),
+      return srow(sym, `${POOL[e.pool] || e.pool}, ${({exit: "sold", pass: "passed", fill: "bought", placed: "placed", review: "signal", skipped: "skipped or vetoed", not_approved: "not approved"})[e.event] || e.event}, ${dm(e.trade_date)}`); }),
     "F&O stocks": () => S.stocks.stocks.filter(x => x.lot).map(x => srow(x.s, `${esc(x.n)}, lot ${num(x.lot)}`))}};
 }
 const openBtn = (kind, name, sub, right, c) => `<button class="row" data-open="${kind}" data-name="${esc(name)}" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;border-top:1px solid var(--soft);padding:8px 0 0;text-align:left;cursor:pointer"><span class="n"><b style="font-weight:600">${esc(name)}</b>${sub ? `<span>${sub}</span>` : ""}</span><span class="r ${c || "mute"}">${right || "›"}</span></button>`;
@@ -863,7 +862,7 @@ function forecastCheck() {
 }
 
 // Each step of a trade, from gold.trade_timeline: [column, label, unit]. Used per trade and as averages.
-const STEPS = [["facts_s", "Gathering facts", "s"], ["ai_decide_s", "AI deciding", "min"], ["council_s", "Council review", "s"],
+const STEPS = [["facts_s", "Gathering facts", "s"], ["ai_decide_s", "AI deciding", "min"],
                ["approval_s", "Approval", "s"], ["placing_s", "Placing the order", "s"], ["fill_s", "Order filled", "s"], ["hold_min", "Held for", "held"]];
 const stepTimes = r => STEPS.filter(([k]) => r[k] != null).map(([k, label, u]) =>
   [label, u === "min" && r[k] >= 60 ? num(r[k] / 60, 1) + " min" : u === "held" ? num(r[k], 0) + " min" : num(r[k], r[k] < 10 ? 1 : 0) + " s"]);  // under a minute shows in seconds
@@ -897,12 +896,18 @@ function ratingsTab() {
   const rl = ds("review_log");
   if (rl.length) {
     const r1 = v => v == null ? "–" : `${v > 0 ? "+" : ""}${num(v, 2)}R`;
-    h += card("Reviewed trades", topN("rlog", rl.map(r => row(
+    const vet = rl.filter(r => r.decision === "vetoed" && r.result_r != null), vetR = vet.reduce((a, r) => a + r.result_r, 0);
+    h += card("Reviewed trades", (vet.length ? row("Vetoes", `${vet.length} replayed against what the trades would have made`, vetR > 0 ? `cost ${num(vetR, 2)}R` : `saved ${num(-vetR, 2)}R`, cls(-vetR)) : "")
+      + topN("rlog", rl.map(r => row(
       `${esc(r.symbol)} · ${esc(r.setup || "")}`,
-      `${dm(r.day)} ${r.time || ""} · council ${num(r.council_yes_pct, 0)}% vs ${num(r.take_from_pct, 0)}% needed · ${r.decision === "taken" ? "taken" : "skipped"}`,
+      `${dm(r.day)} ${r.time || ""}${r.exit_rule ? ` · exit: ${EXIT_RULE[r.exit_rule] || esc(r.exit_rule)}` : ""} · ${r.decision === "vetoed" ? `vetoed: ${esc(r.skip_why || "")}` : esc(r.decision || "")}`,
       r.result ? two(r1(r.result_r), `${({square_off: "15:15 close"})[r.result] || esc(r.result)}${r.decision === "taken" ? "" : ", if taken"}`) : "–", cls(r.result_r || 0))
     )), `<span class="lbl">${rl.filter(r => r.decision === "taken").length} taken of ${rl.length}</span>`);
   }
+  const ls = Object.keys(POOL).flatMap(p => ((pools()[p] || {}).lessons || []).map(x => ({...x, pool: p})));
+  h += card("Lessons in force", ls.length ? topN("lessons", ls.map(x => row(`${esc(x.id)} · ${POOL[x.pool]}${x.setup ? ", " + esc(x.setup) : ""}`,
+    `When ${esc(x.when)}: ${esc(x.do)}`, two(`${num(x.evidence.n)} trades`, x.evidence.avg_r != null ? `avg ${x.evidence.avg_r > 0 ? "+" : ""}${num(x.evidence.avg_r, 2)}R` : ""), "mute")))
+    : note("None yet. The trader learns from its last two weeks every other Saturday, from 26 Dec."));
   if (bs.length) h += card("By setup", topN("setup", bs.map(r => row(esc(r.setup), `${POOL[r.pool] || r.pool}, ${nTrades(r.trades)}, ${num(r.win_pct, 0)}% won`, srs(r.net_rs), cls(r.net_rs)))));
   return h || card("", note("No rated trades yet."));
 }

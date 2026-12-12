@@ -479,6 +479,10 @@ class NewRulesTest(unittest.TestCase):
         self.assertEqual((p["exit_rule"], p["setup"]), ("X4", "Previous day high break"))
         self.assertAlmostEqual(p["target"], p["fill_price"] + 2 * (p["fill_price"] - 498.5), places=1)
         self.assertEqual(self.e.take_signal(e05["signal_id"], why="again")["status"], "unknown signal")
+        self.e._button({"id": "b1", "data": f"info:{e05['signal_id']}"})
+        info = self.tg.sent[-1]["text"]
+        self.assertIn("Exit: exit rule X4: stop to breakeven at +1R, target 2R", info)
+        self.assertNotIn("➖", info)
         for s in others:
             self.assertEqual(self.e.veto_signal(s["signal_id"], fact="")["status"], "refused")
             self.assertEqual(self.e.veto_signal(s["signal_id"], fact="already holding ABC")["status"], "vetoed")

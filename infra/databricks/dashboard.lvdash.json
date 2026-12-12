@@ -9,17 +9,6 @@
    ]
   },
   {
-   "name": "council",
-   "displayName": "Council",
-   "queryLines": [
-    "-- Every reviewed intraday trade of the last 90 days that closed: the council's and the AI's YES % against the result.\n",
-    "WITH r AS (SELECT review_id, raw:agent_yes_pct::double AS ai_yes_pct, raw:council.yes_pct::double AS council_yes_pct\n",
-    "           FROM upx.silver.trade_events WHERE event = 'review' AND trade_date >= date_sub(current_date(), 90)),\n",
-    "     x AS (SELECT review_id, net_rs FROM upx.silver.trade_events WHERE event = 'exit' AND review_id IS NOT NULL)\n",
-    "SELECT r.review_id, r.ai_yes_pct, r.council_yes_pct, x.net_rs FROM r JOIN x USING (review_id)\n"
-   ]
-  },
-  {
    "name": "data_freshness",
    "displayName": "Data freshness",
    "queryLines": [
@@ -39,16 +28,16 @@
    "name": "decisions",
    "displayName": "Decisions",
    "queryLines": [
-    "-- What the AI did on the last 7 days: screens, reviews, fills, skips, passes, exits and the pools' decisions,\n",
-    "-- newest first. Reviews carry entry, stop, target and both YES % (the AI's own and the council's); fills carry\n",
-    "-- the decision's time and price next to the fill's (decided_at, decided_price, fill_basis).\n",
+    "-- What the AI did on the last 7 days: signals (journaled as reviews), fills, vetoes and skips, exits and the\n",
+    "-- pools' decisions, newest first. Reviews carry entry, stop and target; fills carry the decision's time and price\n",
+    "-- next to the fill's (decided_at, decided_price, fill_basis).\n",
     "SELECT trade_date, pool, event, at_ist, written_at, symbol, side, setup, qty, price, net_rs, reason, review_id,\n",
-    "       raw:agent_yes_pct::double AS ai_yes_pct, raw:council.yes_pct::double AS council_yes_pct,\n",
     "       raw:entry::double AS entry, raw:stop::double AS stop, raw:target::double AS target, raw:rr::double AS rr,\n",
     "       raw:decided_at::string AS decided_at, raw:decided_price::double AS decided_price, raw:fill_basis::string AS fill_basis,\n",
-    "       raw:why::string AS why, to_json(raw:top) AS top, to_json(raw:final) AS final, to_json(raw:context.candidates) AS candidates\n",
+    "       raw:why::string AS why, raw:veto::boolean AS veto, raw:exit_rule::string AS exit_rule,\n",
+    "       to_json(raw:final) AS final, to_json(raw:context.candidates) AS candidates\n",
     "FROM upx.silver.trade_events\n",
-    "WHERE event IN ('screen', 'review', 'placed', 'fill', 'skipped', 'pass', 'not_approved', 'exit', 'decision')\n",
+    "WHERE event IN ('review', 'placed', 'fill', 'skipped', 'pass', 'not_approved', 'exit', 'decision')\n",
     "  AND trade_date >= (SELECT date_sub(max(trade_date), 7) FROM upx.silver.trade_events)\n",
     "ORDER BY written_at DESC\n"
    ]
@@ -166,9 +155,9 @@
    "name": "review_log",
    "displayName": "Review log",
    "queryLines": [
-    "-- Every intraday review: council vs the trade's bar, the decision and what happened (Scorecard: Reviewed trades).\n",
-    "SELECT day, time, symbol, side, setup, council_yes_pct, ai_yes_pct, break_even_pct, take_from_pct, rr, cost_r,\n",
-    "       decision, skip_why, net_rs, result, result_r\n",
+    "-- Every intraday signal (from 14 Dec; earlier: every review): the setup, its exit rule, taken or vetoed with the\n",
+    "-- fact, and what happened (Scorecard: Reviewed trades).\n",
+    "SELECT day, time, symbol, side, setup, exit_rule, decision, skip_why, net_rs, result, result_r\n",
     "FROM upx.gold.review_log\n",
     "WHERE day >= current_date() - INTERVAL 90 DAYS\n",
     "ORDER BY day DESC, time DESC\n"
@@ -205,7 +194,7 @@
    "displayName": "Timeline",
    "queryLines": [
     "-- Who took how long on each trade (last 90 days).\n",
-    "SELECT trade_date, pool, symbol, review_id, net_rs, facts_s, ai_decide_s, council_s, approval, approval_s,\n",
+    "SELECT trade_date, pool, symbol, review_id, net_rs, facts_s, ai_decide_s, approval, approval_s,\n",
     "       placing_s, fill_s, fill_cost_r, hold_min, total_min\n",
     "FROM upx.gold.trade_timeline WHERE trade_date >= date_sub(current_date(), 90)\n"
    ]
@@ -1372,10 +1361,6 @@
            "expression": "`ai_decide_s`"
           },
           {
-           "name": "council_s",
-           "expression": "`council_s`"
-          },
-          {
            "name": "approval",
            "expression": "`approval`"
           },
@@ -1416,10 +1401,6 @@
          {
           "fieldName": "ai_decide_s",
           "displayName": "AI s"
-         },
-         {
-          "fieldName": "council_s",
-          "displayName": "Council s"
          },
          {
           "fieldName": "approval",
@@ -3563,28 +3544,44 @@
     },
     {
      "widget": {
-      "name": "score-council",
+      "name": "score-reviews",
       "queries": [
        {
         "name": "main_query",
         "query": {
-         "datasetName": "council",
+         "datasetName": "review_log",
          "fields": [
           {
-           "name": "review_id",
-           "expression": "`review_id`"
+           "name": "day",
+           "expression": "`day`"
           },
           {
-           "name": "ai_yes_pct",
-           "expression": "`ai_yes_pct`"
+           "name": "time",
+           "expression": "`time`"
           },
           {
-           "name": "council_yes_pct",
-           "expression": "`council_yes_pct`"
+           "name": "symbol",
+           "expression": "`symbol`"
           },
           {
-           "name": "net_rs",
-           "expression": "`net_rs`"
+           "name": "setup",
+           "expression": "`setup`"
+          },
+          {
+           "name": "exit_rule",
+           "expression": "`exit_rule`"
+          },
+          {
+           "name": "decision",
+           "expression": "`decision`"
+          },
+          {
+           "name": "skip_why",
+           "expression": "`skip_why`"
+          },
+          {
+           "name": "result_r",
+           "expression": "`result_r`"
           }
          ],
          "disaggregated": true
@@ -3597,35 +3594,42 @@
        "encodings": {
         "columns": [
          {
-          "fieldName": "review_id",
-          "displayName": "Trade"
+          "fieldName": "day",
+          "displayName": "Day"
          },
          {
-          "fieldName": "ai_yes_pct",
-          "displayName": "AI yes %"
+          "fieldName": "time",
+          "displayName": "Time"
          },
          {
-          "fieldName": "council_yes_pct",
-          "displayName": "Council yes %"
+          "fieldName": "symbol",
+          "displayName": "Stock"
          },
          {
-          "fieldName": "net_rs",
-          "displayName": "Net",
-          "format": {
-           "type": "number-currency",
-           "currencyCode": "INR",
-           "abbreviation": "compact",
-           "decimalPlaces": {
-            "type": "max",
-            "places": 2
-           }
-          }
+          "fieldName": "setup",
+          "displayName": "Setup"
+         },
+         {
+          "fieldName": "exit_rule",
+          "displayName": "Exit rule"
+         },
+         {
+          "fieldName": "decision",
+          "displayName": "Decision"
+         },
+         {
+          "fieldName": "skip_why",
+          "displayName": "Veto fact"
+         },
+         {
+          "fieldName": "result_r",
+          "displayName": "Result R"
          }
         ]
        },
        "frame": {
         "showTitle": true,
-        "title": "Council against the result"
+        "title": "Signals: taken or vetoed, and what happened"
        }
       }
      },

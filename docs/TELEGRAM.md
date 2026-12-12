@@ -36,7 +36,7 @@ stop is never widened.
 |---|---|---|
 | A trade waiting for you (auto off) | ✅ YES / ❌ NO | Places the trade, or drops it |
 | A placed intraday trade | EXIT | Closes it now, like `/exit` |
-| A placed intraday trade | ℹ️ Full reasons | The AI's case for and against, when it would exit early, and each council member's view |
+| A placed intraday trade | ℹ️ Full reasons | The signal and the watchlist reason, and the exit rule code runs (before 13 Dec it found nothing once the trade was placed) |
 | A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app |
 
 A 👍 or 👎 *reaction* on a trade message counts the same as the button.
