@@ -24,6 +24,12 @@ class ArchiveTest(unittest.TestCase):
     def test_only_the_test_state_is_chosen(self):
         self.assertEqual(fs.to_archive(self.store), sorted(GO))
 
+    def test_real_only_keeps_the_shadows_and_the_manifest(self):
+        chosen = fs.to_archive(self.store, real_only=True)
+        self.assertEqual(chosen, sorted(k for k in GO if k.split("/")[0] in ("journal", "transcripts", "state", "claims")))
+        self.assertNotIn("shadows/ledgers.json", chosen)
+        self.assertNotIn("lakehouse/manifest.json", chosen)
+
     def test_each_key_is_copied_and_checked_before_it_is_deleted(self):
         done = fs.archive(self.store, "2026-12-07", fs.to_archive(self.store))
         self.assertEqual(done, len(GO))
