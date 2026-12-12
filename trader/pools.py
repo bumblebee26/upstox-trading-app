@@ -22,7 +22,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from core import costs, journal, storage, upstox
-from trader import facts, ledger, messages, rank, risk, telegram, universe
+from trader import facts, ledger, lessons, messages, rank, risk, telegram, universe
 from trader.council import run_claude
 
 log = logging.getLogger("upx")
@@ -39,6 +39,7 @@ From the holdings and the candidates below, give your plan as one JSON object an
 Buy only from the candidates; every buy needs a stop below today's close and a target above it, "fundamental": the
 fact from its ratios or balance sheet you rely on, and "news": the news item, filing or big deal it rests on (from
 the context, not memory). A results date within days is a risk to name in "why". Sell a holding whose story broke.
+"lessons" are mistakes this pool made in its last trades: a buy that matches one must say in "why" how it differs.
 CONTEXT: {context}"""
 PLAN_KEYS = ("buys", "sells", "stops", "notes")
 INPUTS = "brief/pools.json"   # written by the 20:05 lakehouse export (appdata/export.py)
@@ -190,7 +191,7 @@ class DeliveryPool:
                                  self.members.get(sym, {}).get("industry", "Other"), charges=charges, now=self.now())
             self.state["positions"][sym].update(key=key, why=order["why"], fundamental=order.get("fundamental"),
                                                 news=order.get("news"))
-            self._journal("fill", symbol=sym, side="BUY", qty=qty, price=fill, charges_rs=charges, why=order["why"],
+            self._journal("fill", symbol=sym, side="BUY", qty=qty, price=fill, stop=order["stop"], charges_rs=charges, why=order["why"],
                           fundamental=order.get("fundamental"), news=order.get("news"))
             self.notes.append(f"Bought {sym} {qty} @ {messages.inr(fill)} (🛑 {messages.inr(order['stop'])})")
         self.state["pending"] = []
@@ -296,6 +297,7 @@ class DeliveryPool:
                     "close": close.get(s), "since": p["opened_at"][:10]} for s, p in self.state["positions"].items()}
         context = {"pool": self.pool, "date": self.day, "balance": self.state["balance"],
                    "free_cash": round(ledger.free_margin(self.state), 2), "holdings": held, "candidates": cands,
+                   "lessons": lessons.active(self.pool, self.store, self.now().date()),
                    "daily": {s: facts.packet(s, [], d, {"last_price": close.get(s)})["tf"]["daily"]
                              for s, d in daily.items() if s in held or s in {c["symbol"] for c in cands}}}
         final = self.decide_fn(self.pool, context)

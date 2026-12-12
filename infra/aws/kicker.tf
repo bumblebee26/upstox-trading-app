@@ -131,6 +131,8 @@ locals {
     "upx-stories-morning" = ["cron(45 8 ? * MON-FRI *)", "stories.yml", { kind = "morning" }]
     "upx-stories-evening" = ["cron(10 17 ? * MON-FRI *)", "stories.yml", { kind = "evening" }]
     "upx-stories-reviews" = ["cron(0 11 ? * SAT *)", "stories.yml", { kind = "reviews" }]
+    # The trader's lessons from its last two weeks (trader/lessons.py); the job skips the Saturdays in between.
+    "upx-lessons" = ["cron(30 11 ? * SAT *)", "lessons.yml", {}]
     # The app's live file and live intraday forecasts, every 10 minutes in market hours (appdata/live.py).
     "upx-live" = ["cron(5/10 9-15 ? * MON-FRI *)", "live.yml", {}]
     # Minute history for the backtests (backtest/backfill.py): it adds each month once the month has ended, so it
