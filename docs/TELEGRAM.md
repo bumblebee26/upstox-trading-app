@@ -9,7 +9,7 @@ Lambda starts, so a deploy refreshes it within a minute.
 
 ## 1. Commands
 
-Every command acts on the **intraday pool** only. The swing and long-term pools run once a day at 15:50 (long-term
+Every command acts on the **intraday pool** only. The swing and long-term pools run once a day at 20:45 (long-term
 also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for rating.
 
 | Command | What it does |
@@ -21,6 +21,8 @@ also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for
 | `/resume` | New intraday entries allowed again. Also resets the drawdown brake's peak to today's balance |
 | `/auto on` | The AI places each trade itself once the risk gate allows it (the default) |
 | `/auto off` | Each trade the risk gate allows waits up to 3 minutes for your ✅ YES; no answer means no trade |
+| `/lessons` | The lessons in force for each pool (learnt every two weeks from its own trades), with their evidence |
+| `/drop I2` | Removes that lesson at once |
 | `/help` | The list above. `/start` and any unknown command give the same list |
 
 `/balance` and `/status` are other names for `/ledger`. `/pause` and `/stop` stay on across days until `/resume`.
@@ -58,7 +60,7 @@ Both read and write the same saved state, so a `/pause` sent at night holds for 
 | During the session | Each trade (with its buttons), stop moves 🛑, exits with net P&L after charges |
 | After an intraday trade | The 5-minute forecast for it, once the forecast is saved |
 | Session end | 📒 Day report: trades, wins, P&L after charges, and whether the ledger and journal agree |
-| 15:50 | Swing and long-term decisions, with 👍/👎 |
+| 20:45 | Swing and long-term decisions, with 👍/👎 |
 | Any time something fails | ⚠️ alerts: no session by 09:10, a silent session (the guardian), a session that stopped and why, the kicker unable to start a job |
 
 ## 5. Rehearsals

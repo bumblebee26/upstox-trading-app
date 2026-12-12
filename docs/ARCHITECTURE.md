@@ -47,7 +47,7 @@ Arrows point from a layer to what it imports. `trader/` imports only `core/`; no
 | Layer | Files | What it holds | Start at |
 |---|---|---|---|
 | Core shared library `core/` | 10 | Storage (S3 or a local folder), the Upstox client and its rate limiter, HTTP with retries, SSM secrets, the journal, costs, indicators, NSE files | `storage.py`, `upstox.py` |
-| AI trading engine `trader/` (+ `prompts/`, `.claude/skills/`) | 17 | MCP server and engine, screen, facts packet, risk gate, ledger, quick council and full council, swing and long-term pools, ranking, morning brief, Telegram | `server.py` → `engine.py` → `risk.py` |
+| AI trading engine `trader/` (+ `prompts/`, `.claude/skills/`) | 15 | MCP server and engine, screen, facts packet, risk gate, ledger, quick council (replays only), exit rules, swing and long-term pools, ranking, morning brief, Telegram | `server.py` → `engine.py` → `risk.py` |
 | Shadow strategies and backtest `shadows/`, `backtest/` | 13 | Rule strategies parsed from `docs/STRATEGIES.md`, their simulator and ledgers, families and luck lines, the minute backfill and the backtest | `rules.py`, `run.py` |
 | Lakehouse `pipeline/`, `lakehouse/` | 12 | Bronze, silver and gold pipelines for trading, shadows and market data; the sync that copies the state bucket and starts them | `lakehouse/sync.py` |
 | App data and queries `appdata/` | 31 | The app's nightly and live files, markets, stock list, forecasts, the Databricks dashboard, the stories, 21 SQL queries | `export.py`, `live.py` |

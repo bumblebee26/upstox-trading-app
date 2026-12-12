@@ -25,6 +25,10 @@ Code finds the setups and runs the exits; you choose the stocks and are the last
    or a board meeting due today, a level right overhead, the market or sector turning hard against it, a spread or
    circuit problem. Say the fact in `veto_signal`. "Not sure" or "the council might not like it" is not a fact:
    the shadows found these setups, and the replay counts every veto against what the trade would have done.
+   **Lessons.** A signal lists the lessons that apply to its setup (learnt every two weeks from this pool's own
+   trades, each with its evidence). If the signal matches a lesson's condition, vetoing it is a named fact: write
+   the lesson's id, for example "I2: VWAP loss short while Nifty is above its VWAP". Each lesson is scored on what
+   the trades it stopped would have made; one that keeps stopping winners is dropped.
 5. **Exits.** Code runs the rule the shadows chose for each setup (each Friday, from about two months of shadow
    trades; X4 when no rule has 30 trades yet): X3 trail 1R behind the best price from +1R; X4 stop to breakeven at
    +1R, target 2R; X5 out after 60 minutes unless the target is hit; X7 out on a 5-minute close back through

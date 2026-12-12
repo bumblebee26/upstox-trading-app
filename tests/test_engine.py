@@ -499,3 +499,30 @@ class NewRulesTest(unittest.TestCase):
         ex = self.events("exit")[-1]
         self.assertEqual(ex["reason"], "breakeven")
         self.assertAlmostEqual(ex["price"], fill, delta=0.6)
+
+
+class LessonsInSessionTest(unittest.TestCase):
+    """The fortnightly lessons reach the session: start_day returns them, a signal lists those for its setup, and
+    the owner lists and drops them on Telegram."""
+    events = EngineTest.events
+
+    def setUp(self):
+        EngineTest.setUp(self)
+        self.ux.fundamentals = lambda isin, kind: [{"name": "P/E", "company_value": "22"}]
+        storage.put_json("lessons/intraday.json", {"pool": "intraday", "next_id": 3, "dropped": [], "lessons": [
+            {"id": "I1", "setup": "Previous day high break", "when": "break after 14:00", "do": "veto",
+             "evidence": {"n": 5, "avg_r": -0.8, "trades": []}, "expires": "2027-01-30"},
+            {"id": "I2", "setup": "VWAP loss", "when": "short in an up market", "do": "veto",
+             "evidence": {"n": 6, "avg_r": -1.0, "trades": []}, "expires": "2027-01-30"}]}, store=self.e.store)
+        self.out = self.e.start_day()
+
+    def test_start_day_and_signals_carry_the_lessons(self):
+        self.assertEqual([x["id"] for x in self.out["lessons"]], ["I1", "I2"])
+        sig = next(s for s in NewRulesTest.scan(self) if s["entry_rule"] == "E05")
+        self.assertEqual([x["id"] for x in sig["lessons"]], ["I1"])
+
+    def test_the_owner_lists_and_drops_lessons(self):
+        self.e._command("/lessons")
+        self.assertIn("I2 (intraday, VWAP loss): when short in an up market", self.tg.sent[-1]["text"])
+        self.e._command("/drop I2")
+        self.assertIn("Dropped I2", self.tg.sent[-1]["text"])

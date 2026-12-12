@@ -25,6 +25,7 @@ a local folder (`UPX_DATA_DIR`) in tests. Versioned and private (`infra/modules/
 | `state/<pool>.json` | Each real pool's ledger: cash, positions, pending orders, settings (`auto`) | `trader/engine.py`, `trader/pools.py`, `lambdas/responder.py` | the trader, the app, the lakehouse |
 | `state/heartbeat-intraday.json` | The session's last sign of life | the session | the guardian and responder |
 | `state/track.json` | The pool's own track record per setup (base rates) | the session | the quick council |
+| `lessons/<pool>.json` | The pool's lessons (id, setup, condition, what to do, evidence, end date, score) and the dropped ones | `trader/lessons.py` every 14 days; `/drop` | the session (`start_day`, `scan_setups`), the pools' plan |
 | `journal/<day>[-<pool>].jsonl` | Every event: screen, review, fill, stop, exit, decision, with its facts | `core/journal.py` | the lakehouse, `scripts/replay.py` |
 | `feed/<day>.jsonl` | Every Telegram message sent | `trader/telegram.py` | the app's Feed tab, the lakehouse |
 | `transcripts/` | Each session's full record (every tool call) | `scripts/save_transcript.py` | review of a day |
@@ -52,7 +53,7 @@ a time and a daily compute quota.
 | `upx-market` | `nse_bhav_raw`, `nse_deals_raw`, `nse_filings_raw`, `nse_calendar_raw`, `hist_*_raw` | `nse_eq_daily`, `nse_index_daily`, `us_daily`, `deals`, `filings`, `board_meetings` | `deals_board`, `data_freshness`, `watchlist` |
 
 `pool_days` has two figures per pool and day: `balance` changes only when something is sold; `value` (swing and
-long-term, from 9 Dec) adds the holdings at that day's close, saved by the 15:50 pools job. The app shows `value`
+long-term, from 9 Dec) adds the holdings at that day's close, saved by the pools job (20:45 from 14 Dec). The app shows `value`
 where there is one, so the real pool and the shadows (also valued at the close) compare like for like.
 
 Also in gold: `forecasts` (one row per forecast step) and the view `forecast_points` (each step against the

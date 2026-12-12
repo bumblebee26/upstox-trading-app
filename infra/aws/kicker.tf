@@ -121,7 +121,7 @@ locals {
   kicks = {
     "upx-morning-session"   = ["cron(58 8 ? * MON-FRI *)", "trading-session.yml", { phase = "morning" }]
     "upx-afternoon-session" = ["cron(27 12 ? * MON-FRI *)", "trading-session.yml", { phase = "afternoon" }]
-    "upx-pools-daily"       = ["cron(50 15 ? * MON-FRI *)", "pools.yml", { pools = "swing long_term" }]
+    "upx-pools-daily"       = ["cron(45 20 ? * MON-FRI *)", "pools.yml", { pools = "swing long_term" }]
     "upx-long-term-weekly"  = ["cron(15 10 ? * SAT *)", "pools.yml", { pools = "long_term" }]
     "upx-shadows-daily"     = ["cron(10 16 ? * MON-FRI *)", "shadows.yml", {}]
     "upx-nse-evening"       = ["cron(30 19 ? * MON-FRI *)", "nse.yml", { job = "evening" }]
@@ -131,6 +131,8 @@ locals {
     "upx-stories-morning" = ["cron(45 8 ? * MON-FRI *)", "stories.yml", { kind = "morning" }]
     "upx-stories-evening" = ["cron(10 17 ? * MON-FRI *)", "stories.yml", { kind = "evening" }]
     "upx-stories-reviews" = ["cron(0 11 ? * SAT *)", "stories.yml", { kind = "reviews" }]
+    # The trader's lessons from its last two weeks (trader/lessons.py); the job skips the Saturdays in between.
+    "upx-lessons" = ["cron(30 11 ? * SAT *)", "lessons.yml", {}]
     # The app's live file and live intraday forecasts, every 10 minutes in market hours (appdata/live.py).
     "upx-live" = ["cron(5/10 9-15 ? * MON-FRI *)", "live.yml", {}]
     # Minute history for the backtests (backtest/backfill.py): it adds each month once the month has ended, so it

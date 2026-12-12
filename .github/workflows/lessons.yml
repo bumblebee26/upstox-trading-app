@@ -1,0 +1,53 @@
+# The trader's fortnightly lessons (trader/lessons.py, dummy-money paper trader): Claude reads the last 14 days of
+# each real pool and writes up to 5 lessons each, which the session and the pools' plan read. Started by the AWS
+# kicker on Saturdays at 11:30 IST; the job itself runs only every 14 days from 26 Dec ("force" runs it now).
+name: Lessons
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run now, even if it is not due"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lessons
+  cancel-in-progress: false
+
+jobs:
+  lessons:
+    name: Lessons
+    runs-on: ubuntu-latest
+    environment: trading
+    timeout-minutes: 30
+    env:
+      UPX_STATE_BUCKET: upx-state-538498973473
+      UPX_DATA_DIR: data
+      PYTHONUNBUFFERED: "1"
+      AWS_REGION: ap-southeast-2
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install boto3 and Claude Code
+        run: |
+          python -m pip install --quiet boto3
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Learn from the last two weeks
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          unset ANTHROPIC_API_KEY  # bill the subscription, never an API key
+          python -m trader.lessons $FORCE

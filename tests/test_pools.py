@@ -25,6 +25,7 @@ class FakeUx:
     def __init__(self):
         self.q = {"NSE_EQ|ABC": {"open": 530.0, "close": 532.0}, "NSE_EQ|XYZ": {"open": 300.0, "close": 301.0}}
         self.hols = []
+        self.headlines = {}
 
     def instruments(self):
         return {"eq": {"ABC": {"key": "NSE_EQ|ABC", "isin": "INEABC"}, "XYZ": {"key": "NSE_EQ|XYZ", "isin": "INEXYZ"}},
@@ -41,12 +42,25 @@ class FakeUx:
         return uptrend()
 
     def fundamentals(self, isin, kind, **params):
+        if kind == "balance-sheet":  # total liabilities against equity: ABC 0.5, XYZ 3.0
+            return {"history": [{"total_asset": 150 if isin == "INEABC" else 400, "total_liability": 50 if isin == "INEABC" else 300,
+                                 "period": "Mar 2026"}]}
         return [{"name": "P/E", "company_value": "20", "sector_value": "30"},
                 {"name": "ROCE", "company_value": "25%", "sector_value": "15%"},
                 {"name": "ROE", "company_value": "20%", "sector_value": "15%"}]
 
     def news(self, keys):
-        return {}
+        self.news_asked = keys
+        return self.headlines
+
+
+def inputs(day, symbols=("ABC", "XYZ")):
+    """brief/pools.json as the 20:05 export writes it: ABC in an uptrend with a filing, XYZ also up."""
+    return {"exported_on": day, "data_day": day,
+            "watchlist": [{"day": day, "symbol": s, "close": 532.0, "trend": "up", "near_high": True, "near_low": False,
+                           "score": 9 - i, "reason": "at its 52-week high"} for i, s in enumerate(symbols)],
+            "deals": [], "meetings": [{"symbol": "ABC", "day": "2026-12-22", "purpose": "Financial Results"}],
+            "filings": [{"symbol": "ABC", "filed_at": f"{day}T18:00:00+05:30", "what": "Order win", "detail": "₹900 cr order"}]}
 
 
 class FakeTg:
@@ -63,18 +77,19 @@ class PoolsTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.store = storage.Local(self.dir)
         self.ux, self.tg = FakeUx(), FakeTg()
-        self.clock = Clock(datetime(2026, 12, 14, 15, 50))  # Monday
-        self.plans, self.councils = [], []
-        self.final = {"buys": [{"symbol": "ABC", "stop": 500.0, "target": 600.0, "why": "trend"}], "sells": [],
-                      "stops": [], "notes": "kept the buy"}
+        self.clock = Clock(datetime(2026, 12, 14, 20, 45))  # Monday
+        self.plans, self.slept = [], []
+        self.final = {"buys": [{"symbol": "ABC", "stop": 500.0, "target": 600.0, "why": "trend",
+                                "fundamental": "ROCE 25%, P/E 20 against the sector's 30",
+                                "news": "filed a ₹900 cr order win on 14 Dec"}], "sells": [], "stops": [], "notes": "kept the buy"}
+        self.fresh = True  # the 20:05 export has run today
 
     def job(self, pool="swing"):
+        if self.fresh:
+            storage.put_json("brief/pools.json", inputs(self.clock.t.date().isoformat()), store=self.store)
         return pools.DeliveryPool(pool, store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                                  decide_fn=lambda pool, ctx: self.plans.append(ctx) or {"buys": [], "sells": [],
-                                                                                         "stops": [], "notes": "-"},
-                                  council_fn=lambda pool, ctx, plan: self.councils.append(plan) or
-                                  {"final": self.final, "members": {}, "reviews": []},
-                                  charges=lambda key, qty, pool, side, price: 20.0,
+                                  decide_fn=lambda pool, ctx: self.plans.append(ctx) or self.final,
+                                  charges=lambda key, qty, pool, side, price: 20.0, sleep=self.slept.append,
                                   members={"ABC": {"industry": "IT"}, "XYZ": {"industry": "Auto"}})
 
     def events(self, day, name):
@@ -83,10 +98,11 @@ class PoolsTest(unittest.TestCase):
     def test_decision_today_fill_at_next_open(self):
         out = self.job().run_day()
         self.assertEqual(out["pending"], [{"side": "BUY", "symbol": "ABC", "qty": 28, "stop": 500.0, "target": 600.0,
-                                           "why": "trend"}])  # 25% of ₹60,000 at ₹532 = 28 shares
+                                           "why": "trend", "fundamental": "ROCE 25%, P/E 20 against the sector's 30",
+                                           "news": "filed a ₹900 cr order win on 14 Dec"}])  # 25% of ₹60,000 at ₹532
         self.assertIn("ABC", self.plans[0]["candidates"][0]["symbol"])
         self.assertIn("📈 Swing", self.tg.sent[-1])
-        self.clock.t = datetime(2026, 12, 15, 15, 50)
+        self.clock.t = datetime(2026, 12, 15, 20, 45)
         self.final = {"buys": [], "sells": [], "stops": [], "notes": "-"}
         self.job().run_day()
         st = storage.get_json("state/swing.json", store=self.store)
@@ -95,7 +111,7 @@ class PoolsTest(unittest.TestCase):
 
     def test_value_counts_holdings_at_todays_close(self):
         self.job().run_day()
-        self.clock.t = datetime(2026, 12, 15, 15, 50)
+        self.clock.t = datetime(2026, 12, 15, 20, 45)
         self.final = {"buys": [], "sells": [], "stops": [], "notes": "-"}
         self.ux.q["NSE_EQ|ABC"] = {"open": 530.0, "close": 540.0}
         self.job().run_day()
@@ -108,26 +124,26 @@ class PoolsTest(unittest.TestCase):
 
     def test_stop_fires_on_the_close(self):
         self.job().run_day()
-        self.clock.t = datetime(2026, 12, 15, 15, 50)
+        self.clock.t = datetime(2026, 12, 15, 20, 45)
         self.final = {"buys": [], "sells": [], "stops": [], "notes": "-"}
         self.job().run_day()
         self.ux.q["NSE_EQ|ABC"] = {"open": 505.0, "close": 498.0}  # closes under the ₹500 stop
-        self.clock.t = datetime(2026, 12, 16, 15, 50)
+        self.clock.t = datetime(2026, 12, 16, 20, 45)
         self.job().run_day()
         ex = self.events("2026-12-16", "exit")[0]
         self.assertEqual((ex["reason"], ex["price"]), ("stop", 497.75))
 
     def test_stops_tighten_never_widen_and_sells_fill_next_open(self):
         self.job().run_day()
-        self.clock.t = datetime(2026, 12, 15, 15, 50)
+        self.clock.t = datetime(2026, 12, 15, 20, 45)
         self.final = {"buys": [], "sells": [], "stops": [{"symbol": "ABC", "new_stop": 490.0, "why": "room"}],
                       "notes": "-"}
         out = self.job().run_day()
         self.assertIn("never widen", " ".join(out["notes"]))
         self.final = {"buys": [], "sells": [{"symbol": "ABC", "why": "trend broke"}], "stops": [], "notes": "-"}
-        self.clock.t = datetime(2026, 12, 16, 15, 50)
+        self.clock.t = datetime(2026, 12, 16, 20, 45)
         self.job().run_day()
-        self.clock.t = datetime(2026, 12, 17, 15, 50)
+        self.clock.t = datetime(2026, 12, 17, 20, 45)
         self.final = {"buys": [], "sells": [], "stops": [], "notes": "-"}
         self.job().run_day()
         self.assertEqual(self.events("2026-12-17", "exit")[0]["reason"], "ai_sell")
@@ -159,7 +175,7 @@ class PoolsTest(unittest.TestCase):
 
     def test_a_failed_decision_still_saves_the_days_fills(self):
         self.job().run_day()
-        self.clock.t = datetime(2026, 12, 15, 15, 50)
+        self.clock.t = datetime(2026, 12, 15, 20, 45)
         job = self.job()
         job.decide_fn = lambda pool, ctx: (_ for _ in ()).throw(TimeoutError("claude took too long"))
         out = job.run_day()
@@ -168,6 +184,40 @@ class PoolsTest(unittest.TestCase):
         self.assertEqual(st["pending"], [])
         self.assertFalse(out["decided"])
         self.assertIn("decision failed", " ".join(out["notes"]))
+
+    def test_swing_picks_from_the_lakehouse_and_drops_heavy_borrowers(self):
+        self.ux.headlines = {"NSE_EQ|ABC": [{"heading": "ABC wins order", "published_time": 1765700000000}]}
+        self.job().run_day()
+        c = self.plans[0]["candidates"]
+        self.assertEqual([x["symbol"] for x in c], ["ABC"])  # XYZ's liabilities are 3x its equity
+        self.assertEqual(c[0]["liabilities_to_equity"], 0.5)
+        self.assertEqual(c[0]["filings"][0]["what"], "Order win")
+        self.assertEqual(c[0]["results_on"], "2026-12-22")
+        self.assertEqual(c[0]["gold_reason"], "at its 52-week high")
+        self.assertNotIn("council", self.events("2026-12-14", "decision")[0])  # no council any more
+
+    def test_a_buy_needs_a_fundamental_and_a_news_fact(self):
+        for missing in ("fundamental", "news"):
+            self.final["buys"][0][missing] = ""
+            out = self.job().run_day()
+            self.assertEqual(out["pending"], [])
+            self.assertIn("needs a fundamental and a news fact", " ".join(out["notes"]))
+            self.final["buys"][0][missing] = "something long enough"
+
+    def test_a_buy_needs_news_filings_or_deals_on_record(self):
+        storage.put_json("brief/pools.json", inputs("2026-12-14") | {"filings": []}, store=self.store)
+        self.fresh = False
+        out = self.job().run_day()
+        self.assertEqual(out["pending"], [])
+        self.assertIn("no news, filing or deal", " ".join(out["notes"]))
+
+    def test_waits_for_the_evening_export_then_uses_the_last_one(self):
+        storage.put_json("brief/pools.json", inputs("2026-12-11"), store=self.store)
+        self.fresh = False
+        out = self.job().run_day()
+        self.assertEqual(len(self.slept), 30)  # 30 minutes, a check a minute
+        self.assertIn("lakehouse data from 11 Dec", " ".join(out["notes"]))
+        self.assertEqual(len(self.plans), 1)
 
     def test_holiday(self):
         self.ux.hols = [{"date": "2026-12-14", "holiday_type": "TRADING_HOLIDAY", "closed_exchanges": ["NSE"],

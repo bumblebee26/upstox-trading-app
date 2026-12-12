@@ -24,7 +24,7 @@ class TelegramTest(unittest.TestCase):
         method, params = self.sent[-1]
         self.assertEqual(method, "setMyCommands")
         self.assertEqual([c["command"] for c in params["commands"]],
-                         ["ledger", "exit", "pause", "stop", "resume", "auto", "help"])
+                         ["ledger", "exit", "pause", "stop", "resume", "auto", "lessons", "drop", "help"])
 
     def _api(self, method, **params):
         self.sent.append((method, params))
