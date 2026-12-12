@@ -24,7 +24,8 @@ def pools(store, closes, limits=risk.POOLS):
         if not st:
             continue
         held = [{"symbol": sym, "qty": p.get("qty"), "avg": p.get("fill_price"), "now": closes.get(sym),
-                 "stop": p.get("stop"), "target": p.get("target"), "since": (p.get("opened_at") or "")[:10]}
+                 "stop": p.get("stop"), "target": p.get("target"), "since": (p.get("opened_at") or "")[:10],
+                 "fundamental": p.get("fundamental"), "news": p.get("news")}
                 for sym, p in sorted((st.get("positions") or {}).items())]
         out[pool] = {"auto": bool(st.get("auto")), "positions": held,
                      "limits": {k: _plain(v) for k, v in (limits.get(pool) or {}).items()}}
