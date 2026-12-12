@@ -56,7 +56,7 @@ def your_calls():
 
 
 @dp.materialized_view(name="gold.trade_timeline",
-                      comment="Who took how long on each trade: facts, the AI deciding, the council, approval (auto or "
+                      comment="Who took how long on each trade: facts, the AI deciding, approval (auto or "
                               "the owner), placing, the fill and what entering late cost (fill_cost_r, a share of the risk), holding and the total from first look to exit.")
 def trade_timeline():
     ev = table("silver.trade_events").where("event = 'exit'").where("raw:timeline IS NOT NULL")
@@ -64,26 +64,29 @@ def trade_timeline():
     return ev.selectExpr(
         "trade_date", "pool", "symbol", "review_id", "net_rs",
         f"{t}.first_look::string AS first_look", f"{t}.facts_s::double AS facts_s",
-        f"{t}.ai_decide_s::double AS ai_decide_s", f"{t}.council_s::double AS council_s",
+        f"{t}.ai_decide_s::double AS ai_decide_s",
         f"{t}.approval::string AS approval", f"{t}.approval_s::double AS approval_s",
         f"{t}.placing_s::double AS placing_s", f"{t}.fill_s::double AS fill_s",
         f"{t}.fill_cost_r::double AS fill_cost_r", f"{t}.hold_min::double AS hold_min", f"{t}.total_min::double AS total_min")
 
 
 @dp.materialized_view(name="gold.review_log",
-                      comment="Every intraday trade the AI took to review_trade: the council's YES % against the "
-                              "trade's own bar (break-even + 5), what the AI decided, and what happened: the real "
-                              "result if taken, or (from 9 Dec) the 16:10 replay of what it would have done if skipped.")
+                      comment="Every intraday signal (from 14 Dec; before that every review_trade): its setup and exit "
+                              "rule, whether the AI took or vetoed it (with the fact), and what happened: the real "
+                              "result if taken, or the 16:10 replay of what it would have done if not.")
 def review_log():
     ev = table("silver.trade_events").where("pool = 'intraday'")
     rev = ev.where("event = 'review'").selectExpr(
         "review_id", "trade_date AS day", "substr(at_ist, 12, 5) AS time", "symbol", "side", "setup",
-        "raw:council.yes_pct::double AS council_yes_pct", "raw:agent_yes_pct::double AS ai_yes_pct",
-        "raw:break_even_pct::double AS break_even_pct", "raw:take_from_pct::double AS take_from_pct",
-        "raw:gate.rr::double AS rr", "raw:gate.risk_rs::double AS risk_rs", "raw:cost_r::double AS cost_r")
-    placed = ev.where("event = 'fill'").select("review_id", F.lit(True).alias("placed")).distinct()
+        "raw:exit_rule::string AS exit_rule", "raw:gate.risk_rs::double AS gate_risk_rs",
+        "raw:stop::double AS stop")
+    # A signal's risk in rupees: from its fill (shares x the stop distance); older reviews carried it in the gate.
+    placed = ev.where("event = 'fill'").groupBy("review_id").agg(
+        F.lit(True).alias("placed"), F.max_by("qty", "written_at").alias("fill_qty"),
+        F.max_by("price", "written_at").alias("fill_price"))
     skipped = ev.where("event = 'skipped'").groupBy("review_id").agg(
-        F.max_by(F.expr("raw:why::string"), "written_at").alias("skip_why"))
+        F.max_by(F.expr("raw:why::string"), "written_at").alias("skip_why"),
+        F.max(F.coalesce(F.expr("raw:veto::boolean"), F.lit(False))).alias("veto"))
     taken = ev.where("event = 'exit'").groupBy("review_id").agg(
         F.round(F.sum("net_rs"), 2).alias("net_rs"), F.max_by("reason", "written_at").alias("exit_reason"))
     replay = ev.where("event = 'skip_outcome'").groupBy("review_id").agg(
@@ -91,8 +94,9 @@ def review_log():
         F.max_by(F.expr("raw:exit_reason::string"), "written_at").alias("replay_exit"))
     return (rev.join(placed, "review_id", "left").join(skipped, "review_id", "left")
             .join(taken, "review_id", "left").join(replay, "review_id", "left")
-            .withColumn("decision", F.when(F.col("placed"), "taken").when(F.col("skip_why").isNotNull(), "skipped")
-                        .otherwise("not placed"))
+            .withColumn("risk_rs", F.coalesce("gate_risk_rs", F.abs(F.col("fill_price") - F.col("stop")) * F.col("fill_qty")))
+            .withColumn("decision", F.when(F.col("placed"), "taken").when(F.col("veto"), "vetoed")
+                        .when(F.col("skip_why").isNotNull(), "skipped").otherwise("not placed"))
             .withColumn("result_r", F.coalesce(F.round(F.col("net_rs") / F.col("risk_rs"), 2), F.col("replay_r")))
             .withColumn("result", F.coalesce("exit_reason", "replay_exit"))
-            .drop("placed"))
+            .drop("placed", "veto", "gate_risk_rs", "fill_qty", "fill_price", "stop"))

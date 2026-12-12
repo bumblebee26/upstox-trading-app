@@ -11,24 +11,22 @@ ROOT = Path(__file__).resolve().parent.parent
 # Each query's columns, as the warehouse returned them on 2 Dec (scripts run against the real tables).
 COLUMNS = {
     "by_setup": "pool setup trades win_pct net_rs first_day last_day",
-    "council": "review_id ai_yes_pct council_yes_pct net_rs",
     "data_freshness": "source newest_day",
     "deals": "day kind symbol client side qty price value_cr",
-    "decisions": "trade_date pool event at_ist written_at symbol side setup qty price net_rs reason review_id ai_yes_pct "
-                 "council_yes_pct entry stop target rr decided_at decided_price fill_basis why top final candidates",
+    "decisions": "trade_date pool event at_ist written_at symbol side setup qty price net_rs reason review_id entry "
+                 "stop target rr decided_at decided_price fill_basis why veto exit_rule final candidates",
     "eq_day": "day symbol close prev_close change_pct volume turnover_cr deliv_pct hi52 lo52",
     "feed": "sent_at message_id text reply_to",
     "filings": "symbol filed_at what detail link",
     "forecast_check": "pool point ord n dir_pct band_pct width_pct miss_pct naive_pct beat_pct disagreed forecast_right ai_right",
     "forecast_trades": "made_on pool source symbol side start_price forecast lower upper actual in_band err_pct dir_right",
     "pool_days": "day pool balance value starting_capital realized_today open_positions",
-    "review_log": "day time symbol side setup council_yes_pct ai_yes_pct break_even_pct take_from_pct rr cost_r decision "
-                  "skip_why net_rs result result_r",
+    "review_log": "day time symbol side setup exit_rule decision skip_why net_rs result result_r",
     "shadow_board": "day variant family trades net_rs avg_trade_rs luck_line status",
     "shadow_intraday": "day variant net_rs trades",
     "shadow_rules": "shadow family name rule",
     "shadow_values": "day shadow kind capital value gain_rs gain_pct holdings closed_trades",
-    "timeline": "trade_date pool symbol review_id net_rs facts_s ai_decide_s council_s approval approval_s placing_s fill_s "
+    "timeline": "trade_date pool symbol review_id net_rs facts_s ai_decide_s approval approval_s placing_s fill_s "
                 "fill_cost_r hold_min total_min",
     "trades": "trade_date pool symbol qty exit_price net_rs charges_rs exit_reason review_id setup rating won",
     "trading_daily": "day pool trades wins net_rs charges_rs balance",

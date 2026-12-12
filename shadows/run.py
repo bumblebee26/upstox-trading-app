@@ -60,18 +60,28 @@ def ai_entries(day, store):
 def skipped_outcomes(events, candles):
     """What each reviewed-but-never-filled AI trade would have done: from the minute after the review, with its own
     stop and target, to the 15:15 square-off (no slippage on a target, as for every shadow). r is the result in
-    multiples of the risk, before costs. This checks whether the council's YES % matches what happens."""
+    multiples of the risk, before costs. A signal (from 14 Dec) is replayed with its own exit rule, so a veto is
+    judged against the trade the code would really have run; an older review with its target (X1)."""
     filled = {e.get("review_id") for e in events if e["event"] == "fill"}
+    why = {e.get("review_id"): e.get("why") for e in events if e["event"] == "skipped"}
+    vetoed = {e.get("review_id") for e in events if e["event"] == "skipped" and e.get("veto")}
     out = []
     for r in (e for e in events if e["event"] == "review" and e["review_id"] not in filled):
         start = datetime.fromisoformat(r["at"]).replace(second=0) + timedelta(minutes=1)
-        sig = sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16], float(r["stop"]),
-                         float(r["target"]) if r.get("target") is not None else None)
-        t = sim.simulate_trade(sig, candles.get(r["key"]) or [], "X1")
+        rule = r.get("exit_rule") or "X1"
+        target = float(r["target"]) if r.get("target") is not None and rule == "X1" else None
+        sig = sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16], float(r["stop"]), target)
+        one = candles.get(r["key"]) or []
+        vwap = None
+        if rule == "X7" and one:
+            ctx = si.build_context(r["symbol"], r["key"], one, [])
+            vwap = {e[11:16]: v for e, v in zip(ctx.end, ctx.vwap)}
+        t = sim.simulate_trade(sig, one, rule, vwap)
         if t is None:
             continue
         sign = 1 if r["side"] == "BUY" else -1
-        out.append({"symbol": r["symbol"], "review_id": r["review_id"], "setup": r.get("setup"),
+        out.append({"symbol": r["symbol"], "review_id": r["review_id"], "setup": r.get("setup"), "exit_rule": rule,
+                    "vetoed": r["review_id"] in vetoed, "why": why.get(r["review_id"]),
                     "council_yes_pct": (r.get("council") or {}).get("yes_pct"), "take_from_pct": r.get("take_from_pct"),
                     "exit_reason": t["exit_reason"], "reached_target": t["exit_reason"] == "target",
                     "r": round(sign * (t["exit"] - t["entry"]) / t["risk_per_share"], 2)})
@@ -79,8 +89,12 @@ def skipped_outcomes(events, candles):
 
 
 def outcome_line(o):
-    return (f"{o['symbol']} ({o.get('setup') or 'no setup'}): council {o['council_yes_pct']}% vs "
-            f"{o.get('take_from_pct')}% needed; had it been taken: {o['exit_reason']}, {o['r']:+.2f}R")
+    if o.get("council_yes_pct") is not None:  # a council review (before 14 Dec)
+        return (f"{o['symbol']} ({o.get('setup') or 'no setup'}): council {o['council_yes_pct']}% vs "
+                f"{o.get('take_from_pct')}% needed; had it been taken: {o['exit_reason']}, {o['r']:+.2f}R")
+    head = f"vetoed ({o['why']})" if o.get("vetoed") else "not taken"
+    return (f"{o['symbol']} ({o.get('setup') or 'no setup'}, exit {o.get('exit_rule')}): {head}; "
+            f"had it been taken: {o['exit_reason']}, {o['r']:+.2f}R")
 
 
 def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=costs.order):

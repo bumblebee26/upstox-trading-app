@@ -119,7 +119,7 @@ def _pool_page(pool, title):
     if pool == "intraday":
         layout.append(_table("intraday-timeline", "timeline", "Time per trade",
                              [("trade_date", "Day"), ("symbol", "Stock"), ("facts_s", "Facts s"), ("ai_decide_s", "AI s"),
-                              ("council_s", "Council s"), ("approval", "Approval"), ("fill_s", "Fill s"),
+                              ("approval", "Approval"), ("fill_s", "Fill s"),
                               ("hold_min", "Held min"), ("net_rs", "Net", "rs")], 0, 29, 12, 6))
     return _page(pool, title, layout)
 
@@ -164,9 +164,9 @@ def build():
             _table("score-calls", "your_calls", "Your calls", [("pool", "Pool"), ("rating", "Your call"), ("trades", "Trades"),
                                                               ("won", "Won"), ("call_right_pct", "Right %"),
                                                               ("net_rs", "Net", "rs")], 0, 0, 6, 5),
-            _table("score-council", "council", "Council against the result",
-                   [("review_id", "Trade"), ("ai_yes_pct", "AI yes %"), ("council_yes_pct", "Council yes %"),
-                    ("net_rs", "Net", "rs")], 6, 0, 6, 5),
+            _table("score-reviews", "review_log", "Signals: taken or vetoed, and what happened",
+                   [("day", "Day"), ("time", "Time"), ("symbol", "Stock"), ("setup", "Setup"), ("exit_rule", "Exit rule"),
+                    ("decision", "Decision"), ("skip_why", "Veto fact"), ("result_r", "Result R")], 6, 0, 6, 5),
             _table("score-forecasts", "forecast_check", "Forecast check, last 30 days (comparison only)",
                    [("pool", "Pool"), ("point", "Point"), ("n", "Scored"), ("dir_pct", "Direction right %"),
                     ("band_pct", "Inside the band %"), ("width_pct", "Band width %"), ("miss_pct", "Typical miss %"),

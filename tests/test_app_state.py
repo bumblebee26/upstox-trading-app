@@ -19,6 +19,19 @@ class PoolsTest(unittest.TestCase):
                                                       "target": 4900.0, "since": "2026-11-24", "fundamental": None, "news": None}])
         self.assertEqual(out["swing"]["limits"], {"risk_pct": 2.0, "entry_window": "09:30–14:30"})
         self.assertNotIn("intraday", out)  # no saved state: nothing to show
+        self.assertEqual(out["swing"]["lessons"], [])
+
+    def test_the_exit_rules_and_lessons_in_force(self):
+        store = storage.Local(tempfile.mkdtemp())
+        storage.put_json("state/intraday.json", {"auto": True, "positions": {}}, store=store)
+        storage.put_json("shadows/exit_choice.json", {"as_of": "2026-12-18", "days": 40, "choice": {"E02": "X3"}}, store=store)
+        storage.put_json("lessons/intraday.json", {"lessons": [
+            {"id": "I1", "setup": None, "when": "late entries", "do": "veto", "evidence": {"n": 5, "avg_r": -0.9, "trades": ["a"]},
+             "expires": "2099-01-01"}, {"id": "I2", "setup": None, "when": "old", "do": "veto", "evidence": {}, "expires": "2020-01-01"}]},
+            store=store)
+        out = state.pools(store, {})["intraday"]
+        self.assertEqual(out["exit_choice"], {"as_of": "2026-12-18", "days": 40, "choice": {"E02": "X3"}})
+        self.assertEqual([x["id"] for x in out["lessons"]], ["I1"])  # expired ones are not shown
 
 
 class OutcomeTest(unittest.TestCase):

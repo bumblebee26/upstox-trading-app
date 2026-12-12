@@ -4,6 +4,8 @@ They are the shadow exits X3, X4, X5 and X7 (docs/STRATEGIES.md section 1b), wri
 candle for candle (tests/test_exits.py checks that). Each week the shadows choose which one each setup uses.
 """
 LIVE = ("X3", "X4", "X5", "X7")
+NAMES = {"X3": "trailing stop 1R behind the best price from +1R", "X4": "stop to breakeven at +1R, target 2R",
+         "X5": "out after 60 minutes, target 2R", "X7": "out on a 5-minute close back through VWAP"}
 DEFAULT = "X4"
 MIN_TRADES = 30          # a shadow exit needs this many trades before it can be chosen
 TARGET_R = 2.0           # X4 and X5; X3 and X7 have no target

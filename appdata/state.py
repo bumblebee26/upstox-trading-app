@@ -1,11 +1,14 @@
-"""For the app: the pools' holdings and code limits (from the trader's saved state), and a 5-minute candle chart
+"""For the app: the pools' holdings, code limits, lessons in force and the intraday exit rules this week (from the
+trader's saved state), and a 5-minute candle chart
 of each trade the intraday AI reviewed on the last trading day, with what a skipped idea would have done.
 """
 
-from datetime import date, time
+from datetime import date, datetime, time, timedelta, timezone
 
 from core import storage, upstox
-from trader import risk
+from trader import exits, lessons, risk
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 POOLS = ("intraday", "swing", "long_term")
 
@@ -28,7 +31,10 @@ def pools(store, closes, limits=risk.POOLS):
                  "fundamental": p.get("fundamental"), "news": p.get("news")}
                 for sym, p in sorted((st.get("positions") or {}).items())]
         out[pool] = {"auto": bool(st.get("auto")), "positions": held,
-                     "limits": {k: _plain(v) for k, v in (limits.get(pool) or {}).items()}}
+                     "limits": {k: _plain(v) for k, v in (limits.get(pool) or {}).items()},
+                     "lessons": lessons.active(pool, store, datetime.now(IST).date())}
+        if pool == "intraday":
+            out[pool]["exit_choice"] = storage.get_json(exits.CHOICE_KEY, store=store)
     return out
 
 

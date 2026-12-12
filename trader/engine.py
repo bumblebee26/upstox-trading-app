@@ -75,7 +75,7 @@ class Engine:
         and guardian use this too). The journal must be restored before anything is appended to it."""
         self.state = storage.get_json(STATE_KEY, store=self.store) or ledger.new_pool(POOL)
         for k, v in (("auto", True), ("reviews", {}), ("msg_index", {}), ("tg_offset", 0), ("list", {}),
-                     ("watchlist", {}), ("signals", {}), ("signalled", []), ("traded", [])):
+                     ("watchlist", {}), ("signals", {}), ("signalled", []), ("traded", []), ("reasons", {})):
             self.state.setdefault(k, v)
         journal.restore(self._day(), base_dir=self.data_dir, mirror=self.store)
         self.track = storage.get_json(TRACK_KEY, [], store=self.store)
@@ -101,7 +101,7 @@ class Engine:
         vix = self.ux.quotes([vix_key]).get(vix_key, {}).get("last_price") if vix_key else None
         ledger.new_day(self.state, day, vix=vix)
         if new:
-            self.state.update(reviews={}, msg_index={}, list={}, watchlist={}, signals={}, signalled=[], traded=[])
+            self.state.update(reviews={}, msg_index={}, list={}, watchlist={}, signals={}, signalled=[], traded=[], reasons={})
         self.exit_choice = (storage.get_json(exits.CHOICE_KEY, store=self.store) or {}).get("choice") or {}
         self.lessons = lessons.active("intraday", self.store, day)
         self.monitor_once()  # stops touched while no session was running (between morning and afternoon)
@@ -317,7 +317,8 @@ class Engine:
                                           target=gate_target, key=key, sector=self._sector(sym), qty=g.qty,
                                           risk_rs=g.risk_rs, rr=g.rr, at=self.now().isoformat(timespec="seconds"),
                                           facts=packet, pros=f"{s['entry_rule']} signal; watchlist: {s['watch_reason']}",
-                                          cons="", agent_yes_pct=None, invalid_if=f"exit rule {s['exit_rule']}",
+                                          cons="", agent_yes_pct=None,
+                                          invalid_if=f"exit rule {s['exit_rule']}: {exits.NAMES[s['exit_rule']]}",
                                           council=None, timeline={"reviewed_at": self.now().isoformat(timespec="seconds")})
         out = self.place_trade(rid, why)
         if out.get("status") == "placed":
@@ -476,6 +477,8 @@ class Engine:
             return {"status": "charges unavailable"}
         ledger.open_position(self.state, r["symbol"], r["side"], r["qty"], fill, r["stop"], r["target"], r["sector"],
                              charges=charges, now=self.now())
+        # The review is used up; keep its reasons for the "Full reasons" button (before 13 Dec it found nothing).
+        self.state["reasons"][review_id] = {k: r.get(k) for k in ("symbol", "setup", "pros", "cons", "invalid_if", "council")}
         mid = self.tg.send(messages.proposal(decision=decision, **dict(args, entry=fill)),
                            buttons=[[("👍", f"rate:{review_id}:up"), ("👎", f"rate:{review_id}:down")],
                                     [("EXIT", f"exit:{r['symbol']}"), ("ℹ️ Full reasons", f"info:{review_id}")]])
@@ -665,11 +668,12 @@ class Engine:
         elif kind in ("yes", "no"):
             self._answers[rest] = kind
         elif kind == "info":
-            r = self.state["reviews"].get(rest)
+            r = self.state["reviews"].get(rest) or self.state["reasons"].get(rest)
             if r:
                 members = (r.get("council") or {}).get("members") or {}
-                self.tg.send("\n".join([f"ℹ️ {r['symbol']} {r['setup']}", f"➕ {r['pros']}", f"➖ {r['cons']}",
-                                        f"Exit early if: {r['invalid_if']}"] +
+                self.tg.send("\n".join([f"ℹ️ {r['symbol']} {r['setup']}", f"➕ {r['pros']}"] +
+                                       ([f"➖ {r['cons']}"] if r.get("cons") else []) +
+                                       [f"Exit: {r['invalid_if']}" if not members else f"Exit early if: {r['invalid_if']}"] +
                                        [f"{n}: {m.get('yes_pct', '-')} {m.get('why', m.get('error', ''))}"
                                         for n, m in members.items()]))
 

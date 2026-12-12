@@ -117,6 +117,18 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertEqual(out[0]["council_yes_pct"], 43.0)
         self.assertGreater(out[0]["r"], 1.5)
 
+    def test_a_vetoed_signal_is_replayed_with_its_own_exit_rule(self):
+        from tests.test_shadow_sim import m, flat_after
+        events = [{"event": "review", "review_id": "AAA-1", "symbol": "AAA", "key": "K|AAA", "side": "BUY",
+                   "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0, "setup": "VWAP reclaim",
+                   "exit_rule": "X3", "council": None},
+                  {"event": "skipped", "review_id": "AAA-1", "why": "results at 14:00 today", "veto": True}]
+        candles = {"K|AAA": [m("10:01", 100, 100.2, 99.9, 100.1)] + flat_after("10:02", 102.4)}  # no target with X3
+        o = run.skipped_outcomes(events, candles)[0]
+        self.assertEqual((o["exit_rule"], o["exit_reason"], o["vetoed"]), ("X3", "square_off", True))
+        self.assertEqual(run.outcome_line(o), f"AAA (VWAP reclaim, exit X3): vetoed (results at 14:00 today); "
+                                              f"had it been taken: square_off, {o['r']:+.2f}R")
+
     def test_outcome_lines_read_plainly(self):
         line = run.outcome_line({"symbol": "SWIGGY", "setup": "Opening range breakout", "council_yes_pct": 40.0,
                                  "take_from_pct": 48.8, "exit_reason": "stop", "r": -1.0})

@@ -24,7 +24,7 @@ a local folder (`UPX_DATA_DIR`) in tests. Versioned and private (`infra/modules/
 |---|---|---|---|
 | `state/<pool>.json` | Each real pool's ledger: cash, positions, pending orders, settings (`auto`) | `trader/engine.py`, `trader/pools.py`, `lambdas/responder.py` | the trader, the app, the lakehouse |
 | `state/heartbeat-intraday.json` | The session's last sign of life | the session | the guardian and responder |
-| `state/track.json` | The pool's own track record per setup (base rates) | the session | the quick council |
+| `state/track.json` | The pool's own track record per setup (base rates) | the session | the quick council (replays only) |
 | `lessons/<pool>.json` | The pool's lessons (id, setup, condition, what to do, evidence, end date, score) and the dropped ones | `trader/lessons.py` every 14 days; `/drop` | the session (`start_day`, `scan_setups`), the pools' plan |
 | `journal/<day>[-<pool>].jsonl` | Every event: screen, review, fill, stop, exit, decision, with its facts | `core/journal.py` | the lakehouse, `scripts/replay.py` |
 | `feed/<day>.jsonl` | Every Telegram message sent | `trader/telegram.py` | the app's Feed tab, the lakehouse |
@@ -75,7 +75,7 @@ The history volume `/Volumes/upx/bronze/history/` holds the old lakehouse's NSE 
 | `app/data/stocks.json` | Every NSE stock for Explore and search | once a day | `appdata/export.py` |
 | `app/data/stories.json` | Today's stories and the latest reviews | 08:45, 17:10, Saturday 11:00 | `appdata/stories.py` |
 
-The app's 21 datasets (`appdata/queries/`): by_setup, council, data_freshness, deals, decisions, eq_day, feed,
+The app's 20 datasets (`appdata/queries/`): by_setup, data_freshness, deals, decisions, eq_day, feed,
 filings, forecast_check, forecast_lines, forecast_prices, forecast_trades, pool_days, shadow_board,
 shadow_intraday, shadow_values, timeline, trades, trading_daily, watchlist, your_calls. The Databricks dashboard
 (`appdata/dashboard.py`) reads the same queries, so the app and dashboard always agree.
