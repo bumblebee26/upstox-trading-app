@@ -9,7 +9,7 @@ Lambda starts, so a deploy refreshes it within a minute.
 
 ## 1. Commands
 
-Every command acts on the **intraday pool** only. The swing and long-term pools run once a day at 15:50 (long-term
+Every command acts on the **intraday pool** only. The swing and long-term pools run once a day at 20:45 (long-term
 also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for rating.
 
 | Command | What it does |
@@ -58,7 +58,7 @@ Both read and write the same saved state, so a `/pause` sent at night holds for 
 | During the session | Each trade (with its buttons), stop moves 🛑, exits with net P&L after charges |
 | After an intraday trade | The 5-minute forecast for it, once the forecast is saved |
 | Session end | 📒 Day report: trades, wins, P&L after charges, and whether the ledger and journal agree |
-| 15:50 | Swing and long-term decisions, with 👍/👎 |
+| 20:45 | Swing and long-term decisions, with 👍/👎 |
 | Any time something fails | ⚠️ alerts: no session by 09:10, a silent session (the guardian), a session that stopped and why, the kicker unable to start a job |
 
 ## 5. Rehearsals

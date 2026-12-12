@@ -1,21 +1,28 @@
-"""The swing and long-term pools: one job a day after the close (15:50 IST), and Saturdays for long-term.
+"""The swing and long-term pools: one job each weekday evening (20:45 IST, after the 20:05 lakehouse load), and
+Saturdays for long-term.
 
 Each run, for one pool:
 1. Fill yesterday's decisions at today's open (with slippage and Upstox charges; the risk gate runs again).
 2. Fire stops on today's close.
 3. Decide (swing every trading day; long-term on Saturdays, or on a weekday when a holding has news):
-   code ranks candidates, the AI makes a first plan, the full council reviews it and the AI as chair decides.
+   code picks candidates on fundamentals and news (owner, 13 Dec: no council). Swing: the lakehouse's gold
+   watchlist (trend, volume, 52-week highs), without loss-makers or heavy borrowers. Long-term: quality at a fair
+   price from Upstox's key ratios. Each candidate carries its news, filings, big deals and next results date.
+   Claude (Opus) decides alone; every buy must name a fundamental fact and a news, filing or deal fact, and the
+   stock must have one on record. The risk gate checks every buy.
 4. The final plan becomes tomorrow's orders: buys sized by the risk gate, sells, stops (tighten only).
 
   python -m trader.pools swing|long_term
 """
 import json
 import logging
+import re
+import time
 import sys
 from datetime import datetime, timedelta, timezone
 
 from core import costs, journal, storage, upstox
-from trader import facts, ledger, llm_council, messages, rank, risk, telegram, universe
+from trader import facts, ledger, messages, rank, risk, telegram, universe
 from trader.council import run_claude
 
 log = logging.getLogger("upx")
@@ -27,10 +34,17 @@ OBJECTIVE = {"swing": "the highest profit per position over a hold of days to a 
 _DECIDE = """You are the trader for a PAPER {pool} stock pool on NSE (dummy money). Objective: {objective}, after
 costs. Code enforces the limits: {limits}. Stops may only be tightened, never widened.
 From the holdings and the candidates below, give your plan as one JSON object and nothing else:
-{{"buys": [{{"symbol", "stop", "target", "why"}}], "sells": [{{"symbol", "why"}}],
+{{"buys": [{{"symbol", "stop", "target", "fundamental", "news", "why"}}], "sells": [{{"symbol", "why"}}],
 "stops": [{{"symbol", "new_stop", "why"}}], "notes": "<one sentence>"}}
-Buy only from the candidates; every buy needs a stop below today's close and a target above it.
+Buy only from the candidates; every buy needs a stop below today's close and a target above it, "fundamental": the
+fact from its ratios or balance sheet you rely on, and "news": the news item, filing or big deal it rests on (from
+the context, not memory). A results date within days is a risk to name in "why". Sell a holding whose story broke.
 CONTEXT: {context}"""
+PLAN_KEYS = ("buys", "sells", "stops", "notes")
+INPUTS = "brief/pools.json"   # written by the 20:05 lakehouse export (appdata/export.py)
+WAIT_MIN = 30                 # how long to wait for today's export before using the last one
+MAX_LEVERAGE = 2.0            # total liabilities / equity; Financial Services (banks, lenders) are exempt
+MIN_FACT_CHARS = 8
 
 
 def ai_plan(pool, context):
@@ -39,17 +53,37 @@ def ai_plan(pool, context):
               + (f", stop no more than {rules['floor_pct']:g}% below the entry" if rules["floor_pct"] else ""))
     text = run_claude(_DECIDE.format(pool=pool, objective=OBJECTIVE[pool], limits=limits,
                                      context=json.dumps(context, separators=(",", ":"))), 240, "opus")
-    return llm_council._json(text)
+    return parse_plan(text)
+
+
+def parse_plan(text):
+    m = re.search(r"\{.*\}", text or "", re.S)
+    d = json.loads(m.group(0)) if m else None
+    if not isinstance(d, dict):
+        raise ValueError("no JSON plan")
+    return {k: d.get(k) or ([] if k != "notes" else "") for k in PLAN_KEYS}
+
+
+def leverage(balance_sheet):
+    """Total liabilities over equity (assets less liabilities) for the latest year, or None.
+    shortcut: Upstox's balance sheet has no borrowings line, so payables count as debt here; a cap of 2 allows for
+    that (owner agreed 13 Dec to "debt to equity under 1"; revisit if Upstox adds borrowings)."""
+    h = ((balance_sheet or {}).get("history") or [{}])[0]
+    try:
+        assets, liab = float(h["total_asset"]), float(h["total_liability"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return round(liab / (assets - liab), 2) if assets > liab else float("inf")
 
 
 class DeliveryPool:
     def __init__(self, pool, store=None, data_dir=None, now=None, ux=upstox, tg=telegram, decide_fn=ai_plan,
-                 council_fn=llm_council.review, charges=costs.order, members=None):
+                 charges=costs.order, members=None, sleep=time.sleep):
         self.pool, self.key = pool, f"state/{pool}.json"
         self.store = store or storage.backend()
         self.data_dir = data_dir
         self.now = now or (lambda: datetime.now(IST).replace(tzinfo=None))
-        self.ux, self.tg, self.decide_fn, self.council_fn, self.charges = ux, tg, decide_fn, council_fn, charges
+        self.ux, self.tg, self.decide_fn, self.charges, self.sleep = ux, tg, decide_fn, charges, sleep
         self.members = members
         self.notes = []
         self.decide_now = False  # a hand-started run may decide on any trading day (--decide-now)
@@ -154,8 +188,10 @@ class DeliveryPool:
                 continue
             ledger.open_position(self.state, sym, "BUY", qty, fill, order["stop"], order["target"],
                                  self.members.get(sym, {}).get("industry", "Other"), charges=charges, now=self.now())
-            self.state["positions"][sym]["key"] = key
-            self._journal("fill", symbol=sym, side="BUY", qty=qty, price=fill, charges_rs=charges, why=order["why"])
+            self.state["positions"][sym].update(key=key, why=order["why"], fundamental=order.get("fundamental"),
+                                                news=order.get("news"))
+            self._journal("fill", symbol=sym, side="BUY", qty=qty, price=fill, charges_rs=charges, why=order["why"],
+                          fundamental=order.get("fundamental"), news=order.get("news"))
             self.notes.append(f"Bought {sym} {qty} @ {messages.inr(fill)} (🛑 {messages.inr(order['stop'])})")
         self.state["pending"] = []
 
@@ -169,36 +205,87 @@ class DeliveryPool:
         news = self.ux.news(keys) if keys else {}
         return any((i.get("published_time") or 0) >= cutoff for items in news.values() for i in items)
 
-    def _candidates(self):
-        today = self.now().date()
-        def daily_for(symbols):
-            daily = {}
-            for sym in symbols:
-                if sym in self.ins["eq"]:
-                    try:
-                        daily[sym] = self.ux.historical_candles(self.ins["eq"][sym]["key"], "days", 1,
-                                                                today - timedelta(days=400), today)
-                    except (RuntimeError, upstox.UpstoxError) as err:
-                        log.warning("daily candles for %s failed: %s", sym, err)
-            return daily
+    def _inputs(self, trading_day):
+        """Today's lakehouse inputs; on a trading day wait up to WAIT_MIN minutes for the 20:05 export."""
+        for _ in range(WAIT_MIN if trading_day else 0):
+            got = storage.get_json(INPUTS, store=self.store) or {}
+            if got.get("exported_on") == self.day:
+                return got
+            self.sleep(60)
+        got = storage.get_json(INPUTS, store=self.store) or {}
+        if trading_day:
+            when = datetime.fromisoformat(got["exported_on"]).strftime("%-d %b") if got.get("exported_on") else "none"
+            self.notes.append(f"⚠️ today's lakehouse load was late: lakehouse data from {when}")
+        return got
 
-        if self.pool == "swing":
-            daily = daily_for(self.members)
-            return rank.swing(daily, top=10), daily
-        ratios = {}
-        for sym in self.members:
-            info = self.ins["eq"].get(sym)
-            if info and info.get("isin"):
+    def _daily_for(self, symbols):
+        today, daily = self.now().date(), {}
+        for sym in symbols:
+            if sym in self.ins["eq"]:
                 try:
-                    ratios[sym] = self.ux.fundamentals(info["isin"], "key-ratios")
+                    daily[sym] = self.ux.historical_candles(self.ins["eq"][sym]["key"], "days", 1,
+                                                            today - timedelta(days=400), today)
                 except (RuntimeError, upstox.UpstoxError) as err:
-                    log.warning("key ratios for %s failed: %s", sym, err)
-        cands = rank.long_term(ratios, top=10)
+                    log.warning("daily candles for %s failed: %s", sym, err)
+        return daily
+
+    def _report_of(self, sym, kind, **params):
+        try:
+            return self.ux.fundamentals(self.ins["eq"][sym]["isin"], kind, **params)
+        except (RuntimeError, upstox.UpstoxError, KeyError) as err:
+            log.warning("%s for %s failed: %s", kind, sym, err)
+            return None
+
+    def _swing_candidates(self, inputs):
+        rows = []
+        for r in inputs.get("watchlist") or []:
+            sym = r.get("symbol")
+            if sym not in self.members or sym not in self.ins["eq"] or r.get("near_low") or \
+                    not (r.get("trend") == "up" or r.get("near_high")):
+                continue
+            ratios = {x.get("name"): x for x in self._report_of(sym, "key-ratios") or []}
+            pe = rank.num(ratios.get("P/E", {}).get("company_value"))
+            if pe is not None and pe <= 0:
+                continue  # loss-making
+            lev = None
+            if self.members[sym].get("industry") != "Financial Services":
+                lev = leverage(self._report_of(sym, "balance-sheet", type="consolidated"))
+                if lev is not None and lev >= MAX_LEVERAGE:
+                    continue
+            rows.append({"symbol": sym, "close": r.get("close"), "gold_reason": r.get("reason"), "trend": r.get("trend"),
+                         "score": r.get("score"), "pe": pe, "sector_pe": rank.num(ratios.get("P/E", {}).get("sector_value")),
+                         "roce_pct": rank.num(ratios.get("ROCE", {}).get("company_value")),
+                         "roe_pct": rank.num(ratios.get("ROE", {}).get("company_value")), "liabilities_to_equity": lev})
+            if len(rows) == 10:
+                break
+        return rows
+
+    def _long_term_candidates(self):
+        ratios = {sym: self._report_of(sym, "key-ratios") for sym in self.members if self.ins["eq"].get(sym, {}).get("isin")}
+        return rank.long_term(ratios, top=10)
+
+    def _candidates(self, inputs):
+        """Up to 10 candidates, each with its news (Upstox, 3 days), filings (10 days), big deals and next results."""
+        cands = self._swing_candidates(inputs) if self.pool == "swing" else self._long_term_candidates()
+        syms = [c["symbol"] for c in cands]
+        cutoff = (self.now() - timedelta(days=3)).timestamp() * 1000
+        news = self.ux.news([self.ins["eq"][s]["key"] for s in syms]) if syms else {}
+        for c in cands:
+            sym = c["symbol"]
+            c["news"] = [i.get("heading") for i in news.get(self.ins["eq"][sym]["key"], [])
+                         if (i.get("published_time") or 0) >= cutoff][:3]
+            c["filings"] = [{k: f.get(k) for k in ("filed_at", "what", "detail")}
+                            for f in inputs.get("filings") or [] if f.get("symbol") == sym][:3]
+            c["deals"] = [{k: d.get(k) for k in ("day", "kind", "client", "side", "value_cr")}
+                          for d in inputs.get("deals") or [] if d.get("symbol") == sym][:3]
+            c["results_on"] = next((m["day"] for m in inputs.get("meetings") or [] if m.get("symbol") == sym
+                                    and "result" in (m.get("purpose") or "").lower()), None)
         # Daily prices only for the picks and holdings, so the AI can place stops and targets.
-        return cands, daily_for({c["symbol"] for c in cands} | set(self.state["positions"]))
+        return cands, self._daily_for(set(syms) | set(self.state["positions"]))
 
     def _decide(self, quotes, trading_day):
-        cands, daily = self._candidates()
+        cands, daily = self._candidates(self._inputs(trading_day))
+        on_record = {c["symbol"] for c in cands if c["news"] or c["filings"] or c["deals"]}
         close = {s: q["last_price"] for s, q in quotes.items()}
         for c in cands:
             close.setdefault(c["symbol"], c.get("close"))
@@ -211,10 +298,8 @@ class DeliveryPool:
                    "free_cash": round(ledger.free_margin(self.state), 2), "holdings": held, "candidates": cands,
                    "daily": {s: facts.packet(s, [], d, {"last_price": close.get(s)})["tf"]["daily"]
                              for s, d in daily.items() if s in held or s in {c["symbol"] for c in cands}}}
-        plan = self.decide_fn(self.pool, context)
-        verdict = self.council_fn(self.pool, context, plan)
-        final = verdict["final"]
-        self._journal("decision", plan=plan, final=final, council=verdict, context=context)
+        final = self.decide_fn(self.pool, context)
+        self._journal("decision", plan=final, final=final, context=context)
 
         for s in final.get("stops") or []:
             sym = s.get("symbol")
@@ -234,15 +319,21 @@ class DeliveryPool:
             except (KeyError, TypeError, ValueError):
                 self.notes.append(f"{sym}: buy ignored (needs a stop, a target and a price)")
                 continue
+            if min(len(str(b.get("fundamental") or "").strip()), len(str(b.get("news") or "").strip())) < MIN_FACT_CHARS:
+                self.notes.append(f"{sym}: buy refused (needs a fundamental and a news fact)")
+                continue
+            if sym not in on_record:
+                self.notes.append(f"{sym}: buy refused (no news, filing or deal on record)")
+                continue
             g = self._gate(sym, price, stop, target)
             if not g.allowed:
                 self.notes.append(f"{sym}: buy refused by the risk gate ({g.reason})")
                 continue
             pending.append({"side": "BUY", "symbol": sym, "qty": g.qty, "stop": stop, "target": target,
-                            "why": b.get("why", "")})
+                            "why": b.get("why", ""), "fundamental": b["fundamental"], "news": b["news"]})
         self.state["pending"] = pending
         if final.get("notes"):
-            self.notes.append(f"Council: {final['notes']}")
+            self.notes.append(f"Plan: {final['notes']}")
         return final
 
     def _report(self, decided):

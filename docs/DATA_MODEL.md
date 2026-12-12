@@ -52,7 +52,7 @@ a time and a daily compute quota.
 | `upx-market` | `nse_bhav_raw`, `nse_deals_raw`, `nse_filings_raw`, `nse_calendar_raw`, `hist_*_raw` | `nse_eq_daily`, `nse_index_daily`, `us_daily`, `deals`, `filings`, `board_meetings` | `deals_board`, `data_freshness`, `watchlist` |
 
 `pool_days` has two figures per pool and day: `balance` changes only when something is sold; `value` (swing and
-long-term, from 9 Dec) adds the holdings at that day's close, saved by the 15:50 pools job. The app shows `value`
+long-term, from 9 Dec) adds the holdings at that day's close, saved by the pools job (20:45 from 14 Dec). The app shows `value`
 where there is one, so the real pool and the shadows (also valued at the close) compare like for like.
 
 Also in gold: `forecasts` (one row per forecast step) and the view `forecast_points` (each step against the
