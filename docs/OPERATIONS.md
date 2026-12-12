@@ -21,7 +21,7 @@ run hours late, so the workflows' cron lines are only backups, and they run only
 | Every minute | responder Lambda | `lambdas/responder.py`: answers Telegram when no session is running | state, Telegram |
 | 12:27 weekdays | `upx-afternoon-session` | `trading-session.yml` (afternoon) | journal, ledger, Telegram |
 | 13:05 weekdays | `upx-lakehouse-midday` | `lakehouse.yml` (trading) | lakehouse |
-| 15:50 weekdays | `upx-pools-daily` | `pools.yml` → `trader/pools.py` (Opus plan + council) | swing and long-term ledgers |
+| 20:45 weekdays | `upx-pools-daily` | `pools.yml` → `trader/pools.py` (Opus plan from the lakehouse's candidates) | swing and long-term ledgers |
 | 16:10 weekdays | `upx-shadows-daily` | `shadows.yml` → `shadows/run.py`, `shadows/daily.py` | `shadows/` |
 | 16:55 weekdays | `upx-lakehouse-close` | `lakehouse.yml` (trading) | lakehouse, app data |
 | 17:10 weekdays | `upx-stories-evening` | `stories.yml` (Sonnet) | `app/data/stories.json` |
@@ -54,7 +54,7 @@ Market holidays: every trading job asks Upstox's holiday list and stops at once 
 
 ## 4. Claude's usage
 
-The trading session, the quick council, the pools' plan and council, and the stories all use the owner's Claude
+The trading session, the quick council (replays), the pools' plan, and the stories all use the owner's Claude
 subscription (no API key; the workflows remove any). They share its 5-hour limit, so:
 
 - No councils, repo maps or other heavy Claude work between 09:00 and 15:30.

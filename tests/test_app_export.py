@@ -68,6 +68,15 @@ class BuildTest(unittest.TestCase):
         if "gold.watchlist" in text:  # the brief's watchlist: an ETF and a Nifty 500 stock
             return [{"day": "2026-11-27", "symbol": "LIQUIDADD", "score": 3.1, "reason": "at its 52-week high"},
                     {"day": "2026-11-27", "symbol": "SBIN", "score": 2.0, "reason": "volume 3.0× its 20-day average"}]
+        if "silver.filings" in text and "INTERVAL 10" in text:  # the pools' 10 days of filings
+            return [{"symbol": "SBIN", "filed_at": "2026-11-27T18:02:00+05:30", "what": "Outcome of board meeting",
+                     "detail": "Q2 profit up 12%"}, {"symbol": "LIQUIDADD", "filed_at": "2026-11-27T10:00:00+05:30",
+                                                     "what": "NAV", "detail": ""}]
+        if "silver.board_meetings" in text:
+            return [{"symbol": "SBIN", "day": "2026-12-02", "purpose": "Financial Results"}]
+        if "gold.deals_board" in text:
+            return [{"day": "2026-11-27", "kind": "bulk", "symbol": "SBIN", "client": "A FUND", "side": "BUY",
+                     "qty": 100000, "price": 800.0, "value_cr": 8.0}]
         return [{"ok": 1}]
 
     def home(self, book, previous=None):
@@ -101,6 +110,15 @@ class BuildTest(unittest.TestCase):
         saved = storage.get_json("brief/watchlist.json", store=self.app)  # the state bucket (trader) here
         self.assertEqual(saved["day"], "2026-11-27")
         self.assertEqual([r["symbol"] for r in saved["rows"]], ["SBIN"])
+
+    def test_the_pools_get_gold_data_for_nifty_500_members(self):
+        self.run_once(date(2026, 11, 28))
+        saved = storage.get_json("brief/pools.json", store=self.app)  # the state bucket (trader) here
+        self.assertEqual((saved["exported_on"], saved["data_day"]), ("2026-11-28", "2026-11-27"))
+        self.assertEqual([r["symbol"] for r in saved["watchlist"]], ["SBIN"])
+        self.assertEqual([r["symbol"] for r in saved["filings"]], ["SBIN"])
+        self.assertEqual(saved["meetings"][0]["purpose"], "Financial Results")
+        self.assertEqual(saved["deals"][0]["client"], "A FUND")
 
     def test_todays_telegram_messages_are_in_the_data_file(self):
         storage.put_json("feed/2026-11-28/084102-7.json", {"ts": "2026-11-28T08:41:02+05:30", "id": 7, "text": "🌅 brief"},

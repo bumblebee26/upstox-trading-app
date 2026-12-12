@@ -14,8 +14,8 @@ widen one (`RuleBroken` in `trader/risk.py`).
 |---|---|---|---|
 | Capital | ₹40,000 | ₹60,000 | ₹1,00,000 |
 | Objective | highest net P&L for the day after costs, flat by 15:15 | highest profit per position over its hold | highest profit per position over its hold |
-| Who decides | Claude in the trading session (MCP tools) | Claude (Opus) plan, then the full council | same as swing |
-| When it decides | the list after the pre-open auction (09:13), then each 5-minute candle to 15:15 | every trading day at 15:50, and at once on news about a holding | Saturdays at 10:15, and on weekdays when a holding has results or news |
+| Who decides | Claude in the trading session (MCP tools) | Claude (Opus) alone, from candidates picked on fundamentals and news (from 14 Dec) | same as swing |
+| When it decides | the list after the pre-open auction (09:13), then each 5-minute candle to 15:15 | every trading day at 20:45, after the lakehouse load | Saturdays at 10:15, and on weekdays when a holding has results or news |
 | Risk per trade | 0.5% of the pool (from 14 Dec) | 2% | none set; a −25% floor if the AI's stop is not tighter |
 | Most open at once | 5 | 7 | 10 |
 | Largest position | 30% of buying power | 25% | 15% |
@@ -90,17 +90,23 @@ The session runs in two phases, 08:58–12:25 and 12:27–15:20, so neither run 
 
 ## 3. Swing and long-term (`trader/pools.py`)
 
-Each run after the close:
+Each run, weekdays at 20:45 (after the 20:05 lakehouse load; owner, 13 Dec) and Saturdays at 10:15 for long-term:
 
 1. Fill yesterday's decisions at today's open (same costs as above).
 2. Fire stops on today's close.
-3. On a decision day, build the context: holdings, the top 10 candidates from the ranking (`trader/rank.py`)
-   with 400 days of daily prices each, news and the pool's limits.
-4. Claude (Opus) writes a plan: buys with stop and target, sells, stop moves.
-5. The full council reviews it (`trader/llm_council.py`): four members with different lenses (skeptic,
-   technical, fundamentals and news, portfolio risk), four anonymous peer reviews, then a chair (Opus) gives the
-   final plan. The chair's answer is saved with the decision.
-6. Code checks the plan against the limits and queues the orders for tomorrow's open.
+3. On a decision day, read the lakehouse inputs the 20:05 export saved (`brief/pools.json`: `gold.watchlist`, the
+   deals board, 10 days of NSE filings, board meetings in the next 3 weeks; Nifty 500 only). If today's file is
+   not there yet, wait up to 30 minutes, then use the last one and say so in the report.
+4. Candidates (up to 10):
+   - **Swing:** the gold watchlist's stocks in an uptrend or at a 52-week high (not at a low), best score first,
+     without loss-makers (P/E at or below 0) or heavy borrowers (total liabilities at least 2x equity; Upstox's
+     balance sheet has no borrowings line, so this is the nearest measure; Financial Services exempt).
+   - **Long-term:** quality at a fair price from Upstox's key ratios (`trader/rank.py`).
+   - Each carries its Upstox news (3 days), filings, big deals and next results date, plus 400 days of prices.
+5. Claude (Opus) writes the plan alone (the council was removed on 13 Dec): buys with stop, target, a fundamental
+   fact and a news, filing or deal fact; sells; stop moves.
+6. Code refuses a buy without both facts, or for a stock with no news, filing or deal on record, then checks the
+   risk limits and queues the orders for tomorrow's open. Each holding keeps its two facts (shown in the app).
 
 A hand-started Pools run with "decide now" ticked makes a pool decide on any trading day.
 

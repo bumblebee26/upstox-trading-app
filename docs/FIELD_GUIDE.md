@@ -49,7 +49,7 @@ GitHub's own schedules can run hours late. 18 schedules in all.
 | **08:58** | **Morning trading session: the AI trades intraday until the 12:25 candle** |
 | 09:05–15:55 | Live app file and live forecasts, every 10 minutes |
 | **12:27** | **Afternoon session: trades until 15:15, then square-off and the day report** |
-| 15:50 | Swing and long-term pools: fill yesterday's decisions, fire stops, decide |
+| 20:45 | Swing and long-term pools: fill yesterday's decisions, fire stops, decide (after the lakehouse load) |
 | 16:10 | Shadows: every rule strategy on the day's data |
 | 16:55 | Lakehouse trading load |
 | 17:10 | Evening stories |
@@ -69,7 +69,7 @@ Limits are in `trader/risk.py` (`POOLS`) and change only at a review.
 | Most open at once | 5 | 7 | 10 |
 | Largest position | 30% | 25% | 15% |
 | Leverage, shorts | 5×, yes | 1×, no | 1×, no |
-| When it decides | every 5-minute candle | daily at 15:50 | Saturdays, or on news |
+| When it decides | every 5-minute candle | daily at 20:45 | Saturdays, or on news |
 
 - Intraday also has: entries 09:30–14:30, 10 trades a day, 1 open position per sector, a 4R daily loss limit, an
   8R weekly brake, a 30-minute cool-off after 3 losses, and reward at least 1.5× risk.
@@ -93,9 +93,10 @@ Limits are in `trader/risk.py` (`POOLS`) and change only at a review.
 Every step is saved in the journal with its facts, so a day can be replayed (`scripts/replay.py`). The AI's rules
 for a session are in `prompts/session.md` and the playbook in `.claude/skills/intraday-playbook/SKILL.md`.
 
-Swing and long-term work on a daily rhythm (`trader/pools.py`): at 15:50 they fill yesterday's decisions at
-today's open, fire stops on the close, then ask Claude for a plan; a council of reviewers argues against it, and a
-chair gives the final plan.
+Swing and long-term work on a daily rhythm (`trader/pools.py`): at 20:45 they fill yesterday's decisions at
+today's open, fire stops on the close, then ask Claude for a plan from up to 10 candidates picked on fundamentals
+and news (the lakehouse's watchlist, deals, filings and results dates). Every buy names a fundamental fact and a
+news fact; there is no council (from 14 Dec).
 
 ## 5. Shadows and backtests
 
@@ -124,7 +125,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
 | Folder | What it does | Start reading at |
 |---|---|---|
 | `core/` (10 files) | Storage, the Upstox client and its rate limiter, HTTP, secrets, journal, costs, indicators, NSE files | `storage.py`, `upstox.py` |
-| `trader/` (17) | The AI trader: MCP tools, engine, risk gate, ledger, council, pools, brief, Telegram | `server.py` → `engine.py` → `risk.py` |
+| `trader/` (15) | The AI trader: MCP tools, engine, exit rules, risk gate, ledger, council (replays), pools, brief, Telegram | `server.py` → `engine.py` → `risk.py` |
 | `shadows/`, `backtest/` (13) | Rule strategies, their simulator, the minute backfill and the backtest | `rules.py`, `run.py` |
 | `pipeline/`, `lakehouse/` (12) | Databricks bronze, silver and gold pipelines, and the sync that starts them | `lakehouse/sync.py` |
 | `appdata/` (31) | The app's data files, forecasts, the Databricks dashboard, the stories, 21 SQL queries | `export.py`, `live.py` |
@@ -143,7 +144,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
    [TELEGRAM.md](TELEGRAM.md).
 4. **Failure alerts.** A stopped session or pool sends a Telegram line with the reason, for example Claude's usage
    limit and when it resets (IST).
-5. **Claude's usage.** The trader, the pools' council and the stories share the owner's subscription and its 5-hour
+5. **Claude's usage.** The trader, the pools' plan and the stories share the owner's subscription and its 5-hour
    limit. Keep heavy Claude work (councils, repo maps) out of 09:00–15:30.
 6. **Go-live (merged 5 Dec, live Mon 7 Dec).** The rehearsal switches are off; the 13:05 and 16:55 lakehouse loads
    and the guardian are on.

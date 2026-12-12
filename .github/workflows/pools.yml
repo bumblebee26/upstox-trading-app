@@ -1,7 +1,7 @@
-# The swing and long-term pools (paper money). Weekdays 15:50 IST after the close: fills at today's open,
-# stops on today's close, then the AI's plan reviewed by the full council. Saturdays 10:15: the long-term
+# The swing and long-term pools (paper money). Weekdays 20:45 IST, after the 20:05 lakehouse load: fills at
+# today's open, stops on today's close, then Claude's plan from candidates picked on fundamentals and news. Saturdays 10:15: the long-term
 # weekly review. Started by the AWS kicker; the cron below is only a backup, run only if GitHub starts it on time
-# (weekdays 15:45-23:30, Saturdays 10:00-14:00 IST). Each pool runs once a day.
+# (weekdays 20:40-23:30, Saturdays 10:00-14:00 IST). Each pool runs once a day.
 name: Pools
 
 on:
@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "20 10 * * 1-5"  # 15:50 IST backup
+    - cron: "15 15 * * 1-5"  # 20:45 IST backup
     - cron: "45 4 * * 6"     # Saturday 10:15 IST backup (long-term)
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
     env:
       POOLS: ${{ inputs.pools || (github.event.schedule == '45 4 * * 6' && 'long_term' || 'swing long_term') }}
       DECIDE_NOW: ${{ inputs.decide_now && '--decide-now' || '' }}
-      WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 4 * * 6' && '10:00-14:00' || '15:45-23:30') || '' }}
+      WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 4 * * 6' && '10:00-14:00' || '20:40-23:30') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       UPX_DATA_DIR: data
       # Live paper trading from Mon 7 Dec. For a rehearsal (live data, every write under rehearsal/, Telegram kept

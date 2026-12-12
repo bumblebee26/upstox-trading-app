@@ -6,6 +6,8 @@
   history/markets/      the market values book (today and the previous saved day) and a copy for each day
   history/indices/      the index lists (refreshed once a month)
   brief/watchlist.json  in the state bucket: gold.watchlist's top 10 Nifty 500 stocks, for the 08:40 brief
+  brief/pools.json      in the state bucket: the swing and long-term pools' inputs from the lakehouse (gold.watchlist,
+                        the deals board, 10 days of filings, board meetings in the next 3 weeks), Nifty 500 only
 
 A query that fails keeps its previous rows (and is listed in "failed"), so one late table never blanks the app.
 Usage: python -m appdata.export   (needs UPX_APP_BUCKET, UPX_STATE_BUCKET, DATABRICKS_HOST, DATABRICKS_TOKEN)
@@ -25,6 +27,21 @@ QUERIES = Path(__file__).parent / "queries"
 DESK, STOCKS = "app/data/desk.json", "app/data/stocks.json"
 BOOK, INDICES = "history/markets/book.json", "history/indices/book.json"
 WATCHLIST = "brief/watchlist.json"  # in the state bucket, read by the 08:40 brief (trader/brief.py)
+POOL_INPUTS = "brief/pools.json"     # in the state bucket, read by the 20:45 pools job (trader/pools.py)
+FILINGS_10D = """SELECT symbol, date_format(filed_at, "yyyy-MM-dd'T'HH:mm:ss'+05:30'") AS filed_at, what,
+       left(detail, 300) AS detail
+FROM upx.silver.filings WHERE filed_at >= current_timestamp() - INTERVAL 10 DAYS ORDER BY filed_at DESC"""
+MEETINGS_3W = """SELECT symbol, CAST(day AS STRING) AS day, purpose FROM upx.silver.board_meetings
+WHERE day BETWEEN current_date() AND date_add(current_date(), 21) ORDER BY day"""
+
+
+def pool_inputs(day, datasets, n500, query):
+    """The swing and long-term pools' lakehouse inputs (owner, 13 Dec): stocks picked on fundamentals and news."""
+    keep = lambda rows: [r for r in rows if r.get("symbol") in n500]  # noqa: E731
+    watch = keep((datasets.get("watchlist") or {}).get("rows", []))
+    return {"exported_on": day.isoformat(), "data_day": watch[0]["day"] if watch else None, "watchlist": watch,
+            "deals": keep((datasets.get("deals") or {}).get("rows", [])),
+            "filings": keep(query(FILINGS_10D)), "meetings": keep(query(MEETINGS_3W))}
 
 
 def run_queries(previous, query=sql.query, folder=QUERIES):
@@ -88,6 +105,11 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     except Exception as err:  # noqa: BLE001 - the brief then goes out without its watchlist
         print(f"watchlist failed: {err}")
         failed.append("watchlist")
+    try:
+        storage.put_json(POOL_INPUTS, pool_inputs(day, datasets, n500, query), store=trader or storage.backend())
+    except Exception as err:  # noqa: BLE001 - the pools then wait, and decide on the last file they find
+        print(f"pool inputs failed: {err}")
+        failed.append("pool inputs")
     globe = world(day)  # world vs India chart; if every index fails, keep the last good copy
     if not globe["series"]:
         globe = {**((previous or {}).get("world") or {}), "failed": globe["failed"]}

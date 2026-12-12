@@ -41,5 +41,5 @@ Carried from the old system (written 23 Nov 2026); the owner reconfirms it at th
 ## Where the AI is told this
 
 - The intraday session: `prompts/session.md` and `.claude/skills/intraday-playbook/SKILL.md`.
-- Swing and long-term: the plan prompt and council in `trader/pools.py` and `trader/llm_council.py`.
+- Swing and long-term: the candidates and plan prompt in `trader/pools.py` (no council from 14 Dec).
 - The limits it cannot cross: `trader/risk.py`, described in `docs/TRADING.md`.

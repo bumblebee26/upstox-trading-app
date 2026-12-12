@@ -16,7 +16,7 @@ class PoolsTest(unittest.TestCase):
         out = state.pools(store, {"HAL": 4551.0}, limits={"swing": {"risk_pct": 2.0, "entry_window": (time(9, 30), time(14, 30))}})
         self.assertEqual(out["swing"]["auto"], True)
         self.assertEqual(out["swing"]["positions"], [{"symbol": "HAL", "qty": 4, "avg": 4410.0, "now": 4551.0, "stop": 4200.0,
-                                                      "target": 4900.0, "since": "2026-11-24"}])
+                                                      "target": 4900.0, "since": "2026-11-24", "fundamental": None, "news": None}])
         self.assertEqual(out["swing"]["limits"], {"risk_pct": 2.0, "entry_window": "09:30–14:30"})
         self.assertNotIn("intraday", out)  # no saved state: nothing to show
 
