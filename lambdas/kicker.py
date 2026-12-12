@@ -15,7 +15,7 @@ log.setLevel(logging.INFO)
 REPO = "bumblebee26/upstox-trading-app"
 TOKEN_PARAM = "/upx/github-dispatch-token"
 WORKFLOWS = {"trading-session.yml", "pools.yml", "shadows.yml", "nse.yml", "lakehouse.yml", "live.yml", "backfill.yml",
-             "stories.yml"}
+             "stories.yml", "lessons.yml"}
 
 
 def handler(event, context):

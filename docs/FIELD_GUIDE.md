@@ -98,6 +98,10 @@ today's open, fire stops on the close, then ask Claude for a plan from up to 10 
 and news (the lakehouse's watchlist, deals, filings and results dates). Every buy names a fundamental fact and a
 news fact; there is no council (from 14 Dec).
 
+Every two weeks (from 26 Dec) the trader learns from its own trades: Claude reads each pool's last 14 days and
+writes up to 5 lessons, each backed by at least 5 trades. Signals and plans carry them; one that keeps stopping
+winners is dropped, and `/drop` removes one by hand.
+
 ## 5. Shadows and backtests
 
 - About 60 intraday, 25 swing and 18 long-term rule strategies (`docs/STRATEGIES.md`, `shadows/`). They trade

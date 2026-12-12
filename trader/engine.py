@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from core import costs, journal, nse, storage, upstox
 from shadows import intraday as si
-from trader import council, exits, facts, ledger, messages, rank, risk, screen, telegram, universe
+from trader import council, exits, facts, ledger, lessons, messages, rank, risk, screen, telegram, universe
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -57,6 +57,7 @@ class Engine:
         self._warm = {}
         self._fund = {}    # symbol -> passes the fundamentals floor
         self.exit_choice = {}
+        self.lessons = []  # the fortnightly lessons in force (trader/lessons.py), read at start_day
         self._looked = {}  # symbol -> when the AI first looked today, when its last facts were ready, how long they took
 
     # ---- state ---------------------------------------------------------------------------------------------
@@ -102,6 +103,7 @@ class Engine:
         if new:
             self.state.update(reviews={}, msg_index={}, list={}, watchlist={}, signals={}, signalled=[], traded=[])
         self.exit_choice = (storage.get_json(exits.CHOICE_KEY, store=self.store) or {}).get("choice") or {}
+        self.lessons = lessons.active("intraday", self.store, day)
         self.monitor_once()  # stops touched while no session was running (between morning and afternoon)
         for sym, p in list(self.state["positions"].items()):
             if p["opened_at"][:10] < day.isoformat():  # an afternoon session that never ran: never hold overnight
@@ -111,7 +113,7 @@ class Engine:
         if new:  # the afternoon session starts the same day again; the owner needs the line once
             self.tg.send(f"☀️ {day:%a %d %b} · intraday {messages.inr(self.state['balance'])} · "
                          f"risk {self.state['day_risk_pct']}% a trade (India VIX {vix if vix is not None else 'unknown'})")
-        return ledger_view(self.state)
+        return dict(ledger_view(self.state), lessons=self.lessons)
 
     # ---- market data -------------------------------------------------------------------------------------------
     def _key(self, symbol):
@@ -278,7 +280,8 @@ class Engine:
                 s = {"signal_id": sid, "symbol": sym, "side": sig.side, "entry_rule": e,
                      "setup": si.setup_name(e, sig.side), "entry": round(c.close[i], 2), "stop": sig.stop,
                      "exit_rule": rule, "bar_end": c.end[i][11:16], "at": now.isoformat(timespec="seconds"),
-                     "watch_reason": self.state["watchlist"][sym]["reason"]}
+                     "watch_reason": self.state["watchlist"][sym]["reason"],
+                     "lessons": lessons.for_setup(self.lessons, si.setup_name(e, sig.side))}
                 self.state["signals"][sid] = s
                 self.state["signalled"].append(mark)
                 # A "review" event, so a vetoed signal is replayed at 16:10 and shows in the review log like any
@@ -644,6 +647,10 @@ class Engine:
             self.tg.send(messages.ledger(self.state))
         elif cmd == "/exit" and rest:
             self.exit_position(rest[0].upper(), why="you asked", reason="owner_exit")
+        elif cmd == "/lessons":
+            self.tg.send(lessons.listing(self.store, self.now().date()))
+        elif cmd == "/drop" and rest:
+            self.tg.send(lessons.drop(rest[0], self.store))
         else:  # /help, /start, or anything unknown
             self.tg.send(telegram.help_text())
 
