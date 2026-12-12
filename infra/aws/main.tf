@@ -43,13 +43,6 @@ data "aws_iam_policy_document" "session" {
     actions   = ["s3:GetObject", "s3:PutObject"]
     resources = ["${module.state_bucket.arn}/*"]
   }
-  # TEMPORARY (owner, 12 Dec): the real-pools-only reset (scripts/fresh_start.py --real-only) moves these folders to
-  # archive/<day>/, which needs delete. Removed by the next pull request, right after the run.
-  statement {
-    sid       = "FreshStartDeleteTemporary"
-    actions   = ["s3:DeleteObject"]
-    resources = [for p in ["journal/*", "transcripts/*", "state/*", "claims/*"] : "${module.state_bucket.arn}/${p}"]
-  }
   # The Lakehouse job's app export (appdata/export.py): the app's data, and a daily copy of the market values.
   statement {
     sid       = "ListAppBucket"
