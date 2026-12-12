@@ -17,7 +17,7 @@ class RuleBroken(Exception):
 
 _COMMON = {"min_price": 50.0, "max_cost_share_pct": 30.0, "slippage_pct": 0.05}
 POOLS = {
-    "intraday": dict(_COMMON, capital=40_000, leverage=5.0, risk_pct=1.0, vix_scaled=True, max_open=5,
+    "intraday": dict(_COMMON, capital=40_000, leverage=5.0, risk_pct=0.5, vix_scaled=False, max_open=5,
                      max_trades_day=10, max_position_pct=30.0, shorts=True, entry_window=(time(9, 30), time(14, 30)),
                      max_open_per_sector=1, max_trades_per_sector=2, cooloff_after=3, cooloff_min=30,
                      daily_limit_r=4.0, weekly_limit_r=8.0, brake_factor=0.5, min_rr=1.5, floor_pct=None),

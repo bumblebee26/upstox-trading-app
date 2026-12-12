@@ -106,6 +106,7 @@ A card whose data does not exist yet stays hidden (no empty boxes), except Time 
 |---|---|
 | Market this morning | The latest brief message in the Telegram feed |
 | Today's read | One line worked out from the day's NSE prices (breadth, best and worst sector) |
+| Today's list (from 14 Dec) | The live file in market hours: the AI's watchlist with its reason and code's reasons; open positions show their setup and exit rule; a vetoed signal shows its fact |
 | Intraday plan, Auto bar and sizing | The code limits (`trader/risk.py`) and auto mode, read from the trader's saved state; the 09:25 screen list from the journal |
 | Per-trade candle charts | The export fetches each reviewed stock's 5-minute candles for that day from Upstox |
 | Skipped ideas | The same candles: whether the stop or the target came first after the review |

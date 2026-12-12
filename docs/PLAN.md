@@ -30,6 +30,7 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
 | Sat 5 Dec, after 11:30 | **Go-live pull request** merged: rehearsal switches off, lakehouse loads, guardian and bot menu on | Claude merges; owner approves the Terraform apply |
 | Sun 6 Dec (before Mon 08:40) | **Fresh start**: Actions › Fresh start, "list" then "yes" (`docs/OPERATIONS.md` §5) | owner |
 | Mon 7 Dec onward | Live paper trading; watch the first 3 sessions closely | both |
+| Mon 14 Dec | **New intraday rules** (12 Dec): opening list after the pre-open auction, watchlist, code's setup signals, exits chosen by the shadows, 0.5% risk; all real pools on fresh ledgers, shadows kept | automatic |
 | Mid-Dec | **Review 1**: shadow stop floor or dropping tight-stop families, VIX-sized shadows, the engine's zone-less times, the backtest's findings, the entry tolerance as a share of the risk (from the cost of entering late) | owner |
 | 18 Dec | **Review 2**: reconfirm the bar for real money; wire the brief and watchlist into the agents | owner |
 | Early Jan | The backfill adds December; the backtest's paper check gets its first shared days | automatic |

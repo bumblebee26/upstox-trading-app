@@ -292,8 +292,10 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(engine.setup_name("Opening range breakout"), "Opening range breakout")
         self.assertIsNone(engine.setup_name("Breakout above 30-min range high (524.6) with volume"))
         playbook = open(".claude/skills/intraday-playbook/SKILL.md").read()
-        for name in engine.SETUPS:
+        from shadows import intraday as si
+        for name in {n for pair in si.SETUP_NAMES.values() for n in pair}:  # the names signals carry
             self.assertIn(name, playbook)
+            self.assertIn(name, engine.SETUPS)
 
     def test_help_lists_every_command_in_the_menu(self):
         for text in ("/help", "/start", "/nonsense"):
@@ -423,3 +425,77 @@ class EngineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def breakout_day():
+    """ABC under yesterday's high (500) until 10:00, then a 5-minute bar closing at 503 on heavy volume."""
+    out = [candle(f"{9 + (15 + i) // 60:02d}:{(15 + i) % 60:02d}", 498, 499, 497.5, 498.5) for i in range(45)]
+    out += [candle(f"10:0{i}", 499 + i, 500 + i, 498.5 + i, 499.5 + i, v=60000) for i in range(5)]
+    return out  # the 10:00-10:05 bar: low 498.5, close 503.5
+
+
+class NewRulesTest(unittest.TestCase):
+    """12 Dec rules: an opening list Claude picks from, code scans the core setups on it, Claude takes or vetoes
+    each signal (a veto names a fact), and code runs the exit the shadows chose for the setup."""
+
+    events = EngineTest.events
+
+    def setUp(self):
+        EngineTest.setUp(self)
+        self.ux.fundamentals = lambda isin, kind: [{"name": "P/E", "company_value": "-4.0" if isin == "INEXYZ" else "22"}]
+
+    def test_risk_is_half_a_percent(self):
+        self.assertEqual(self.e.state["day_risk_pct"], 0.5)
+
+    def test_the_list_drops_loss_makers_and_the_watchlist_takes_only_listed_stocks(self):
+        self.e.members["XYZ"] = {"industry": "Information Technology", "isin": "INEXYZ"}
+        rows = self.e.build_list()
+        self.assertEqual([r["symbol"] for r in rows], ["ABC"])  # XYZ has a negative P/E
+        self.assertEqual(self.e.set_watchlist({"XYZ": "news"})["status"], "refused")
+        self.assertEqual(self.e.set_watchlist({"ABC": ""})["status"], "refused")
+        self.assertEqual(self.e.set_watchlist({"ABC": "order win overnight"})["watchlist"], ["ABC"])
+
+    def scan(self):
+        self.e.build_list()
+        self.e.set_watchlist({"ABC": "order win"})
+        self.ux.last_1m["NSE_EQ|ABC"] = breakout_day()
+        self.clock.t = datetime(2026, 12, 14, 10, 5, 3)
+        return self.e.scan_setups()
+
+    def test_scan_finds_the_previous_day_high_break_with_its_exit(self):
+        sig = next(s for s in self.scan() if s["entry_rule"] == "E05")
+        self.assertEqual((sig["setup"], sig["side"], sig["stop"], sig["exit_rule"]),
+                         ("Previous day high break", "BUY", 498.5, "X4"))
+        self.assertEqual(self.e.scan_setups(), [])  # the same bar is not signalled twice
+
+    def test_take_places_with_the_chosen_exit_and_veto_needs_a_fact(self):
+        sigs = self.scan()
+        e05 = next(s for s in sigs if s["entry_rule"] == "E05")
+        others = [s for s in sigs if s is not e05]
+        self.ux.price["NSE_EQ|ABC"] = 503.5
+        placed = self.e.take_signal(e05["signal_id"], why="fresh order news")
+        self.assertEqual(placed["status"], "placed")
+        p = self.e.state["positions"]["ABC"]
+        self.assertEqual((p["exit_rule"], p["setup"]), ("X4", "Previous day high break"))
+        self.assertAlmostEqual(p["target"], p["fill_price"] + 2 * (p["fill_price"] - 498.5), places=1)
+        self.assertEqual(self.e.take_signal(e05["signal_id"], why="again")["status"], "unknown signal")
+        for s in others:
+            self.assertEqual(self.e.veto_signal(s["signal_id"], fact="")["status"], "refused")
+            self.assertEqual(self.e.veto_signal(s["signal_id"], fact="already holding ABC")["status"], "vetoed")
+        self.assertEqual(len([e for e in self.events("skipped") if e.get("veto")]), len(others))
+        self.assertEqual(len(self.events("review")), len(sigs))  # every signal is replayable like a review
+        self.assertEqual(self.events("fill")[0]["review_id"], e05["signal_id"])
+
+    def test_x4_moves_the_stop_to_breakeven_then_exits_there(self):
+        e05 = next(s for s in self.scan() if s["entry_rule"] == "E05")
+        self.ux.price["NSE_EQ|ABC"] = 503.5
+        self.e.take_signal(e05["signal_id"], why="-")
+        fill = self.e.state["positions"]["ABC"]["fill_price"]
+        self.ux.last_1m["NSE_EQ|ABC"] = breakout_day() + [candle("10:06", 504, 509.5, 503.8, 509),
+                                                          candle("10:07", 507, 507, 502, 503)]
+        self.clock.t = datetime(2026, 12, 14, 10, 8, 5)
+        self.e.monitor_once()
+        self.assertNotIn("ABC", self.e.state["positions"])
+        ex = self.events("exit")[-1]
+        self.assertEqual(ex["reason"], "breakeven")
+        self.assertAlmostEqual(ex["price"], fill, delta=0.6)

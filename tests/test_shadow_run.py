@@ -60,7 +60,7 @@ class RunTest(unittest.TestCase):
                           charges=lambda key, qty, pool, side, price: ux.charges(key) and 8.0)
         saved = storage.get_json("shadows/intraday/2026-12-14.json", store=store)
         self.assertEqual(saved["universe"], ["ABC"])
-        self.assertEqual(len(saved["variants"]), 68)  # 66 rule variants + A01 and A02
+        self.assertEqual(len(saved["variants"]), 76)  # 74 rule variants + A01 and A02
         self.assertGreater(out["trades"], 0)
         e05 = saved["variants"]["E05-X1"]
         self.assertEqual(e05["trades"][0]["symbol"], "ABC")
@@ -123,3 +123,17 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertEqual(line, "SWIGGY (Opening range breakout): council 40.0% vs 48.8% needed; "
                                "had it been taken: stop, -1.00R")
 
+
+
+class ExitChoiceTest(unittest.TestCase):
+    def test_friday_writes_each_setups_exit_from_the_shadow_days(self):
+        store = storage.Local(tempfile.mkdtemp())
+        trades = {"E02-X3": [{"r": 0.4}] * 20, "E02-X4": [{"r": 0.1}] * 20}
+        for d in ("2026-12-10", "2026-12-11"):
+            storage.put_json(f"shadows/intraday/{d}.json", {"day": d, "variants": {k: {"trades": v} for k, v in trades.items()}},
+                             store=store)
+        out = run.weekly_exit_choice(store, "2026-12-11")
+        saved = storage.get_json("shadows/exit_choice.json", store=store)
+        self.assertEqual(saved, out)
+        self.assertEqual((saved["as_of"], saved["days"], saved["choice"]["E02"], saved["choice"]["E05"]),
+                         ("2026-12-11", 2, "X3", "X4"))

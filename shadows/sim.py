@@ -20,6 +20,7 @@ SLIPPAGE = 0.0005
 MAX_COST_SHARE_PCT = 30.0  # the real pool's gate (trader/risk.py); recorded per trade here, not applied
 SQUARE_OFF = "15:15"
 TIME_STOP_MIN = 60
+HARD_STOP_X = 1.5  # X8's hard stop, as a multiple of the signal's stop distance
 
 
 @dataclass
@@ -41,6 +42,14 @@ def _minutes(ts):
 
 
 def simulate_trade(sig, candles, exit_rule, five_vwap=None):
+    """See _walk; X8 trades are sized from the hard stop (1.5x the signal's stop distance)."""
+    t = _walk(sig, candles, exit_rule, five_vwap)
+    if t and exit_rule == "X8":
+        t["risk_per_share"] = round(HARD_STOP_X * abs(t["entry"] - sig.stop), 4)
+    return t
+
+
+def _walk(sig, candles, exit_rule, five_vwap=None):
     """Walk one trade through the day's 1-minute candles. Returns the trade or None (no fill, or the fill is
     already past the stop). five_vwap: {"HH:MM" bar end: vwap} for exit X7."""
     long = sig.side == "BUY"
@@ -55,7 +64,9 @@ def simulate_trade(sig, candles, exit_rule, five_vwap=None):
     if target is None and exit_rule not in ("X3", "X6", "X7"):
         target = entry + (1.5 if exit_rule == "X2" else 2.0) * risk * (1 if long else -1)
     stop, best, reason = sig.stop, entry, "stop"
-    entry_min = _minutes(after[0]["ts"])
+    if exit_rule == "X8":  # the signal's stop counts only on a 5-minute close; a hard stop 1.5x away guards the
+        stop = entry - HARD_STOP_X * risk if long else entry + HARD_STOP_X * risk  # bar, and sizes the trade
+    entry_min, last_close = _minutes(after[0]["ts"]), None
     for c in after:
         hhmm = c["ts"][11:16]
         if hhmm >= SQUARE_OFF:
@@ -77,14 +88,21 @@ def simulate_trade(sig, candles, exit_rule, five_vwap=None):
                 stop, reason = new, "trail"
         if exit_rule == "X4" and moved >= risk and ((stop < entry) if long else (stop > entry)):
             stop, reason = entry, "breakeven"
-        if exit_rule == "X7" and five_vwap and (_minutes(c["ts"]) + 1 - 555) % 5 == 0:  # the last minute of a 5-minute bar
+        if (_minutes(c["ts"]) + 1 - 555) % 5 == 0:  # the last minute of a 5-minute bar: c's close is the bar's close
+            why = None
             h, mi = divmod(_minutes(c["ts"]) + 1, 60)
-            vwap = five_vwap.get(f"{h:02d}:{mi:02d}")
-            if vwap is not None and ((c["close"] < vwap) if long else (c["close"] > vwap)):
-                nxt = next((x for x in after if x["ts"] > c["ts"]), None)
-                if nxt is not None and nxt["ts"][11:16] < SQUARE_OFF:
-                    return _done(sig, after[0], entry, nxt, _slip(nxt["open"], "SELL" if long else "BUY"), "vwap",
-                                 risk)
+            vwap = (five_vwap or {}).get(f"{h:02d}:{mi:02d}")
+            if exit_rule == "X7" and vwap is not None and ((c["close"] < vwap) if long else (c["close"] > vwap)):
+                why = "vwap"
+            if exit_rule == "X8" and ((c["close"] < sig.stop) if long else (c["close"] > sig.stop)):
+                why = "candle_stop"
+            if exit_rule == "X9" and last_close is not None and \
+                    ((last_close < entry and c["close"] < last_close) if long else (last_close > entry and c["close"] > last_close)):
+                why = "weak"
+            last_close = c["close"]
+            nxt = next((x for x in after if x["ts"] > c["ts"]), None) if why else None
+            if nxt is not None and nxt["ts"][11:16] < SQUARE_OFF:
+                return _done(sig, after[0], entry, nxt, _slip(nxt["open"], "SELL" if long else "BUY"), why, risk)
     last = after[-1]
     return _done(sig, after[0], entry, last, _slip(last["close"], "SELL" if long else "BUY"), "close", risk)
 

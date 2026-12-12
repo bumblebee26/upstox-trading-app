@@ -424,26 +424,42 @@ def o3(c, i, side):
 OVERLAYS = {"O1": o1, "O2": o2, "O3": o3}
 CORE = ("E02", "E04", "E05", "E09")
 VARIANTS = {f"{e}-X1": (fn, "X1", None) for e, fn in ENTRIES.items()}
-VARIANTS.update({f"{e}-{x}": (ENTRIES[e], x, None) for e in CORE for x in ("X2", "X3", "X4", "X5", "X6", "X7")})
+VARIANTS.update({f"{e}-{x}": (ENTRIES[e], x, None) for e in CORE for x in ("X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9")})
 VARIANTS.update({f"{e}-{o}": (ENTRIES[e], "X1", OVERLAYS[o]) for e in CORE for o in OVERLAYS})
+
+
+# The live intraday pool trades these core setups (trader/engine.py scan), under the playbook's setup names.
+SETUP_NAMES = {"E02": ("Opening range breakout", "Opening range breakout"), "E04": ("VWAP reclaim", "VWAP loss"),
+               "E05": ("Previous day high break", "Previous day low break"), "E09": ("First pullback", "First pullback")}
+
+
+def setup_name(entry, side):
+    return SETUP_NAMES[entry][0 if side == "BUY" else 1]
+
+
+def signal_at(c, i, rule, overlay=None):
+    """The rule's signal on bar i, checked (a stop on the right side of the close, inside the signal hours), or None."""
+    if not (FIRST_SIGNAL <= c.end[i][11:] <= LAST_SIGNAL):
+        return None
+    out = rule(c, i)
+    if not out:
+        return None
+    side, stop, target = out
+    close = c.close[i]
+    if stop is None or not ((stop < close) if side == "BUY" else (stop > close)):
+        return None
+    if target is not None and not ((target > close) if side == "BUY" else (target < close)):
+        target = None
+    if overlay and not overlay(c, i, side):
+        return None
+    return Signal(symbol=c.symbol, key=c.key, side=side, signal_time=c.end[i], stop=round(stop, 2),
+                  target=round(target, 2) if target else None)
 
 
 def signals(c, rule, overlay=None):
     """The first signal of the day for this stock (one entry per stock per strategy)."""
     for i in range(len(c.five)):
-        if not (FIRST_SIGNAL <= c.end[i][11:] <= LAST_SIGNAL):
-            continue
-        out = rule(c, i)
-        if not out:
-            continue
-        side, stop, target = out
-        close = c.close[i]
-        if stop is None or not ((stop < close) if side == "BUY" else (stop > close)):
-            continue
-        if target is not None and not ((target > close) if side == "BUY" else (target < close)):
-            target = None
-        if overlay and not overlay(c, i, side):
-            continue
-        return [Signal(symbol=c.symbol, key=c.key, side=side, signal_time=c.end[i], stop=round(stop, 2),
-                       target=round(target, 2) if target else None)]
+        s = signal_at(c, i, rule, overlay)
+        if s:
+            return [s]
     return []

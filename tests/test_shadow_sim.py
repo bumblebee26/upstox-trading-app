@@ -126,3 +126,41 @@ class DayTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoftExitTest(unittest.TestCase):
+    """X8: a 5-minute close past the stop exits, a hard stop at 1.5x guards inside the bar, and the size comes
+    from the hard stop. X9: two falling 5-minute closes past the entry exit early."""
+
+    def trade(self, candles, exit_rule):
+        sig = sim.Signal(symbol="ABC", key="K", side="BUY", signal_time="2026-12-14T10:00", stop=99.0)
+        return sim.simulate_trade(sig, candles, exit_rule, five_vwap=None)
+
+    def test_x8_a_wick_through_the_stop_does_not_exit(self):
+        candles = [m("10:00", 100, 100, 100, 100), m("10:01", 100, 100, 98.8, 99.5)] + \
+            [m(f"10:{i:02d}", 100, 100.1, 99.9, 100) for i in range(2, 30)] + flat_after("10:30", 102.5)
+        t = self.trade(candles, "X8")
+        self.assertEqual(t["exit_reason"], "target")
+        self.assertAlmostEqual(t["risk_per_share"], 1.5 * (t["entry"] - 99.0), places=3)
+
+    def test_x8_a_close_below_the_stop_exits_at_the_next_open(self):
+        candles = [m("10:00", 100, 100, 100, 100)] + [m(f"10:0{i}", 99.5, 99.5, 98.9, 98.9) for i in range(1, 5)] + \
+            flat_after("10:05", 98.9)
+        t = self.trade(candles, "X8")
+        self.assertEqual((t["exit_reason"], t["exit_time"][11:16]), ("candle_stop", "10:05"))
+
+    def test_x8_the_hard_stop_still_fires_inside_the_bar(self):
+        candles = [m("10:00", 100, 100, 100, 100), m("10:01", 99, 99, 98.0, 98.2)] + flat_after("10:02", 98.2)
+        t = self.trade(candles, "X8")
+        self.assertEqual(t["exit_reason"], "stop")
+        self.assertLess(t["exit"], 98.6)
+
+    def test_x9_two_falling_closes_below_the_entry_exit_early(self):
+        candles = [m("10:00", 100, 100, 100, 100)] + [m(f"10:0{i}", 99.8, 99.9, 99.7, 99.8) for i in range(1, 5)] + \
+            [m(f"10:0{i}", 99.5, 99.6, 99.4, 99.5) for i in range(5, 10)] + flat_after("10:10", 99.5)
+        t = self.trade(candles, "X9")
+        self.assertEqual((t["exit_reason"], t["exit_time"][11:16]), ("weak", "10:10"))
+
+    def test_x9_holds_while_closes_stay_above_the_entry(self):
+        candles = [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 100.3)
+        self.assertEqual(self.trade(candles, "X9")["exit_reason"], "square_off")

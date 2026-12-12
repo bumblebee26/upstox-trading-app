@@ -77,16 +77,18 @@ Limits are in `trader/risk.py` (`POOLS`) and change only at a review.
 - Quantity comes from the AI's own stop, so every trade risks the same rupees. A gate refusal is final.
 - The AI may tighten or trail a stop, never widen it.
 
-## 4. One intraday trade, step by step
+## 4. One intraday trade, step by step (from 14 Dec)
 
-1. **Shortlist.** The AI calls `screen` once per 5-minute candle and picks at most three names.
-2. **Facts packet.** `get_facts`: candles at several timeframes, indicators, levels, news, flows and costs.
-3. **Risk gate.** `review_trade` with entry, stop and target; the gate checks every limit and the costs,
-   including half the bid/ask spread.
-4. **Fill.** `place_trade` fills at the next 1-minute bar's open plus half the spread and 0.05% slippage. It is
-   missed if that open is more than 0.3% from the planned entry or past the stop.
-5. **Stop check.** Code checks the stop every minute.
-6. **Exit.** At the stop, the target, an AI exit, or the automatic 15:15 square-off.
+1. **Opening list.** `build_list` after NSE's pre-open auction (09:13), again at 09:30, 10:30 and 12:30: gap,
+   pre-open volume, news, relative volume, move from the open, VWAP side, strength against the sector; no
+   loss-making companies.
+2. **Watchlist.** The AI picks up to 20 with a reason each (`set_watchlist`).
+3. **Signals.** Code scans four core setups on every 5-minute close (`scan_setups`), the same code as the shadows.
+4. **Take or veto.** `take_signal` passes the risk gate (0.5% risk) and fills at the next 1-minute bar's open plus
+   half the spread and 0.05% slippage; `veto_signal` must name a fact.
+5. **Exit rule.** Code runs the exit the shadows chose for the setup each Friday (trailing, breakeven then 2R,
+   60 minutes, or VWAP close).
+6. **Exit.** At the rule's exit, an AI exit, or the automatic 15:15 square-off.
 
 Every step is saved in the journal with its facts, so a day can be replayed (`scripts/replay.py`). The AI's rules
 for a session are in `prompts/session.md` and the playbook in `.claude/skills/intraday-playbook/SKILL.md`.

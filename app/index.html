@@ -245,9 +245,12 @@ function poolSeries(pool) { return ds("pool_days").filter(r => !pool || r.pool =
 function latestDay(rows, key = "day") { return rows.reduce((m, r) => r[key] > m ? r[key] : m, ""); }
 function poolNow(pool) {  // {balance, prev, start, open, day}
   const rows = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1);
-  if (!rows.length) return null;
-  const last = rows[rows.length - 1], prev = rows.length > 1 ? rows[rows.length - 2] : null;
   const lb = pool === "intraday" && liveOn() ? S.live.intraday.balance : null;
+  if (!rows.length) {  // a fresh pool's first day: only the live file knows it yet
+    const st = lb != null ? S.live.intraday.day_start : null;
+    return st != null ? {balance: lb, prev: st, start: st, open: S.live.intraday.positions.length, day: S.live.day} : null;
+  }
+  const last = rows[rows.length - 1], prev = rows.length > 1 ? rows[rows.length - 2] : null;
   if (lb != null) return last.day < S.live.day ? {balance: lb, prev: worth(last), start: last.starting_capital, open: S.live.intraday.positions.length, day: S.live.day}
                                                : {balance: lb, prev: prev ? worth(prev) : last.starting_capital, start: last.starting_capital, open: S.live.intraday.positions.length, day: last.day};
   return {balance: worth(last), prev: prev ? worth(prev) : last.starting_capital, start: last.starting_capital,
@@ -418,6 +421,7 @@ function decisionRow(e, summary) {
 }
 
 // ---- Stocks › Intraday ---------------------------------------------------------------------------------------
+const EXIT_RULE = {X3: "trailing stop", X4: "breakeven, then 2R", X5: "60-minute limit", X7: "VWAP close"};  // trader/exits.py
 function intraday() {
   const p = poolNow("intraday");
   if (!p) return card("", note("No intraday data yet."));
@@ -443,10 +447,12 @@ function intraday() {
     c.would_have === "stop" ? "would have lost" : c.would_have === "target" ? "would have won" : "neither hit", c.would_have === "stop" ? "up" : c.would_have === "target" ? "dn" : "mute"));
   const charted = new Set(charts().filter(c => c.skipped && chartDay === day).map(c => c.review_id));  // those already show as ideas
   const passes = ev.filter(e => ["pass", "skipped", "not_approved"].includes(e.event) && !(e.event === "skipped" && charted.has(e.review_id)))
-    .map(e => decisionRow(e, row(esc(e.symbol), `${e.event === "pass" ? "passed" : e.event === "skipped" ? "skipped" : "not approved"}, ${hmz(e.at_ist || e.written_at)}`, "details ›", "mute")));
+    .map(e => decisionRow(e, row(esc(e.symbol), `${e.event === "pass" ? "passed" : e.veto ? `vetoed: ${esc(e.why || "")}` : e.event === "skipped" ? "skipped" : "not approved"}, ${hmz(e.at_ist || e.written_at)}`, "details ›", "mute")));
+  const wl = liveOn() ? S.live.intraday.watchlist || [] : [];
   const open = (pools().intraday || {}).positions || [];
   if (open.length) h += card("Open now", topN("iop", open.map(x => { const pl = x.now == null ? null : (x.now - x.avg) * x.qty * (x.side === "SELL" ? -1 : 1);
-    return row(`${esc(x.symbol)} ${link(x.symbol)}`, `${x.side === "SELL" ? "Short" : "Long"} ${num(x.qty)} at ${rs(x.avg, 2)}${x.now != null ? `, now ${rs(x.now, 2)}` : ""}`, srs(pl), cls(pl)); })));
+    return row(`${esc(x.symbol)} ${link(x.symbol)}`, `${x.side === "SELL" ? "Short" : "Long"} ${num(x.qty)} at ${rs(x.avg, 2)}${x.now != null ? `, now ${rs(x.now, 2)}` : ""}${x.setup ? `, ${esc(x.setup)}` : ""}${x.exit_rule ? `, exit: ${EXIT_RULE[x.exit_rule] || x.exit_rule}` : ""}`, srs(pl), cls(pl)); })));
+  if (wl.length) h += card(`Today's list · ${esc(wl[0].at || "")}`, topN("iwl", wl.map(w => row(`${esc(w.symbol)} ${link(w.symbol)}`, esc(w.reason) + ((w.why || []).length ? `. Code: ${esc(w.why.join(", "))}` : ""), "", "mute"))));
   if (exits.length || passes.length || ideas.length) h += card(`Today's trades · ${dm(day)}`, topN("itr", exits.concat(ideas, passes)));
   h += forecastCard("intraday") + intradayPlan(day) + rulesCompared() + councilTest() + autoBar();
   return h + star();

@@ -1,15 +1,19 @@
 """The intraday engine: what each MCP tool does. The AI decides; this code checks, fills, guards and records.
 
-Flow for a trade: review_trade (risk gate, then the quick council) -> the AI decides -> place_trade (or
-skip_trade). Stops: the AI may tighten them (adjust_stop); code fires them (monitor_once, every minute)
-and squares everything off at 15:15. Every decision is journaled with its facts packet, so it can be replayed.
+Flow from 14 Dec (owner, 12 Dec): build_list (after the pre-open auction, then 09:30, 10:30 and 12:30) -> the AI
+picks a watchlist with a reason each -> scan_setups on every 5-minute close (the shadows' core entries E02, E04,
+E05, E09) -> the AI takes a signal (risk gate, no council) or vetoes it naming a fact. Exits: the rule the shadows
+chose for the setup (trader/exits.py), run by code every minute; the AI may tighten or exit early, never widen.
+Everything squares off at 15:15. Every decision is journaled with its facts packet, so it can be replayed.
+review_trade and place_trade remain for scripts/replay.py.
 """
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
 
 from core import costs, journal, nse, storage, upstox
-from trader import council, facts, ledger, messages, risk, screen, telegram, universe
+from shadows import intraday as si
+from trader import council, exits, facts, ledger, messages, rank, risk, screen, telegram, universe
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -34,6 +38,10 @@ SETUPS = ("Opening range breakout", "VWAP reclaim", "VWAP loss", "Previous day h
           "Gap and go", "Gap fade", "First pullback", "Inside bar breakout", "NR7 breakout", "Level reaction",
           "Mean reversion")
 APPROVAL_WAIT_SEC = 180
+LIST_SIZE = 20
+PREOPEN_DONE = (9, 13)    # NSE pre-open (from 7 Sep 2026): orders until a random close 9:08-9:10, matching to 9:12
+SIGNAL_EXPIRY_MIN = 5     # a signal is good until the next 5-minute close
+CORE_ENTRIES = ("E02", "E04", "E05", "E09")
 
 
 class Engine:
@@ -47,6 +55,8 @@ class Engine:
         self._daily, self._market, self._answers = {}, {}, {}
         self._beat = None
         self._warm = {}
+        self._fund = {}    # symbol -> passes the fundamentals floor
+        self.exit_choice = {}
         self._looked = {}  # symbol -> when the AI first looked today, when its last facts were ready, how long they took
 
     # ---- state ---------------------------------------------------------------------------------------------
@@ -63,7 +73,8 @@ class Engine:
         """The pool's saved state, today's journal and the track record; no market calls (the AWS responder
         and guardian use this too). The journal must be restored before anything is appended to it."""
         self.state = storage.get_json(STATE_KEY, store=self.store) or ledger.new_pool(POOL)
-        for k, v in (("auto", True), ("reviews", {}), ("msg_index", {}), ("tg_offset", 0)):
+        for k, v in (("auto", True), ("reviews", {}), ("msg_index", {}), ("tg_offset", 0), ("list", {}),
+                     ("watchlist", {}), ("signals", {}), ("signalled", []), ("traded", [])):
             self.state.setdefault(k, v)
         journal.restore(self._day(), base_dir=self.data_dir, mirror=self.store)
         self.track = storage.get_json(TRACK_KEY, [], store=self.store)
@@ -89,7 +100,8 @@ class Engine:
         vix = self.ux.quotes([vix_key]).get(vix_key, {}).get("last_price") if vix_key else None
         ledger.new_day(self.state, day, vix=vix)
         if new:
-            self.state.update(reviews={}, msg_index={})
+            self.state.update(reviews={}, msg_index={}, list={}, watchlist={}, signals={}, signalled=[], traded=[])
+        self.exit_choice = (storage.get_json(exits.CHOICE_KEY, store=self.store) or {}).get("choice") or {}
         self.monitor_once()  # stops touched while no session was running (between morning and afternoon)
         for sym, p in list(self.state["positions"].items()):
             if p["opened_at"][:10] < day.isoformat():  # an afternoon session that never ran: never hold overnight
@@ -176,6 +188,155 @@ class Engine:
         rows = screen.shortlist(quotes, base, core, fresh, self.now(), top=top)
         self._journal("screen", top=[r["symbol"] for r in rows])
         return rows
+
+    def _fundamentals_ok(self, symbol):
+        """The fundamentals floor: drop a loss-making company (P/E at or below 0). Unknown counts as OK."""
+        if symbol not in self._fund:
+            try:
+                ratios = {r.get("name"): r for r in self.ux.fundamentals(self.ins["eq"][symbol]["isin"], "key-ratios") or []}
+                pe = rank.num((ratios.get("P/E") or {}).get("company_value"))
+            except Exception as err:  # noqa: BLE001 - the floor is a filter, never a reason to stop the list
+                log.warning("key ratios for %s failed: %s", symbol, err)
+                pe = None
+            self._fund[symbol] = pe is None or pe > 0
+        return self._fund[symbol]
+
+    def build_list(self):
+        """Today's opening list: after the pre-open auction (09:13) by gap, pre-open volume and overnight news;
+        later (09:30, 10:30, 12:30) also by relative volume, the move from the open, the side of VWAP and strength
+        against the sector index. Loss-making companies are dropped. Up to 20 rows with code's reasons."""
+        now = self.now()
+        if (now.hour, now.minute) < PREOPEN_DONE:
+            self.wait_until(now.replace(hour=PREOPEN_DONE[0], minute=PREOPEN_DONE[1], second=0, microsecond=0))
+            now = self.now()
+        self.monitor_once()
+        preopen = (now.hour, now.minute) < (9, 15)
+        eq = self.ins["eq"]
+        by_key = {v["key"]: s for s, v in eq.items()}
+        quotes = {by_key[k]: q for k, q in self.ux.quotes(list(by_key)).items() if k in by_key}
+        base, core = self._baseline(), set(self.members)
+        first = screen.shortlist(quotes, base, core, set(), now, top=60, preopen=preopen)
+        cutoff = (now - timedelta(hours=18 if preopen else 2)).timestamp() * 1000  # overnight news before the open
+        news = self.ux.news([eq[r["symbol"]]["key"] for r in first]) if first else {}
+        fresh = {by_key[k] for k, items in news.items() if k in by_key and
+                 any((i.get("published_time") or 0) >= cutoff for i in items)}
+        sector_move = {}
+        if not preopen and first:
+            names = {r["symbol"]: universe.sector_index(self._sector(r["symbol"])) for r in first}
+            keys = {n: self.ins["index"][n] for n in set(names.values()) if n in self.ins["index"]}
+            iq = self.ux.quotes(list(keys.values())) if keys else {}
+            moves = {n: (iq[k]["last_price"] / iq[k]["ohlc"]["open"] - 1) * 100 for n, k in keys.items()
+                     if k in iq and (iq[k].get("ohlc") or {}).get("open")}
+            sector_move = {s: moves[n] for s, n in names.items() if n in moves}
+        rows = screen.shortlist(quotes, base, core, fresh, now, top=60, preopen=preopen, sector_move=sector_move)
+        rows = [r for r in rows if self._fundamentals_ok(r["symbol"])][:LIST_SIZE]
+        self.state["list"] = {"at": f"{now:%H:%M}", "rows": rows}
+        self._journal("list", at=f"{now:%H:%M}", rows=[{k: r[k] for k in ("symbol", "score", "why")} for r in rows])
+        self._save()
+        return rows
+
+    def set_watchlist(self, picks):
+        """The AI's picks from the latest list: {symbol: one-line reason}. Replaces the watchlist; open positions
+        are managed whatever it holds."""
+        listed = {r["symbol"]: r for r in (self.state.get("list") or {}).get("rows", [])}
+        picks = {str(s).upper(): (r or "").strip() for s, r in (picks or {}).items()}
+        bad = [s for s in picks if s not in listed]
+        if bad or not picks or len(picks) > LIST_SIZE or not all(picks.values()):
+            return {"status": "refused", "reason": "pick 1-20 stocks from the latest build_list, each with a reason"
+                    + (f"; not on the list: {', '.join(bad)}" if bad else "")}
+        at = f"{self.now():%H:%M}"
+        self.state["watchlist"] = {s: {"reason": r[:200], "why": listed[s]["why"], "at": at} for s, r in picks.items()}
+        self._journal("watchlist", at=at, picks=self.state["watchlist"])
+        self._save()
+        return {"status": "ok", "watchlist": list(picks)}
+
+    def scan_setups(self):
+        """The core setups on the watchlist's last finished 5-minute bar. Returns new signals with the exit rule
+        the shadows chose for that setup; each must be taken or vetoed before the next 5-minute close."""
+        self.monitor_once()
+        now = self.now()
+        edge = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 5)  # the last bar's end
+        out = []
+        for sym in self.state["watchlist"]:
+            if sym in self.state["positions"] or sym in self.state["traded"]:
+                continue  # one trade per stock a day, as in the shadows
+            key = self._key(sym)
+            one = [c for c in self.ux.intraday_candles(key, 1) or [] if c["ts"][:16] < f"{edge:%Y-%m-%dT%H:%M}"]
+            if not one:
+                continue
+            c = si.build_context(sym, key, one, self._daily_candles(sym))
+            i = len(c.five) - 1
+            if c.end[i] != f"{edge:%Y-%m-%dT%H:%M}":
+                continue  # the last bar isn't finished (or a minute is missing)
+            for e in CORE_ENTRIES:
+                sig = si.signal_at(c, i, si.ENTRIES[e])
+                mark = f"{sym}-{e}-{c.end[i][11:16]}"
+                if not sig or mark in self.state["signalled"]:
+                    continue
+                rule = self.exit_choice.get(e) or exits.DEFAULT
+                sid = f"{sym}-{e}-{now:%H%M%S}"
+                s = {"signal_id": sid, "symbol": sym, "side": sig.side, "entry_rule": e,
+                     "setup": si.setup_name(e, sig.side), "entry": round(c.close[i], 2), "stop": sig.stop,
+                     "exit_rule": rule, "bar_end": c.end[i][11:16], "at": now.isoformat(timespec="seconds"),
+                     "watch_reason": self.state["watchlist"][sym]["reason"]}
+                self.state["signals"][sid] = s
+                self.state["signalled"].append(mark)
+                # A "review" event, so a vetoed signal is replayed at 16:10 and shows in the review log like any
+                # skipped trade; a taken one fills under the same review_id.
+                self._journal("review", review_id=sid, key=key, target=round(s["entry"] + 2 * (s["entry"] - s["stop"]), 2),
+                              council=None, source="signal", **{k: v for k, v in s.items() if k != "signal_id"})
+                out.append(s)
+        self._save()
+        return out
+
+    def take_signal(self, signal_id, why):
+        """Place a signal: the risk gate sizes it from the signal's stop (0.5% risk), then it fills like any trade."""
+        s = self.state["signals"].pop(signal_id, None)
+        if not s:
+            return {"status": "unknown signal"}
+        if (self.now() - datetime.fromisoformat(s["at"])).total_seconds() > SIGNAL_EXPIRY_MIN * 60:
+            self._journal("expired", review_id=signal_id)
+            self._save()
+            return {"status": "expired", "reason": "a signal is good only until the next 5-minute close"}
+        sym, side, entry, stop = s["symbol"], s["side"], s["entry"], s["stop"]
+        key = self._key(sym)
+        quote = self.ux.quotes([key])[key]
+        packet = self.get_facts(sym, quote=quote)
+        gate_target = round(entry + 2 * (entry - stop), 2)  # the gate prices costs and reward on a 2R exit
+        g = self._gate(sym, side, entry, stop, gate_target, quote, stale=packet["time"] is None)
+        if not g.allowed:
+            self._journal("blocked_by_risk_gate", signal_id=signal_id, symbol=sym, side=side, setup=s["setup"],
+                          reason=g.reason)
+            self._save()
+            return {"status": "blocked", "reason": g.reason}
+        rid = signal_id
+        self.state["reviews"][rid] = dict(symbol=sym, side=side, setup=s["setup"], entry=entry, stop=stop,
+                                          target=gate_target, key=key, sector=self._sector(sym), qty=g.qty,
+                                          risk_rs=g.risk_rs, rr=g.rr, at=self.now().isoformat(timespec="seconds"),
+                                          facts=packet, pros=f"{s['entry_rule']} signal; watchlist: {s['watch_reason']}",
+                                          cons="", agent_yes_pct=None, invalid_if=f"exit rule {s['exit_rule']}",
+                                          council=None, timeline={"reviewed_at": self.now().isoformat(timespec="seconds")})
+        out = self.place_trade(rid, why)
+        if out.get("status") == "placed":
+            p = self.state["positions"][sym]
+            p.update({k: v for k, v in exits.new_position_fields(side, p["fill_price"], stop, s["exit_rule"]).items()
+                      if k != "side"}, entry_rule=s["entry_rule"], signal_id=signal_id)
+            self.state["traded"].append(sym)
+            self._journal("exit_plan", symbol=sym, signal_id=signal_id, exit_rule=s["exit_rule"], target=p["target"])
+            self._save()
+        return dict(out, exit_rule=s["exit_rule"])
+
+    def veto_signal(self, signal_id, fact):
+        """Pass on a signal. The reason must name a fact from the tools (news, a filing, a level, the tape)."""
+        fact = (fact or "").strip()
+        if len(fact) < 8:
+            return {"status": "refused", "reason": "a veto must name the fact behind it"}
+        s = self.state["signals"].pop(signal_id, None)
+        if not s:
+            return {"status": "unknown signal"}
+        self._journal("skipped", review_id=signal_id, symbol=s["symbol"], setup=s["setup"], why=fact[:300], veto=True)
+        self._save()
+        return {"status": "vetoed"}
 
     def _baseline(self):
         """Average volume and turnover of the Nifty 500, from daily candles, built once a day (about 500 calls)."""
@@ -420,9 +581,25 @@ class Engine:
         minute = now.strftime("%Y-%m-%dT%H:%M")
         for sym, p in list(self.state["positions"].items()):
             done = p.get("checked_until") or p["opened_at"][:16]  # the fill's own minute is never counted
-            for c in self.ux.intraday_candles(p.get("key") or self._key(sym), 1):
+            candles = self.ux.intraday_candles(p.get("key") or self._key(sym), 1)
+            vwap = {}
+            if p.get("exit_rule") == "X7" and candles:
+                ctx = si.build_context(sym, p.get("key"), [c for c in candles if c["ts"][:16] < minute], [])
+                vwap = {e[11:16]: v for e, v in zip(ctx.end, ctx.vwap)}
+            for c in candles:
                 ts = c["ts"][:16]
                 if ts <= done:
+                    continue
+                if p.get("exit_rule") and ts < minute:  # code runs the setup's exit rule on finished minutes
+                    if p.get("exit_next"):
+                        self.exit_position(sym, why=f"exit rule {p['exit_rule']}: {p['exit_next']}",
+                                           reason=p["exit_next"], price=c["open"])
+                        break
+                    out = exits.step(p, c, vwap.get(exits.bar_end(c) or ""))
+                    if out:
+                        self.exit_position(sym, why=f"exit rule {p['exit_rule']}: {out[1]}", reason=out[1], price=out[2])
+                        break
+                    p["checked_until"] = ts
                     continue
                 if p["side"] == "BUY" and c["low"] <= p["stop"]:
                     self.exit_position(sym, why="stop hit", reason="stop", price=min(p["stop"], c["open"]))
@@ -483,7 +660,7 @@ class Engine:
         elif kind == "info":
             r = self.state["reviews"].get(rest)
             if r:
-                members = r["council"]["members"]
+                members = (r.get("council") or {}).get("members") or {}
                 self.tg.send("\n".join([f"ℹ️ {r['symbol']} {r['setup']}", f"➕ {r['pros']}", f"➖ {r['cons']}",
                                         f"Exit early if: {r['invalid_if']}"] +
                                        [f"{n}: {m.get('yes_pct', '-')} {m.get('why', m.get('error', ''))}"

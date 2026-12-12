@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from core import costs, journal, storage, upstox
 from shadows import intraday as si
 from shadows import sim
-from trader import messages, telegram, universe
+from trader import exits, messages, telegram, universe
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -21,6 +21,17 @@ MIN_TURNOVER_CR, MIN_PRICE = 50.0, 50.0
 
 
 AI_SPLITS = {"A01": "X1", "A02": "X3"}
+CHOICE_DAYS = 40  # about two months of shadow days for the weekly exit choice
+
+
+def weekly_exit_choice(store, day):
+    """Each Friday after the shadows: which live exit (X3, X4, X5, X7) each core setup uses next week, from the last
+    CHOICE_DAYS shadow days (best average R with 30+ trades, else X4). The live engine reads it at start_day."""
+    keys = sorted(k for k in store.list("shadows/intraday/") if k.endswith(".json"))[-CHOICE_DAYS:]
+    days = [storage.get_json(k, store=store) or {} for k in keys]
+    out = {"as_of": day, "days": len(days), "choice": exits.choose(days)}
+    storage.put_json(exits.CHOICE_KEY, out, store=store)
+    return out
 
 
 def market_closed(now, ux):
@@ -178,6 +189,9 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
                      f"worst {worst[0]} {messages.inr(worst[1]['net_rs'], sign=True)} (one day says little)")
     if skipped:
         lines += ["Skipped reviews:"] + [outcome_line(o) for o in skipped]
+    if day.weekday() == 4:  # Friday: next week's exit for each setup of the live pool
+        choice = weekly_exit_choice(store, day.isoformat())["choice"]
+        lines.append("Next week's exits: " + " · ".join(f"{e} {x}" for e, x in choice.items()))
     tg.send("\n".join(lines))
     return {"trades": total, "variants": len(results), "universe": len(liquid)}
 

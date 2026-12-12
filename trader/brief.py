@@ -172,7 +172,8 @@ def run(now=None, store=None, ux=upstox, tg=telegram, fetch=nse.fetch, get=http.
                      + (f" · Sensex {sensex['last_price']:,.0f} ({_pct(move(sensex))})" if sensex else ""))
     if vix:
         word, rng = vix_level(vix["last_price"])
-        saved["vix"] = {"value": vix["last_price"], "level": word, "risk_pct": risk.risk_pct_for_vix(vix["last_price"])}
+        saved["vix"] = {"value": vix["last_price"], "level": word, "risk_pct": risk.risk_pct_for_vix(vix["last_price"]) if risk.POOLS["intraday"]["vix_scaled"]
+                        else risk.POOLS["intraday"]["risk_pct"]}
         lines.append(f"India VIX {vix['last_price']:.2f}, {word} ({rng}) · the code's risk today: "
                      f"{saved['vix']['risk_pct']:g}% a trade")
     flows = _flows(ux)
