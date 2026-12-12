@@ -54,23 +54,25 @@ class SizingTest(unittest.TestCase):
         self.assertEqual([risk.risk_pct_for_vix(v) for v in (15, 20, 29.9, 30, None)], [1.0, 0.75, 0.75, 0.5, 0.75])
 
     def test_quantity_comes_from_the_ais_stop(self):
-        ok = gate(fresh())  # 1% of ₹40,000 = ₹400 risk; ₹5 a share -> 80 shares
+        ok = gate(fresh())  # 0.5% of ₹40,000 = ₹200 risk; ₹5 a share -> 40 shares
         self.assertTrue(ok.allowed, ok.reason)
-        self.assertEqual((ok.qty, ok.risk_rs), (80, 400.0))
+        self.assertEqual((ok.qty, ok.risk_rs), (40, 200.0))
 
     def test_wider_stop_means_fewer_shares_same_risk(self):
         ok = gate(fresh(), stop=490.0, target=520.0)
-        self.assertEqual((ok.qty, ok.risk_rs), (40, 400.0))
+        self.assertEqual((ok.qty, ok.risk_rs), (20, 200.0))
 
     def test_one_trade_margin_capped_at_30pct_of_balance(self):
-        ok = gate(fresh(), entry=2000.0, stop=1990.0, target=2020.0)
+        s = fresh()
+        s["day_risk_pct"] = 1.0  # at 0.5% the cap only binds on stops too tight for the costs
+        ok = gate(s, entry=2000.0, stop=1990.0, target=2020.0)
         # risk says 40 shares, but 30% of ₹40,000 x 5 leverage / ₹2,000 = 30 shares
         self.assertEqual(ok.qty, 30)
 
     def test_weekly_brake_halves_size(self):
         s = fresh()
         s["week"]["brake"] = True
-        self.assertEqual(gate(s).qty, 40)
+        self.assertEqual(gate(s).qty, 20)
 
 
 class GateTest(unittest.TestCase):
@@ -122,11 +124,11 @@ class GateTest(unittest.TestCase):
         self.assertBlocked(gate(s, sector="Banks"), "already holding")
 
     def test_daily_loss_limit_counts_open_risk(self):
-        s = fresh()  # 4R = ₹1,600
-        s["realized_today"] = -1400.0
-        ok = gate(s)  # ₹200 room left -> 40 shares at ₹5
-        self.assertEqual(ok.qty, 40)
-        s["realized_today"] = -1600.0
+        s = fresh()  # 4R = ₹800
+        s["realized_today"] = -700.0
+        ok = gate(s)  # ₹100 room left -> 20 shares at ₹5
+        self.assertEqual(ok.qty, 20)
+        s["realized_today"] = -800.0
         self.assertBlocked(gate(s), "daily loss limit")
 
     def test_cooloff_after_three_losses(self):
@@ -230,7 +232,7 @@ class LedgerTest(unittest.TestCase):
         s = fresh()
         s["realized_today"], s["trades_today"], s["week"]["realized"] = -500.0, 4, -300.0
         ledger.new_day(s, datetime(2026, 12, 15).date(), vix=22.0)  # Tuesday
-        self.assertEqual((s["realized_today"], s["trades_today"], s["day_risk_pct"]), (0.0, 0, 0.75))
+        self.assertEqual((s["realized_today"], s["trades_today"], s["day_risk_pct"]), (0.0, 0, 0.5))  # flat 0.5% (12 Dec)
         self.assertEqual(s["week"]["realized"], -800.0)
         ledger.new_day(s, datetime(2026, 12, 21).date(), vix=15.0)  # next Monday
         self.assertEqual((s["week"]["realized"], s["week"]["brake"]), (0.0, False))

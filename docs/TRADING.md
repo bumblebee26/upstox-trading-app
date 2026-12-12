@@ -15,8 +15,8 @@ widen one (`RuleBroken` in `trader/risk.py`).
 | Capital | ₹40,000 | ₹60,000 | ₹1,00,000 |
 | Objective | highest net P&L for the day after costs, flat by 15:15 | highest profit per position over its hold | highest profit per position over its hold |
 | Who decides | Claude in the trading session (MCP tools) | Claude (Opus) plan, then the full council | same as swing |
-| When it decides | every 5-minute candle, 09:15–15:15 | every trading day at 15:50, and at once on news about a holding | Saturdays at 10:15, and on weekdays when a holding has results or news |
-| Risk per trade | 1% of the pool, scaled down when India VIX is high | 2% | none set; a −25% floor if the AI's stop is not tighter |
+| When it decides | the list after the pre-open auction (09:13), then each 5-minute candle to 15:15 | every trading day at 15:50, and at once on news about a holding | Saturdays at 10:15, and on weekdays when a holding has results or news |
+| Risk per trade | 0.5% of the pool (from 14 Dec) | 2% | none set; a −25% floor if the AI's stop is not tighter |
 | Most open at once | 5 | 7 | 10 |
 | Largest position | 30% of buying power | 25% | 15% |
 | Leverage, shorts | 5×, yes | 1×, no | 1×, no |
@@ -24,13 +24,34 @@ widen one (`RuleBroken` in `trader/risk.py`).
 | Trades a day | at most 10; at most 2 per sector, 1 open per sector | – | – |
 | Loss limits | 4R a day, 8R a week (then sizes halve), a 30-minute cool-off after 3 losses | – | – |
 | Reward to risk | at least 1.5 | – | – |
-| Stop checked | every minute by code | at each close | at each close |
+| Stop checked | every minute by code, with the setup's exit rule | at each close | at each close |
 
 All pools: share price at least ₹50; costs at most 30% of the trade's risk; 0.05% slippage. Quantity comes from
 the AI's own stop, so every trade risks the same rupees. A refusal by the gate is final; the AI may not retry
 with a different stop just to get past a limit.
 
 ## 2. One intraday trade
+
+**From Mon 14 Dec (owner, 12 Dec): the list, code's signals and the shadows' exits.**
+1. **List.** `build_list` waits for NSE's pre-open auction to finish (order entry closes at random between 09:08
+   and 09:10; matching ends 09:12), then ranks every NSE stock by the gap, pre-open volume and overnight news.
+   Rebuilt after the 09:30 candle, at 10:30 and at 12:30, adding relative volume, the move from the open, the
+   side of VWAP (Upstox's average price) and strength against the sector index. Loss-making companies (P/E at or
+   below 0) are dropped. Up to 20 rows with code's reasons (`trader/screen.py`, `Engine.build_list`).
+2. **Watchlist.** Claude picks from the list with `set_watchlist`, one reason a stock (news, filings, the open).
+3. **Signals.** After each 5-minute close `scan_setups` runs the shadows' four core entries on the watchlist's
+   finished bar, with the same code: E02 opening range breakout (15 minutes), E04 VWAP reclaim or loss, E05
+   previous day high or low break, E09 first pullback. One trade per stock a day.
+4. **Take or veto.** `take_signal` goes through the risk gate (sized from the signal's stop at 0.5% risk, costs
+   priced on a 2R exit) and fills like any trade. `veto_signal` needs a named fact. Each signal is journaled as a
+   review, so a vetoed one is replayed at 16:10 and shows in the review log.
+5. **Exit.** Code runs the setup's exit rule every minute (`trader/exits.py`, the same as the shadows'): X3
+   trailing stop, X4 breakeven at +1R then target 2R, X5 out after 60 minutes, X7 out on a 5-minute close through
+   VWAP. Each Friday the shadow job picks, per setup, the rule with the best average R over about 40 shadow days
+   among those with 30+ trades (X4 until then) and writes `shadows/exit_choice.json`. Claude may tighten a stop
+   or exit early; never widen.
+
+The steps below describe the council flow used until 11 Dec; `review_trade` and `place_trade` remain for replays.
 
 1. **Screen.** `screen` once per 5-minute candle; the AI picks at most three names (`trader/screen.py`).
 2. **Facts.** `get_facts` builds a packet: candles at 1, 5 and 15 minutes and daily, every indicator and pattern

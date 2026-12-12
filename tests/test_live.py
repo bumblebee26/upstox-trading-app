@@ -46,7 +46,8 @@ class BuildTest(unittest.TestCase):
         events = [REVIEW, {"event": "fill", "review_id": "TCS-101500", "symbol": "TCS", "side": "BUY", "qty": 10,
                            "price": 3501.0, "at": "2026-12-02T10:16:00+05:30", "written_at": "2026-12-02T10:16:00"}]
         state = {"balance": 40250.0, "positions": {"TCS": {"qty": 10, "fill_price": 3501.0, "side": "BUY", "stop": 3480.0,
-                                                           "target": 3540.0, "opened_at": "2026-12-02T10:16:00+05:30"}}}
+                                                           "target": 3540.0, "opened_at": "2026-12-02T10:16:00+05:30",
+                                                           "setup": "VWAP reclaim", "exit_rule": "X4"}}}
         prev = {"day": "2026-12-02", "forecasts": [{"ref": "OLD-1", "step": 1}], "done": ["OLD-1"]}
         new = [{"ref": "TCS-101500", "step": 1}]
         out = live.build(NOW, events, state, {"nifty50": 26100.5, "TCS": 3520.0}, prev, new)
@@ -54,6 +55,10 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(out["indices"], {"nifty50": 26100.5})
         self.assertEqual(out["intraday"]["balance"], 40250.0)
         self.assertEqual(out["intraday"]["positions"][0]["now"], 3520.0)
+        self.assertEqual(out["intraday"]["positions"][0]["exit_rule"], "X4")
+        self.assertEqual(live.build(NOW, [], {"watchlist": {"TCS": {"reason": "order win", "why": ["news"], "at": "09:13"}}},
+                                    {}, None, [])["intraday"]["watchlist"],
+                         [{"symbol": "TCS", "reason": "order win", "why": ["news"], "at": "09:13"}])
         self.assertEqual([e["event"] for e in out["events"]], ["review", "fill"])
         self.assertEqual(out["events"][1]["at_ist"], "2026-12-02T10:16:00+05:30")
         self.assertEqual(out["done"], ["OLD-1", "TCS-101500"])

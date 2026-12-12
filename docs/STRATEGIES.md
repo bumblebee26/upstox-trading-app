@@ -66,8 +66,12 @@ Status: **built** = in code; **PR n** = planned in that pull request.
 | X5 | Time stop: out after 60 minutes if the target isn't hit |
 | X6 | Stop only, held to 15:15 |
 | X7 | Out on the first 5-minute close back through VWAP |
+| X8 | The stop counts only on a 5-minute close past it (out at the next open); a hard stop 1.5x as far away guards every minute, and the size comes from the hard stop so the most a trade can lose stays 1R; target 2x the first stop distance |
+| X9 | Target 2R; out early at the next open after two 5-minute closes in a row past the entry, the second worse than the first |
 
-Exit variants X2-X7 run on the four core entries E02, E04, E05, E09 (24 variants).
+Exit variants X2-X9 run on the four core entries E02, E04, E05, E09 (32 variants). X8 and X9 (added 12 Dec) test
+the owner's "smart exit" idea: hold through a wick past the stop, or leave early on weakness. They go live only
+after the pass bar.
 
 ### 1c. Regime overlays (on E02, E04, E05, E09; 12 variants)
 | ID | Only trade when |
@@ -76,7 +80,7 @@ Exit variants X2-X7 run on the four core entries E02, E04, E05, E09 (24 variants
 | O2 | Longs: Nifty 50 above its 200-day average; shorts: below |
 | O3 | Nifty 50 since the open is moving the same way as the trade |
 
-**Intraday total: 30 + 24 + 12 = 66 variants.**
+**Intraday total: 30 + 32 + 12 = 74 variants.**
 
 ## 2. Swing (built in PR 8; S12, S13 and S24 in PR 9d; not yet S19, S23, S25)
 Common: pool ₹60,000; at most 7 holdings at 25%; buy at the next open, stop checked on closes; Upstox delivery

@@ -1,6 +1,6 @@
 ---
 name: intraday-playbook
-description: How the paper trader's AI trades NSE intraday (dummy money) - objective, cycle, setups, candle and chart reading, volume, news reactions, stops and exits. Use in the trading session and when reviewing why the AI took or skipped a trade.
+description: How the paper trader's AI trades NSE intraday (dummy money) - the opening list, the watchlist, taking or vetoing code's setup signals, exit rules, candle and chart reading, volume and news. Use in the trading session and when reviewing why the AI took or skipped a trade.
 ---
 
 # Intraday playbook (paper trading, dummy money; never investment advice)
@@ -9,56 +9,48 @@ description: How the paper trader's AI trades NSE intraday (dummy money) - objec
 The highest **net** P&L for the day after Upstox charges and slippage, flat by 15:15. A day with no trade is
 fine; a forced trade is not. Protect the day first: one good trade beats five average ones.
 
+## How the day works (from Mon 14 Dec)
+Code finds the setups and runs the exits; you choose the stocks and are the last check on each signal.
+1. **The list.** `build_list` waits for NSE's pre-open auction (order entry closes at random between 09:08 and
+   09:10, matching ends 09:12) and ranks every NSE stock by the gap, pre-open volume and overnight news; later
+   lists add relative volume, the move from the open, the side of VWAP and strength against the sector.
+   Loss-making companies are dropped. Rebuild after the 09:30 candle, at 10:30 and at 12:30.
+2. **The watchlist.** `set_watchlist` with up to 20 of the list and one line each: why this stock today (the news
+   or filing, a gap that held, results, a sector move), and anything in the fundamentals that matters. Read
+   `company_news` and `get_facts` for the ones you are unsure of. Fewer, clearer names beat a full list.
+3. **The signals.** After every 5-minute close, `scan_setups` runs the four core setups on the watchlist's
+   finished bar: opening range breakout (15 minutes), VWAP reclaim or loss, previous day high or low break, first
+   pullback in a trend. Each signal has its stop (at the setup's level) and its exit rule.
+4. **Take or veto.** Take a signal with `take_signal` unless a **named fact** breaks it: news against it, results
+   or a board meeting due today, a level right overhead, the market or sector turning hard against it, a spread or
+   circuit problem. Say the fact in `veto_signal`. "Not sure" or "the council might not like it" is not a fact:
+   the shadows found these setups, and the replay counts every veto against what the trade would have done.
+5. **Exits.** Code runs the rule the shadows chose for each setup (each Friday, from about two months of shadow
+   trades; X4 when no rule has 30 trades yet): X3 trail 1R behind the best price from +1R; X4 stop to breakeven at
+   +1R, target 2R; X5 out after 60 minutes unless the target is hit; X7 out on a 5-minute close back through
+   VWAP. You may tighten a stop (`adjust_stop`) or leave early (`exit_position`) on clear weakness: a close back
+   inside the breakout's range, a big candle against the trade on high volume, news. Never widen a stop.
+
 ## What code already does (don't fight it)
-- Quantity comes from your stop so every trade risks the same rupees (1% of the pool, less when India VIX is high).
+- Quantity comes from the stop so every trade risks the same rupees: 0.5% of the pool.
 - The risk gate refuses trades outside its limits (window 09:30-14:30, 5 open, 10 a day, sector caps, 4R daily
-  loss limit, cool-off after 3 losses, R:R at least 1.5, costs at most 30% of the risk). A refusal is final.
-- Stops are fired by code every minute; you may tighten or trail, never widen. 15:15 square-off is automatic.
+  loss limit, cool-off after 3 losses, costs at most 30% of the risk). A refusal is final.
+- One trade per stock a day. Stops and exit rules run every minute; 15:15 square-off is automatic.
 
-## Stops, targets and costs
-Costs (Upstox charges, 0.05% slippage each way and half the spread) are about 0.25% of the position for a round
-trip. Risk is fixed, so a tight stop buys more shares and the costs eat more of the trade: a 0.5% stop loses
-about 43% of the risk to costs and needs a win rate near 57%; a 1.5% stop with a 2R target loses about 19% and
-needs about 40%. So:
-- Put the stop at a **real level** (below the range, the pullback low, VWAP's test), never just under the last
-  candle. `get_facts` gives `costs.min_stop_pct`: the tightest stop that keeps costs at most 20% of the risk.
-  If the real level is tighter than that, pass ("costs too high for the room").
-- Aim the target at **2R or more**, at a level price can reach today (the day's range, ATR, the next level). A
-  setup that only has room for 1.5R is a pass.
-- These trades are rarer: strong trends, clean breakouts on high volume, big news reactions. Fewer, bigger moves.
+## Why the stop loss stays (owner's question, 12 Dec)
+Skipping a stop because a rise is "expected" breaks the 0.5% sizing and the daily loss limit, and holding losers
+while hoping is the most common way traders lose. The shadows test the idea safely instead: X8 counts the stop
+only on a 5-minute close (with a hard stop 1.5x away, sized so the loss is still 1R) and X9 leaves early on
+weakness. Either goes live only if it passes the pass bar.
 
-## Each 5-minute cycle
-1. `screen` once. Pick at most 3 names worth a look; call `get_facts` on them (more only for a clear reason).
-2. A trade needs **three things lined up**: a setup on the 5-minute chart, the 15-minute and daily context not
-   against it, and the market (Nifty, sector) not against it. Two of three is a pass, not a trade.
-   For every name you read and don't take to `review_trade`, call `note_pass` with the reason in one line.
-3. `review_trade` with your honest pros, cons, YES % (your chance the target is hit before the stop or 15:15)
-   and the condition that would prove you wrong (`invalid_if`). Set the target at a level price can reach
-   today, not far out: a farther target doesn't lower the bar (it counts at most 2.5R).
-4. Read the council against the trade's own bar, **not against 50%**. `break_even_pct` is the win rate this trade
-   needs to pay off after costs (about 33–52%, from its reward:risk and costs); `take_from_pct` is 5 points
-   above it. Take the trade when the council's YES % is at least `take_from_pct`, unless a member names a fact
-   that breaks the setup itself (news against it, a level right overhead, the market turning). The skeptic is
-   built to find objections, so an objection alone is not a veto: it is already in the council's YES %. If the
-   council's YES % is missing (no member answered), skip. Then `place_trade` or `skip_trade` with one line why.
-5. Manage open trades from their facts: trail behind structure, exit when `invalid_if` happens, take the gain
-   when momentum fades at a level. Then `wait_for_next_candle`.
+## The setups behind the signals
+- **Opening range breakout**: a close beyond the first 15 minutes' range with rising volume. Stop inside the range.
+- **VWAP reclaim / loss**: a close back over (under) VWAP after a test, volume rising. Stop beyond the test.
+- **Previous day high / low break**: the first clean close beyond it. Stop at the bar's low (high).
+- **First pullback**: a trend above a rising EMA 20 pulls back to EMA 9 or VWAP and closes strong. Stop at the bar.
 
-## Setups (5-minute chart, confirmed by the close, never mid-candle)
-- **Opening range breakout** (5/15/30 min): close beyond the range with relative volume ≥ 1.5. Stop inside the range.
-- **VWAP reclaim / loss**: close back over (under) VWAP after a test, volume rising. Stop beyond the test's extreme.
-- **Previous day high / low break**: the first clean close beyond it; avoid if price already ran 2+ ATR.
-- **Gap and go / gap fade**: a gap holding its first 15-minute range (go) or failing it with volume (fade).
-- **First pullback in a trend**: price above a rising EMA 20 with ADX > 20, pulls back to EMA 9/20 or VWAP and
-  prints a bullish candle (mirror for shorts).
-- **Inside bar / NR7 breakout**: compression, then a close beyond it in the trend's direction.
-- **Level reactions**: pivots, Camarilla H3/L3 (fade) and H4/L4 (break), value-area high/low and point of
-  control, round numbers, 52-week high/low. A level is stronger when several line up.
-- **Mean reversion**: RSI(2) under 5 or over 95 at a level, with the daily trend in your favour. Smaller target.
-
-In `review_trade`, `setup` must be exactly one of these names; put the details (levels, volume, strength) in `pros`:
-Opening range breakout · VWAP reclaim · VWAP loss · Previous day high break · Previous day low break · Gap and go ·
-Gap fade · First pullback · Inside bar breakout · NR7 breakout · Level reaction · Mean reversion
+Signals carry these names: Opening range breakout · VWAP reclaim · VWAP loss · Previous day high break ·
+Previous day low break · First pullback.
 
 ## Reading candles and charts
 - Reversal candles (hammer, shooting star, engulfing, harami, stars, tweezers) matter only **at a level and after
@@ -76,9 +68,9 @@ Results, big orders, mergers, management changes, rating changes, regulatory act
 is late; a stock breaking out on results with rising volume is not. Regulatory or pledge news: shorts only, or skip.
 
 ## Time of day
-09:15-09:30 watch only (the gate blocks entries). 09:30-11:00 the best breakouts. 11:30-13:30 lunch lull:
+09:13 list, 09:15-09:30 watch only (the gate blocks entries). 09:30-11:00 the best breakouts. 11:30-13:30 lunch lull:
 fewer, smaller ideas. After 14:30 no new entries; manage and take profits into 15:15.
 
 ## Never
-Average down; widen a stop; trade on stale data; invent facts not in the packet or news; re-propose the same
-setup on the same stock within 30 minutes; trade to "win back" a loss.
+Average down; widen a stop; trade on stale data; invent facts not in the packet or news; veto without a fact;
+trade to "win back" a loss.

@@ -5,6 +5,9 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 12 Dec | New intraday rules from Mon 14 Dec, outside a review (owner: "start with all the changes in a go"). The list is built after NSE's pre-open auction (09:13; order entry closes at random 9:08–9:10, matching to 9:12) and again at 09:30, 10:30 and 12:30, by gap, pre-open volume, overnight news, relative volume, the move from the open, VWAP side and strength against the sector; loss-making companies dropped. Claude picks a watchlist with reasons; code scans the shadows' four core setups (E02, E04, E05, E09) on every 5-minute close; Claude takes a signal or vetoes it naming a fact (no council). Risk 0.5% a trade, flat (not VIX-scaled). Exits per setup from the shadows each Friday (X3, X4, X5 or X7 with 30+ trades; X4 until then), run by code every minute | `trader/engine.py`, `trader/screen.py`, `trader/exits.py`, `trader/risk.py`, `shadows/run.py`, the playbook, `prompts/session.md` |
+| 12 Dec | The stop loss stays (owner asked whether the AI may skip it when a rise is expected; argued against: it breaks the 0.5% sizing and loss limits, and is the disposition effect). Tested instead as shadows X8 (stop on a 5-minute close, hard stop 1.5x, sized from the hard stop) and X9 (early exit on weakness); live only after the pass bar | `shadows/sim.py`, `docs/STRATEGIES.md` |
+| 12 Dec | Real pools reset (intraday, swing, long-term) to fresh ledgers; shadows kept. Archived under `archive/2026-12-12/` | `scripts/fresh_start.py --real-only` |
 | 11 Dec | The minute-history backfill starts only on the 1st–3rd of each month (it adds a month once it has ended; hourly no-change checks took about 18 minutes each) | `infra/aws/kicker.tf` |
 | 10 Dec | After 4 days with no trades (bars of 51–58% from tight stops): stops at real levels, targets of 2R or more, costs at most 20% of the risk (playbook; get_facts shows the tightest such stop); every review and what it led to is logged (`gold.review_log`, Scorecard "Reviewed trades", the 16:10 run log) for the weekend review | the playbook, `trader/risk.py` (`min_stop_pct`), `trader/engine.py`, `shadows/run.py`, `pipeline/trading/gold.py` |
 | 8 Dec | Swing and long-term show their value with holdings at the day's close, not only closed trades, so the real pool compares with the shadows like for like | `trader/pools.py`, `lakehouse/sync.py`, `silver.pool_days`, `app/index.html` |
@@ -42,4 +45,6 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 **Open for the mid-Dec review:** a 0.75% stop floor or dropping the tight-stop shadow families; VIX-sized
 shadows; the engine's remaining zone-less times; the backtest's findings (no intraday rule holds up);
 whether the 0.3% entry tolerance should be a share of the risk instead, and whether the cost check should count the
-wait for the next candle (from "Cost of entering late").
+wait for the next candle (from "Cost of entering late"). Cleanup candidates after the 12 Dec rules: the quick
+council (`trader/council.py`), `review_trade` (kept for `scripts/replay.py`), `Engine.screen`, the council cards on
+the Scorecard, the one-off Fresh start workflow and script.

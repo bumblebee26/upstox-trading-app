@@ -63,3 +63,27 @@ class RankTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpeningListTest(unittest.TestCase):
+    """The opening list (12 Dec): before 09:15 the book can be empty, so the spread waits for the gate; after the
+    open, moving with VWAP and beating the sector index count."""
+
+    def test_pre_open_ignores_an_empty_book(self):
+        q = dict(quote(), depth={"buy": [], "sell": []})
+        rows = screen.shortlist({"AAA": q}, {"AAA": BASE}, {"AAA"}, set(), datetime(2026, 12, 14, 9, 13), preopen=True)
+        self.assertEqual([r["symbol"] for r in rows], ["AAA"])
+
+    def test_vwap_side_and_sector_strength_add_to_the_score(self):
+        up = quote(price=510.0, open_=500.0)
+        with_vwap = dict(up, average_price=505.0)      # rising and above VWAP
+        against = dict(up, average_price=512.0)        # rising but below VWAP
+        rows = screen.shortlist({"AAA": with_vwap, "BBB": against}, {"AAA": BASE, "BBB": BASE}, {"AAA", "BBB"},
+                                set(), AT_1015, sector_move={"AAA": 0.5, "BBB": 0.5})
+        a, b = rows
+        self.assertEqual(a["symbol"], "AAA")
+        self.assertEqual(a["score"] - b["score"], 1)
+        self.assertIn("with VWAP", a["why"])
+        self.assertIn("beats its sector", a["why"])
+        weak = screen.shortlist({"AAA": with_vwap}, {"AAA": BASE}, {"AAA"}, set(), AT_1015, sector_move={"AAA": 3.0})
+        self.assertNotIn("beats its sector", weak[0]["why"])

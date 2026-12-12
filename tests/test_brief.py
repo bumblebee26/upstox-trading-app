@@ -76,7 +76,7 @@ class BriefTest(unittest.TestCase):
         self.assertEqual(out["results_today"], 6)
         self.assertTrue(text.startswith("🌅 Fri 27 Nov\nContext only, not advice."))
         self.assertIn("Nifty 24,500 (-0.30% on 26 Nov) · Sensex 80,000 (+0.10%)", text)
-        self.assertIn("India VIX 13.25, calm (under 15) · the code's risk today: 1% a trade", text)
+        self.assertIn("India VIX 13.25, calm (under 15) · the code's risk today: 0.5% a trade", text)
         self.assertIn("FII -₹1,234 cr · DII +₹2,235 cr (26 Nov)", text)
         self.assertIn("S&P 500 +0.42% (26 Nov) · Nasdaq 100 +0.88% (26 Nov) · Nikkei 225 -0.31% (27 Nov)", text)
         self.assertIn("USD/INR ₹89.65 · Gold 999 ₹12,630/g (IBJA, 27 Nov)", text)
@@ -92,7 +92,7 @@ class BriefTest(unittest.TestCase):
         saved = storage.get_json("brief/2026-11-27.json", store=self.store)
         self.assertEqual(saved["text"], text)
         self.assertEqual([w["symbol"] for w in saved["watch"]][:3], ["TCS", "INFY", "ABC"])
-        self.assertEqual(saved["vix"], {"value": 13.25, "level": "calm", "risk_pct": 1.0})
+        self.assertEqual(saved["vix"], {"value": 13.25, "level": "calm", "risk_pct": 0.5})
 
     def test_a_failing_section_leaves_the_rest(self):
         class Broken(FakeUx):

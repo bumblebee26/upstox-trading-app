@@ -6,6 +6,8 @@ locals {
     fileset(local.repo_root, "core/*.py"),
     [for f in fileset(local.repo_root, "trader/*.py") : f if f != "trader/server.py"],
     fileset(local.repo_root, "lambdas/*.py"),
+    # the engine's setup scan and exit rules use these (from 14 Dec)
+    ["shadows/__init__.py", "shadows/intraday.py", "shadows/sim.py"],
   )
   # name => [schedule in India time, timeout in seconds, what it does]
   ops = {

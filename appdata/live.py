@@ -68,17 +68,20 @@ def build(now, events, state, prices, previous, new_rows, feed=None):
     prev = previous if previous and previous.get("day") == day else {}
     forecasts = (prev.get("forecasts") or []) + new_rows
     held = [{"symbol": s, "qty": p.get("qty"), "avg": p.get("fill_price"), "now": prices.get(s), "side": p.get("side"),
-             "stop": p.get("stop"), "target": p.get("target"), "since": (p.get("opened_at") or "")[:10]}
+             "stop": p.get("stop"), "target": p.get("target"), "since": (p.get("opened_at") or "")[:10],
+             "setup": p.get("setup"), "exit_rule": p.get("exit_rule")}
             for s, p in sorted((state.get("positions") or {}).items())]
     shown = [{"trade_date": day, "pool": "intraday", "event": e["event"], "at_ist": e.get("at") or e.get("written_at"),
               "written_at": e.get("written_at"), "symbol": e.get("symbol"), "side": e.get("side"), "qty": e.get("qty"),
               "price": e.get("price"), "net_rs": e.get("net_rs"), "reason": e.get("reason"), "review_id": e.get("review_id"),
               "entry": e.get("entry"), "stop": e.get("stop"), "target": e.get("target"),
-              "decided_at": e.get("decided_at"), "decided_price": e.get("decided_price"), "fill_basis": e.get("fill_basis")}
+              "decided_at": e.get("decided_at"), "decided_price": e.get("decided_price"), "fill_basis": e.get("fill_basis"),
+              "setup": e.get("setup"), "veto": e.get("veto"), "why": e.get("why")}
              for e in events if e.get("event") in SHOWN]
     return {"day": day, "updated_at": now.isoformat(timespec="seconds"), "rehearsal": storage.showing_rehearsal(),
             "indices": {k: prices[k] for k in markets.INDICES if prices.get(k) is not None},
-            "intraday": {"balance": state.get("balance"), "positions": held}, "events": shown, "forecasts": forecasts,
+            "intraday": {"balance": state.get("balance"), "day_start": state.get("day_start_balance"), "positions": held,
+                         "watchlist": [dict(w, symbol=s) for s, w in (state.get("watchlist") or {}).items()]}, "events": shown, "forecasts": forecasts,
             "feed": prev.get("feed") or [] if feed is None else feed,
             "done": sorted(set(prev.get("done") or []) | {r["ref"] for r in new_rows})}
 

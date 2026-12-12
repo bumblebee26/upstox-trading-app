@@ -57,11 +57,41 @@ def wait_for_open() -> dict:
 
 
 @mcp.tool()
-def screen(top: int = 20) -> list:
-    """Every NSE stock through the guardrails (₹50+, liquid, tight spread, room to the circuit limits),
-    ranked by unusual volume, move from the open, gap and fresh news. Nifty 500 stocks plus any other stock
-    with news or a 3%+ move. Returns up to `top` rows with the reasons. Call once per cycle."""
-    return _safe(_e().screen, top=top)
+def build_list() -> list:
+    """Today's opening list (up to 20). Before 09:13 it waits for the pre-open auction to finish, then ranks by the
+    gap, pre-open volume and overnight news; from 09:15 also by relative volume, the move from the open, the side of
+    VWAP and strength against the sector index. Loss-making companies (P/E at or below 0) are dropped.
+    Call at the start, after the 09:30 candle, at 10:30 and at 12:30; then set_watchlist."""
+    return _safe(_e().build_list)
+
+
+@mcp.tool()
+def set_watchlist(picks: dict) -> dict:
+    """Choose the stocks to trade from the latest build_list: {"SYMBOL": "one-line reason (news, fundamentals,
+    the open)"}, 1-20 of them. Replaces the previous watchlist."""
+    return _safe(_e().set_watchlist, picks)
+
+
+@mcp.tool()
+def scan_setups() -> list:
+    """After each 5-minute close: the core setups (opening range breakout, VWAP reclaim or loss, previous day high
+    or low break, first pullback) on the watchlist's finished bar. Each signal has its stop and the exit rule code
+    will run. Take or veto every signal before the next close."""
+    return _safe(_e().scan_setups)
+
+
+@mcp.tool()
+def take_signal(signal_id: str, why: str) -> dict:
+    """Place a signal. The risk gate sizes it from the signal's stop (0.5% of the pool at risk) and checks every
+    limit; it fills at the next 1-minute open. Code then runs the exit rule."""
+    return _safe(_e().take_signal, signal_id, why)
+
+
+@mcp.tool()
+def veto_signal(signal_id: str, fact: str) -> dict:
+    """Pass on a signal. Name the fact from get_facts or company_news that makes it a bad trade (for example
+    "results at 14:00 today" or "stopped at yesterday's high twice since 10:00")."""
+    return _safe(_e().veto_signal, signal_id, fact)
 
 
 @mcp.tool()
@@ -91,58 +121,21 @@ def account_status() -> dict:
 
 
 @mcp.tool()
-def review_trade(symbol: str, side: str, setup: str, entry: float, stop: float, target: float, pros: str,
-                 cons: str, agent_yes_pct: int, invalid_if: str) -> dict:
-    """Check a trade idea: the risk gate (size from your stop, every limit) and then the quick council
-    (skeptic, tape reader, base rate; they see the facts, not your reasons). Returns review_id, qty, risk
-    and the council's view, or the reason it is blocked. Also break_even_pct (the win rate this trade needs after
-    costs) and take_from_pct (5 points above it): compare the council's yes_pct with take_from_pct, not with 50.
-    Then decide with place_trade or skip_trade.
-    setup: exactly one of the playbook's setup names (engine.SETUPS); details go in pros."""
-    name = engine.setup_name(setup)
-    if name is None:
-        return {"allowed": False, "reason": "setup must be one of: " + ", ".join(engine.SETUPS)}
-    return _safe(_e().review_trade, symbol.upper(), side, name, entry, stop, target, pros, cons, agent_yes_pct,
-                 invalid_if)
-
-
-@mcp.tool()
-def place_trade(review_id: str, why: str) -> dict:
-    """Place a reviewed trade. It fills at the next 1-minute bar's open (up to two minutes away) plus half the bid/ask
-    spread and slippage, only if that open is still within 0.3% of your entry and the stop isn't hit.
-    In human mode it first waits up to 3 minutes for the owner's YES."""
-    return _safe(_e().place_trade, review_id, why)
-
-
-@mcp.tool()
-def skip_trade(review_id: str, why: str) -> dict:
-    """Decide not to place a reviewed trade, and say why (recorded for the replay)."""
-    return _safe(_e().skip_trade, review_id, why)
-
-
-@mcp.tool()
-def note_pass(symbol: str, reason: str) -> dict:
-    """Record a stock you studied (facts read) and chose not to propose, with the reason in a short line. Call it
-    for every such stock: the owner reviews passes, and the time you spent on it is logged."""
-    return _safe(_e().note_pass, symbol.upper(), reason)
-
-
-@mcp.tool()
 def adjust_stop(symbol: str, new_stop: float, why: str) -> dict:
-    """Tighten or trail an open position's stop. Widening is refused by code."""
+    """Tighten or trail an open position's stop (on top of its exit rule). Widening is refused by code."""
     return _safe(_e().adjust_stop, symbol.upper(), new_stop, why)
 
 
 @mcp.tool()
 def exit_position(symbol: str, why: str) -> dict:
-    """Close an open position at the live price now."""
+    """Close an open position at the live price now (an early exit on weakness: say what you saw)."""
     return _safe(_e().exit_position, symbol.upper(), why)
 
 
 @mcp.tool()
 def wait_for_next_candle() -> dict:
-    """Wait until 3 s after the next 5-minute candle closes. Meanwhile code checks stops every minute,
-    squares off at 15:15 and answers the owner on Telegram. Returns the account. One per cycle."""
+    """Wait until 3 s after the next 5-minute candle closes. Meanwhile code runs each position's exit rule every
+    minute, squares off at 15:15 and answers the owner on Telegram. Returns the account. One per cycle."""
     return _safe(_e().wait_for_next_candle)
 
 
