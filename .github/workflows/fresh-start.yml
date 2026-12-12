@@ -14,6 +14,11 @@ on:
         type: choice
         options: [list, "yes"]
         default: list
+      scope:
+        description: all = every pool and shadow (6 Dec); real = only the real pools, shadows kept (12 Dec)
+        type: choice
+        options: [real, all]
+        default: real
 
 permissions:
   contents: read
@@ -37,6 +42,7 @@ jobs:
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
       DAY: ${{ inputs.day }}
       CONFIRM: ${{ inputs.confirm }}
+      SCOPE: ${{ inputs.scope }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -50,4 +56,5 @@ jobs:
       - name: Fresh start
         run: |
           case "$DAY" in 20[0-9][0-9]-[01][0-9]-[0-3][0-9]) ;; *) echo "day must look like 2026-12-07"; exit 1 ;; esac
-          if [ "$CONFIRM" = "yes" ]; then python scripts/fresh_start.py "$DAY" --yes; else python scripts/fresh_start.py "$DAY"; fi
+          flags=""; [ "$SCOPE" = "real" ] && flags="--real-only"
+          if [ "$CONFIRM" = "yes" ]; then python scripts/fresh_start.py "$DAY" $flags --yes; else python scripts/fresh_start.py "$DAY" $flags; fi

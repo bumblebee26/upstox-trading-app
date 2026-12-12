@@ -1,7 +1,10 @@
-"""One-off: the fresh start before go-live (owner's Plan B, 1 Dec; proposed Mon 7 Dec). Remove at the next review.
+"""One-off: the fresh start before go-live (owner's Plan B, 1 Dec; run 6 Dec), and the real-pools-only reset before
+the new intraday rules (owner, 12 Dec). Remove at the next review.
 
-Usage: python scripts/fresh_start.py DAY          list what it would do, change nothing
-       python scripts/fresh_start.py DAY --yes    do it
+Usage: python scripts/fresh_start.py DAY [--real-only]          list what it would do, change nothing
+       python scripts/fresh_start.py DAY [--real-only] --yes    do it
+--real-only resets only the real pools (journal/, transcripts/, state/, claims/; the journal and pools landing files;
+the forecasts; a full refresh of upx-trading) and keeps every shadow file, the lakehouse manifest and upx-shadows.
 1. State bucket: every key under journal/, transcripts/, state/, shadows/, claims/, rehearsal/ and the lakehouse
    manifest is copied to archive/<DAY>/<key>, read back and compared, then deleted. Each pool and shadow starts
    again from its starting capital on its next run. Kept: feed/, nse/, history/, universe/, baseline/.
@@ -25,10 +28,11 @@ from lakehouse import sync  # noqa: E402
 ARCHIVE = ("journal/", "transcripts/", "state/", "shadows/", "claims/", "rehearsal/", "lakehouse/manifest.json")
 LANDING = ("journal", "pools", "shadow_trades", "shadow_status", "shadow_ledgers")
 REFRESH = ("trading", "shadows")
+REAL_ARCHIVE, REAL_LANDING, REAL_REFRESH = ("journal/", "transcripts/", "state/", "claims/"), ("journal", "pools"), ("trading",)
 
 
-def to_archive(store):
-    return sorted({k for p in ARCHIVE for k in store.list(p)})
+def to_archive(store, real_only=False):
+    return sorted({k for p in (REAL_ARCHIVE if real_only else ARCHIVE) for k in store.list(p)})
 
 
 def archive(store, day, keys):
@@ -42,10 +46,10 @@ def archive(store, day, keys):
     return len(keys)
 
 
-def landing():
+def landing(folders=LANDING):
     """Every file in the landing folders to clear (Databricks Files API, page by page)."""
     files = []
-    for folder in LANDING:
+    for folder in folders:
         token = ""
         while True:
             query = "?" + urllib.parse.urlencode({"page_token": token}) if token else ""
@@ -65,14 +69,15 @@ def clear_landing(files):
 
 
 if __name__ == "__main__":
-    day, yes = sys.argv[1], "--yes" in sys.argv
+    day, yes, real = sys.argv[1], "--yes" in sys.argv, "--real-only" in sys.argv
+    folders, refresh = (REAL_LANDING, REAL_REFRESH) if real else (LANDING, REFRESH)
     store = storage.S3(os.environ["UPX_STATE_BUCKET"])
-    keys, files = to_archive(store), landing()
+    keys, files = to_archive(store, real), landing(folders)
     by = {}
     for k in keys:
         by[k.split("/", 1)[0]] = by.get(k.split("/", 1)[0], 0) + 1
     print(f"state bucket: {len(keys)} keys to archive under archive/{day}/ ({', '.join(f'{p} {n}' for p, n in sorted(by.items()))})")
-    print(f"landing volume: {len(files)} files to delete ({', '.join(LANDING)})")
+    print(f"landing volume: {len(files)} files to delete ({', '.join(folders)})")
     print(f"forecasts: {sql.query(f'SELECT count(*) AS n FROM {forecast.TABLE}')[0]['n']} rows to delete")
     if not yes:
         print("nothing changed (list only); run again with --yes")
@@ -83,7 +88,7 @@ if __name__ == "__main__":
     sql.query(f"DELETE FROM {forecast.TABLE}")
     print("forecasts emptied")
     failed = []
-    for p in REFRESH:
+    for p in refresh:
         state, errors = sync.wait(*sync.start_pipeline(p, full_refresh=True))
         print(f"upx-{p} full refresh: {state}" + (f" {errors}" if errors else ""))
         if state != "COMPLETED":
