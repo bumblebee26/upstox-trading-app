@@ -60,7 +60,7 @@ class RunTest(unittest.TestCase):
                           charges=lambda key, qty, pool, side, price: ux.charges(key) and 8.0)
         saved = storage.get_json("shadows/intraday/2026-12-14.json", store=store)
         self.assertEqual(saved["universe"], ["ABC"])
-        self.assertEqual(len(saved["variants"]), 76)  # 74 rule variants + A01 and A02
+        self.assertEqual(len(saved["variants"]), 80)  # 78 rule variants + A01 and A02
         self.assertGreater(out["trades"], 0)
         e05 = saved["variants"]["E05-X1"]
         self.assertEqual(e05["trades"][0]["symbol"], "ABC")

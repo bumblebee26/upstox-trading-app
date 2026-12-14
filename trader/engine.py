@@ -487,7 +487,7 @@ class Engine:
             plan = exits.new_position_fields(r["side"], fill, r["stop"], r["exit_rule"])
             self.state["positions"][r["symbol"]].update({k: v for k, v in plan.items() if k != "side"})
             msg.update(target=plan["target"], risk_rs=round(plan["first_risk"] * r["qty"], 2),
-                       rr=exits.TARGET_R if plan["target"] else None, exit_note=exits.NAMES[r["exit_rule"]])
+                       rr=exits.TARGET_R.get(r["exit_rule"]), exit_note=exits.NAMES[r["exit_rule"]])
         # The review is used up; keep its reasons for the "Full reasons" button (before 13 Dec it found nothing).
         self.state["reasons"][review_id] = {k: r.get(k) for k in ("symbol", "setup", "pros", "cons", "invalid_if", "council")}
         mid = self.tg.send(messages.proposal(decision=decision, **msg),

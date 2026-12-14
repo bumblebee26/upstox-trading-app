@@ -87,8 +87,9 @@ class EntryTest(unittest.TestCase):
 class VariantTest(unittest.TestCase):
     def test_catalog_size_and_names(self):
         self.assertEqual(len(si.ENTRIES), 30)
-        self.assertEqual(len(si.VARIANTS), 74)
+        self.assertEqual(len(si.VARIANTS), 78)
         self.assertIn("E05-X9", si.VARIANTS)
+        self.assertIn("E02-X10", si.VARIANTS)
         self.assertIn("E09-X7", si.VARIANTS)
         self.assertIn("E04-O2", si.VARIANTS)
 
