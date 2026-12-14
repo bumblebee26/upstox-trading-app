@@ -25,7 +25,7 @@ CHOICE_DAYS = 40  # about two months of shadow days for the weekly exit choice
 
 
 def weekly_exit_choice(store, day):
-    """Each Friday after the shadows: which live exit (X3, X4, X5, X7) each core setup uses next week, from the last
+    """Each Friday after the shadows: which live exit (X3, X4, X5, X7, X10) each core setup uses next week, from the last
     CHOICE_DAYS shadow days (best average R with 30+ trades, else X4). The live engine reads it at start_day."""
     keys = sorted(k for k in store.list("shadows/intraday/") if k.endswith(".json"))[-CHOICE_DAYS:]
     days = [storage.get_json(k, store=store) or {} for k in keys]

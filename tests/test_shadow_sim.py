@@ -164,3 +164,21 @@ class SoftExitTest(unittest.TestCase):
     def test_x9_holds_while_closes_stay_above_the_entry(self):
         candles = [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 100.3)
         self.assertEqual(self.trade(candles, "X9")["exit_reason"], "square_off")
+
+
+class ThreeRTargetTest(unittest.TestCase):
+    """X10: target 3R. A move to 2R (where X4's target sits) does not exit; a move to 3R does."""
+
+    def trade(self, candles):
+        sig = sim.Signal(symbol="ABC", key="K", side="BUY", signal_time="2026-12-14T10:00", stop=99.0)
+        return sim.simulate_trade(sig, candles, "X10", five_vwap=None)
+
+    def test_x10_holds_past_2r(self):
+        candles = [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 102.5)
+        self.assertEqual(self.trade(candles)["exit_reason"], "square_off")
+
+    def test_x10_exits_at_3r(self):
+        candles = [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 103.5)
+        t = self.trade(candles)
+        self.assertEqual(t["exit_reason"], "target")
+        self.assertGreaterEqual(t["exit"], round(t["entry"] + 3 * t["risk_per_share"], 2))  # the open was past it

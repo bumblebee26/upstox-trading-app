@@ -420,7 +420,7 @@ function decisionRow(e, summary) {
 }
 
 // ---- Stocks › Intraday ---------------------------------------------------------------------------------------
-const EXIT_RULE = {X3: "trailing stop", X4: "breakeven, then 2R", X5: "60-minute limit", X7: "VWAP close"};  // trader/exits.py
+const EXIT_RULE = {X3: "trailing stop", X4: "breakeven, then 2R", X5: "60-minute limit", X7: "VWAP close", X10: "3R target"};  // trader/exits.py
 const SETUP_OF = {E02: "Opening range breakout", E04: "VWAP reclaim or loss", E05: "Previous day high or low break", E09: "First pullback"};
 function intraday() {
   const p = poolNow("intraday");

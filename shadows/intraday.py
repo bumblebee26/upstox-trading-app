@@ -424,7 +424,7 @@ def o3(c, i, side):
 OVERLAYS = {"O1": o1, "O2": o2, "O3": o3}
 CORE = ("E02", "E04", "E05", "E09")
 VARIANTS = {f"{e}-X1": (fn, "X1", None) for e, fn in ENTRIES.items()}
-VARIANTS.update({f"{e}-{x}": (ENTRIES[e], x, None) for e in CORE for x in ("X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9")})
+VARIANTS.update({f"{e}-{x}": (ENTRIES[e], x, None) for e in CORE for x in ("X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10")})
 VARIANTS.update({f"{e}-{o}": (ENTRIES[e], "X1", OVERLAYS[o]) for e in CORE for o in OVERLAYS})
 
 

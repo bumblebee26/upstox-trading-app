@@ -62,7 +62,7 @@ def _walk(sig, candles, exit_rule, five_vwap=None):
         return None
     target = sig.target
     if target is None and exit_rule not in ("X3", "X6", "X7"):
-        target = entry + (1.5 if exit_rule == "X2" else 2.0) * risk * (1 if long else -1)
+        target = entry + {"X2": 1.5, "X10": 3.0}.get(exit_rule, 2.0) * risk * (1 if long else -1)
     stop, best, reason = sig.stop, entry, "stop"
     if exit_rule == "X8":  # the signal's stop counts only on a 5-minute close; a hard stop 1.5x away guards the
         stop = entry - HARD_STOP_X * risk if long else entry + HARD_STOP_X * risk  # bar, and sizes the trade

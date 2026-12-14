@@ -1,14 +1,15 @@
 """The live intraday pool's exit rules, one finished 1-minute candle at a time.
 
-They are the shadow exits X3, X4, X5 and X7 (docs/STRATEGIES.md section 1b), written to match shadows/sim.py
+They are the shadow exits X3, X4, X5, X7 and X10 (docs/STRATEGIES.md section 1b), written to match shadows/sim.py
 candle for candle (tests/test_exits.py checks that). Each week the shadows choose which one each setup uses.
 """
-LIVE = ("X3", "X4", "X5", "X7")
+LIVE = ("X3", "X4", "X5", "X7", "X10")
 NAMES = {"X3": "trailing stop 1R behind the best price from +1R", "X4": "stop to breakeven at +1R, target 2R",
-         "X5": "out after 60 minutes, target 2R", "X7": "out on a 5-minute close back through VWAP"}
+         "X5": "out after 60 minutes, target 2R", "X7": "out on a 5-minute close back through VWAP",
+         "X10": "target 3R"}
 DEFAULT = "X4"
 MIN_TRADES = 30          # a shadow exit needs this many trades before it can be chosen
-TARGET_R = 2.0           # X4 and X5; X3 and X7 have no target
+TARGET_R = {"X4": 2.0, "X5": 2.0, "X10": 3.0}  # X3 and X7 have no target
 TIME_STOP_MIN = 60       # X5
 CHOICE_KEY = "shadows/exit_choice.json"
 
@@ -26,7 +27,7 @@ def bar_end(c):
 def new_position_fields(side, entry, stop, rule):
     """The fields a position needs for its exit rule (the engine adds them to the ledger's position)."""
     risk = abs(entry - stop)
-    target = entry + TARGET_R * risk * (1 if side == "BUY" else -1) if rule in ("X4", "X5") else None
+    target = entry + TARGET_R[rule] * risk * (1 if side == "BUY" else -1) if rule in TARGET_R else None
     return {"side": side, "entry": entry, "stop": stop, "target": round(target, 2) if target else None,
             "exit_rule": rule, "first_risk": round(risk, 4), "best": entry, "stop_reason": "stop"}
 

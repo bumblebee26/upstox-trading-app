@@ -32,6 +32,7 @@ class ParityTest(unittest.TestCase):
                      [m("10:02", 101, 101, 99.9, 100)] + flat_after("10:03", 100),
         "flat": [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 100.3),
         "below_vwap": [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 99.7),
+        "target_3r": [m("10:00", 100, 100, 100, 100)] + flat_after("10:01", 103.5),
     }
 
     def test_each_live_exit_matches_the_shadow_simulator(self):
