@@ -305,6 +305,11 @@ class Engine:
         key = self._key(sym)
         quote = self.ux.quotes([key])[key]
         packet = self.get_facts(sym, quote=quote)
+        # shortcut: the floor is worked out for a long at the live price; a short's costs are within a few %.
+        stop = risk.floor_stop(entry, stop, side, (packet.get("costs") or {}).get("min_stop_pct"))
+        if stop != s["stop"]:
+            self._journal("stop_floor", review_id=signal_id, symbol=sym, signal_stop=s["stop"], stop=stop,
+                          min_stop_pct=packet["costs"]["min_stop_pct"])
         gate_target = round(entry + 2 * (entry - stop), 2)  # the gate prices costs and reward on a 2R exit
         g = self._gate(sym, side, entry, stop, gate_target, quote, stale=packet["time"] is None)
         if not g.allowed:
@@ -696,8 +701,9 @@ class Engine:
         return ledger_view(self.state)
 
     def report(self):
-        if (self.now().hour, self.now().minute) >= SQUARE_OFF:
-            self.monitor_once()  # nothing intraday stays open overnight
+        if (self.now().hour, self.now().minute) < SQUARE_OFF:  # called early (14 Dec): keep answering Telegram
+            self.wait_until(self.now().replace(hour=SQUARE_OFF[0], minute=SQUARE_OFF[1], second=0, microsecond=0))
+        self.monitor_once()  # nothing intraday stays open overnight
         events = journal.read(self._day(), base_dir=self.data_dir)
         exits = [e for e in events if e["event"] == "exit" and e.get("pool") == POOL]
         ok = ledger.reconciles(self.state, events)

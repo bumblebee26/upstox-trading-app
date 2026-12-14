@@ -36,7 +36,9 @@ Code finds the setups and runs the exits; you choose the stocks and are the last
    inside the breakout's range, a big candle against the trade on high volume, news. Never widen a stop.
 
 ## What code already does (don't fight it)
-- Quantity comes from the stop so every trade risks the same rupees: 0.5% of the pool.
+- Quantity comes from the stop so every trade risks the same rupees: 0.5% of the pool. A signal's stop closer than
+  the cost floor is moved out to it before the gate, so costs stay at most 20% of the risk.
+- `end_of_day_report` waits until 15:15 if called earlier; keep cycling anyway.
 - The risk gate refuses trades outside its limits (window 09:30-14:30, 5 open, 10 a day, sector caps, 4R daily
   loss limit, cool-off after 3 losses, costs at most 30% of the risk). A refusal is final.
 - One trade per stock a day. Stops and exit rules run every minute; 15:15 square-off is automatic.
