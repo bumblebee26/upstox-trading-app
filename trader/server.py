@@ -141,7 +141,8 @@ def wait_for_next_candle() -> dict:
 
 @mcp.tool()
 def end_of_day_report() -> dict:
-    """After 15:15: send the day report and check that the ledger and the journal agree within ₹1."""
+    """At 15:15: send the day report and check that the ledger and the journal agree within ₹1. Called earlier,
+    it waits until 15:15 (answering Telegram and running the exits meanwhile)."""
     return _safe(_e().report)
 
 

@@ -41,13 +41,14 @@ def trade_events():
                               "(👍/👎) when there is one.")
 def trades():
     ev = spark.read.table("silver.trade_events")  # noqa: F821
-    setups = ev.where("event = 'review'").groupBy("review_id").agg(F.any_value("setup").alias("setup"))
-    ratings = ev.where("event = 'rating'").groupBy("review_id").agg(F.max_by("rating", "written_at").alias("rating"))
-    return (ev.where("event = 'exit'").drop("setup", "rating")  # an exit carries neither; they come from the review
+    # New names for the joined columns: on 14 Dec "setup" became ambiguous after .drop() and the load failed.
+    setups = ev.where("event = 'review'").groupBy("review_id").agg(F.any_value("setup").alias("review_setup"))
+    ratings = ev.where("event = 'rating'").groupBy("review_id").agg(F.max_by("rating", "written_at").alias("owner_rating"))
+    return (ev.where("event = 'exit'")  # an exit carries neither; they come from the review and the rating
             .join(setups, "review_id", "left").join(ratings, "review_id", "left")
             .select("trade_date", "pool", "symbol", "qty", F.col("price").alias("exit_price"), "net_rs",
                     "charges_rs", F.col("reason").alias("exit_reason"), "review_id",
-                    F.coalesce("setup", F.lit("not recorded")).alias("setup"), "rating",
+                    F.coalesce("review_setup", F.lit("not recorded")).alias("setup"), F.col("owner_rating").alias("rating"),
                     (F.col("net_rs") > 0).alias("won"), "written_at"))
 
 
