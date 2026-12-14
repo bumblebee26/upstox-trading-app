@@ -184,3 +184,35 @@ class JobTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PipelinesTest(unittest.TestCase):
+    """14 Dec: a quota failure, or the same failure twice, stops the day's Databricks starts."""
+
+    def setUp(self):
+        self.store = storage.Local(tempfile.mkdtemp())
+        storage.put_json(sync.MANIFEST, {"_pending": {"trading": True, "shadows": True, "market": True}}, store=self.store)
+        self.started = []
+
+    def go(self, result):
+        def start(short):
+            self.started.append(short)
+            return "p", short
+        return sync.pipelines(self.store, date(2026, 12, 14), ["trading", "shadows", "market"], start=start,
+                              wait_for=lambda pid, uid: result(uid))
+
+    def test_the_same_failure_twice_stops_later_starts(self):
+        fail = lambda short: ("FAILED", [f"Update {short}0a1b2c FAILED: table x missing"])  # noqa: E731
+        self.assertEqual(self.go(fail), {"trading": "FAILED"})  # stops at the first failure, as before
+        self.assertTrue(storage.get_json(sync.MANIFEST, store=self.store)["_pending"]["trading"])  # tried next time
+        self.go(fail)  # the same message again: stopped for the day
+        self.started.clear()
+        self.assertEqual(self.go(fail), {})
+        self.assertEqual(self.started, [])
+
+    def test_the_quota_message_stops_the_rest_and_later_starts(self):
+        out = self.go(lambda short: ("FAILED", ["RESOURCE_EXHAUSTED: Cannot create the resource"]))
+        self.assertEqual((out, self.started), ({"trading": "FAILED"}, ["trading"]))
+        self.started.clear()
+        self.assertEqual(self.go(lambda short: ("COMPLETED", [])), {})  # the 20:05 start: nothing tried
+        self.assertEqual(self.started, [])

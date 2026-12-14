@@ -31,6 +31,15 @@ run hours late, so the workflows' cron lines are only backups, and they run only
 | Saturday 11:00 | `upx-stories-reviews` | `stories.yml` → weekly review; monthly (Opus) on the first Saturday of a month; quarterly in Jan, Apr, Jul, Oct | `app/data/stories.json` |
 | Saturday 11:30 (every 14 days from 26 Dec) | `upx-lessons` | `lessons.yml` → `trader/lessons.py` (Opus) | `lessons/<pool>.json`, a Telegram message |
 
+**When Databricks keeps failing (from 14 Dec, `lakehouse/guard.py`).** A quota message ("RESOURCE_EXHAUSTED",
+"free daily limit") stops the day's Databricks work at once; any other failure stops it when the same message
+comes twice in a row that day. While stopped, the lakehouse job still copies files to the landing volume but
+starts no pipeline and runs no SQL (app data, forecasts, the pools' inputs); the app keeps its last data and the
+waiting files load at the next working start. One Telegram ⚠️ when it stops; a success or the next day clears it
+(`lakehouse/guard.json` in the state bucket). Each pipeline retries a failed update once
+(`pipelines.numUpdateRetryAttempts`, Databricks' default is 5). `brief/pools.json` is written only from that
+day's lakehouse data, so old rows are never passed off as today's.
+
 Market holidays: every trading job asks Upstox's holiday list and stops at once on a holiday.
 
 ## 2. What the owner does

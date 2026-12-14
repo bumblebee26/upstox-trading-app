@@ -111,6 +111,29 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(saved["day"], "2026-11-27")
         self.assertEqual([r["symbol"] for r in saved["rows"]], ["SBIN"])
 
+    def test_a_stopped_day_runs_no_sql_and_keeps_the_last_data(self):
+        from lakehouse import guard
+        self.run_once(date(2026, 11, 27))
+        before = storage.get_json("app/data/desk.json", store=self.app) or storage.get_json(export.DESK, store=self.app)
+        guard.failed(self.app, "2026-11-28", "RESOURCE_EXHAUSTED: Cannot create the resource")
+        asked = []
+        real = self.query
+        self.query = lambda text, **kw: (asked.append(text), real(text, **kw))[1]
+        self.run_once(date(2026, 11, 28))
+        self.assertEqual(asked, [])  # not one SQL statement
+        after = storage.get_json(export.DESK, store=self.app)
+        self.assertEqual(after["datasets"], before["datasets"])  # the last good rows stay
+        self.assertEqual(storage.get_json("brief/pools.json", store=self.app)["exported_on"], "2026-11-27")  # not re-dated
+
+    def test_the_same_query_failure_twice_stops_the_rest(self):
+        asked = []
+
+        def broken(text, **kw):
+            asked.append(text)
+            raise RuntimeError("statement FAILED: The request could not be processed by the warehouse")
+        export.run_queries(None, query=broken, store=self.app, day="2026-11-28")
+        self.assertEqual(len(asked), 2)
+
     def test_the_pools_get_gold_data_for_nifty_500_members(self):
         self.run_once(date(2026, 11, 28))
         saved = storage.get_json("brief/pools.json", store=self.app)  # the state bucket (trader) here

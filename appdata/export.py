@@ -20,6 +20,7 @@ from pathlib import Path
 
 from appdata import live, markets, sql, state, stocks
 from core import http, storage, upstox
+from lakehouse import guard
 from shadows import rules
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -44,18 +45,23 @@ def pool_inputs(day, datasets, n500, query):
             "filings": keep(query(FILINGS_10D)), "meetings": keep(query(MEETINGS_3W))}
 
 
-def run_queries(previous, query=sql.query, folder=QUERIES):
-    """({dataset: {rows}}, [failed]) for every .sql file in folder."""
+def run_queries(previous, query=sql.query, folder=QUERIES, store=None, day=None):
+    """({dataset: {rows}}, [failed]) for every .sql file in folder. When Databricks is stopped for the day
+    (lakehouse/guard.py), or a query failure stops it, the rest keep their last good rows without asking."""
     old = (previous or {}).get("datasets") or {}
     datasets, failed = {}, []
+    stop = bool(store and guard.stopped(store, day))
     for f in sorted(Path(folder).glob("*.sql")):
-        try:
-            datasets[f.stem] = {"rows": query(f.read_text())}
-        except Exception as err:  # noqa: BLE001 - keep the last good rows for this one dataset
-            print(f"dataset {f.stem} failed: {err}")
-            failed.append(f.stem)
-            if f.stem in old:
-                datasets[f.stem] = old[f.stem]
+        if not stop:
+            try:
+                datasets[f.stem] = {"rows": query(f.read_text())}
+                continue
+            except Exception as err:  # noqa: BLE001 - keep the last good rows for this one dataset
+                print(f"dataset {f.stem} failed: {err}")
+                stop = bool(store and guard.failed(store, day, err))
+        failed.append(f.stem)
+        if f.stem in old:
+            datasets[f.stem] = old[f.stem]
     return datasets, failed
 
 
@@ -79,7 +85,8 @@ def stock_file(day, app, fetch):
 def build(day, app, query=sql.query, fetch=http.request, market_values=markets.fetch_all, trader=None,
           candles=state.upstox_candles, world=markets.world, home=markets.close_to_home):
     previous = storage.get_json(DESK, store=app)
-    datasets, failed = run_queries(previous, query=query)
+    gstore = trader or storage.backend()  # the guard lives in the state bucket
+    datasets, failed = run_queries(previous, query=query, store=gstore, day=day.isoformat())
     closes = {r["symbol"]: r.get("close") for r in (datasets.get("eq_day") or {}).get("rows", []) if "symbol" in r}
     try:  # the pools' holdings and limits, read from the trader's state bucket (read-only here)
         pools = state.pools(storage.trading(trader or storage.backend()), closes)
@@ -105,7 +112,9 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     except Exception as err:  # noqa: BLE001 - the brief then goes out without its watchlist
         print(f"watchlist failed: {err}")
         failed.append("watchlist")
-    try:
+    try:  # only fresh lakehouse data counts as today's: never re-date old rows (14 Dec)
+        if {"watchlist", "deals"} & set(failed) or guard.stopped(gstore, day.isoformat()):
+            raise RuntimeError("the lakehouse data is not today's")
         storage.put_json(POOL_INPUTS, pool_inputs(day, datasets, n500, query), store=trader or storage.backend())
     except Exception as err:  # noqa: BLE001 - the pools then wait, and decide on the last file they find
         print(f"pool inputs failed: {err}")
