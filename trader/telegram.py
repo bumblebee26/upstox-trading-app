@@ -106,6 +106,13 @@ def edit(message_id, text, buttons=None):
     _api("editMessageText", **params)
 
 
+def set_buttons(message_id, buttons):
+    """Replace a sent message's buttons (a rating marks the chosen 👍 or 👎)."""
+    if storage.rehearsal():
+        return
+    _api("editMessageReplyMarkup", chat_id=_chat_id(), message_id=message_id, reply_markup=_markup(buttons))
+
+
 def answer_button(callback_id, text=""):
     if storage.rehearsal():
         return
@@ -126,7 +133,11 @@ def poll(offset, wait=25):
         if "message" in u and str(u["message"]["chat"]["id"]) == owner and u["message"].get("text"):
             out.append({"kind": "command", "text": u["message"]["text"].strip()})
         elif "callback_query" in u and str(u["callback_query"]["message"]["chat"]["id"]) == owner:
-            out.append({"kind": "button", "id": u["callback_query"]["id"], "data": u["callback_query"]["data"]})
+            msg = u["callback_query"]["message"]
+            out.append({"kind": "button", "id": u["callback_query"]["id"], "data": u["callback_query"]["data"],
+                        "message_id": msg.get("message_id"),
+                        "buttons": [[(b["text"], b.get("callback_data")) for b in row]
+                                    for row in (msg.get("reply_markup") or {}).get("inline_keyboard", [])]})
         elif "message_reaction" in u and str(u["message_reaction"]["chat"]["id"]) == owner:
             emoji = [r.get("emoji") for r in u["message_reaction"].get("new_reaction", []) if r.get("type") == "emoji"]
             out.append({"kind": "reaction", "message_id": u["message_reaction"]["message_id"],

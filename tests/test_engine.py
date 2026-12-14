@@ -59,6 +59,7 @@ class FakeUx:
 class FakeTg:
     def __init__(self):
         self.sent, self.edits, self.updates, self.next_id, self.menus = [], [], [], 100, 0
+        self.answers, self.buttons_set = [], []
 
     def set_commands(self):
         self.menus += 1
@@ -72,7 +73,10 @@ class FakeTg:
         self.edits.append((message_id, text))
 
     def answer_button(self, callback_id, text=""):
-        pass
+        self.answers.append(text)
+
+    def set_buttons(self, message_id, buttons):
+        self.buttons_set.append((message_id, buttons))
 
     def poll(self, offset, wait=25):
         out, self.updates = self.updates, []
@@ -478,6 +482,8 @@ class NewRulesTest(unittest.TestCase):
         p = self.e.state["positions"]["ABC"]
         self.assertEqual((p["exit_rule"], p["setup"]), ("X4", "Previous day high break"))
         self.assertAlmostEqual(p["target"], p["fill_price"] + 2 * (p["fill_price"] - 498.5), places=1)
+        msg = next(m["text"] for m in self.tg.sent if m["text"].startswith("🟢 BUY ABC"))
+        self.assertIn(f"🎯 ₹{p['target']:,.2f}", msg)  # the exit rule's target from the fill, not the signal's
         self.assertEqual(self.e.take_signal(e05["signal_id"], why="again")["status"], "unknown signal")
         self.e._button({"id": "b1", "data": f"info:{e05['signal_id']}"})
         info = self.tg.sent[-1]["text"]
@@ -503,6 +509,23 @@ class NewRulesTest(unittest.TestCase):
         ex = self.events("exit")[-1]
         self.assertEqual(ex["reason"], "breakeven")
         self.assertAlmostEqual(ex["price"], fill, delta=0.6)
+
+
+class RatingFeedbackTest(unittest.TestCase):
+    """13 Dec: a 👍/👎 tap showed nothing, so it looked lost. It now pops "saved" and marks the chosen button."""
+    events = EngineTest.events
+
+    def setUp(self):
+        EngineTest.setUp(self)
+
+    def test_a_rating_is_confirmed_and_marked(self):
+        rows = [[("👍", "rate:ABC-1:up"), ("👎", "rate:ABC-1:down")], [("EXIT", "exit:ABC"), ("ℹ️ Full reasons", "info:ABC-1")]]
+        self.e._button({"id": "c1", "data": "rate:ABC-1:down", "message_id": 77, "buttons": rows})
+        self.assertEqual(self.events("rating")[0]["rating"], "down")
+        self.assertEqual(self.tg.answers[-1], "👎 saved")
+        self.assertEqual(self.tg.buttons_set[-1], (77, [[("👍", "rate:ABC-1:up"), ("✅ 👎", "rate:ABC-1:down")], rows[1]]))
+        self.e._button({"id": "c2", "data": "rate:ABC-1:up", "message_id": 77, "buttons": self.tg.buttons_set[-1][1]})
+        self.assertEqual(self.tg.buttons_set[-1][1][0], [("✅ 👍", "rate:ABC-1:up"), ("👎", "rate:ABC-1:down")])
 
 
 class LessonsInSessionTest(unittest.TestCase):

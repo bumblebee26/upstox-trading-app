@@ -52,6 +52,7 @@ class TelegramTest(unittest.TestCase):
         updates, offset = telegram.poll(0, wait=0)
         self.assertEqual(offset, 5)
         self.assertEqual([u["kind"] for u in updates], ["command", "button", "reaction"])
+        self.assertEqual(updates[1]["buttons"], [])  # the tapped message's buttons, to mark a rating
         self.assertEqual(updates[0]["text"], "/ledger")
         self.assertEqual(updates[1]["data"], "exit:ABC")
         self.assertEqual((updates[2]["message_id"], updates[2]["emoji"]), (42, "👍"))
