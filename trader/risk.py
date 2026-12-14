@@ -59,6 +59,18 @@ def loss_limit_reached(state):
     return bool(limit_r) and -state["realized_today"] >= limit_r * one_r(state)
 
 
+def floor_stop(entry, stop, side, min_pct):
+    """The stop moved out to min_pct from the entry when it is closer (owner, 14 Dec: the setups' bar stops were too
+    tight for the costs). The size still comes from the stop, so the loss stays the pool's risk per trade. This sets
+    a new trade's first stop; it never moves an open position's stop."""
+    if not min_pct:
+        return stop
+    d = round(entry * min_pct / 100, 2)
+    if abs(entry - stop) >= d:
+        return stop
+    return round(entry - d if side == "BUY" else entry + d, 2)
+
+
 def min_stop_pct(state, *, entry, side, max_share_pct, charges_for, now, sector="probe", **flags):
     """The tightest stop (% from the entry, 0.1% steps up to 5%) at which a trade with a 2R target passes the gate
     with costs at most max_share_pct of the risk; None if no stop does (or the gate refuses for another reason).

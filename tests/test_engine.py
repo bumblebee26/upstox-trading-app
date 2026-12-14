@@ -1,7 +1,7 @@
 """trader.engine end to end with fake Upstox, Telegram and council (no network, no Claude)."""
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from core import journal, storage
 from trader import engine, telegram
@@ -198,6 +198,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(ex["reason"], "stop")
         self.assertEqual(ex["at"], "2026-12-14T10:00:00")  # the trading time, like a fill's
         self.assertAlmostEqual(ex["net_rs"], round((494.75 - 500.3) * ex["qty"] - 10.0, 2))
+        self.clock.t = self.clock.t.replace(hour=15, minute=16)  # the report waits for 15:15
         self.assertTrue(self.e.report()["reconciled"])
 
     def test_each_trade_records_who_took_how_long(self):
@@ -477,7 +478,8 @@ class NewRulesTest(unittest.TestCase):
         self.assertEqual(placed["status"], "placed")
         p = self.e.state["positions"]["ABC"]
         self.assertEqual((p["exit_rule"], p["setup"]), ("X4", "Previous day high break"))
-        self.assertAlmostEqual(p["target"], p["fill_price"] + 2 * (p["fill_price"] - 498.5), places=1)
+        self.assertAlmostEqual(p["target"], p["fill_price"] + 2 * (p["fill_price"] - p["stop"]), places=1)
+        self.assertLessEqual(p["stop"], 498.5)  # the signal's stop, or the cost floor below it
         self.assertEqual(self.e.take_signal(e05["signal_id"], why="again")["status"], "unknown signal")
         self.e._button({"id": "b1", "data": f"info:{e05['signal_id']}"})
         info = self.tg.sent[-1]["text"]
@@ -495,7 +497,7 @@ class NewRulesTest(unittest.TestCase):
         self.ux.price["NSE_EQ|ABC"] = 503.5
         self.e.take_signal(e05["signal_id"], why="-")
         fill = self.e.state["positions"]["ABC"]["fill_price"]
-        self.ux.last_1m["NSE_EQ|ABC"] = breakout_day() + [candle("10:06", 504, 509.5, 503.8, 509),
+        self.ux.last_1m["NSE_EQ|ABC"] = breakout_day() + [candle("10:06", 504, 513.5, 503.8, 513),
                                                           candle("10:07", 507, 507, 502, 503)]
         self.clock.t = datetime(2026, 12, 14, 10, 8, 5)
         self.e.monitor_once()
@@ -530,3 +532,35 @@ class LessonsInSessionTest(unittest.TestCase):
         self.assertIn("I2 (intraday, VWAP loss): when short in an up market", self.tg.sent[-1]["text"])
         self.e._command("/drop I2")
         self.assertIn("Dropped I2", self.tg.sent[-1]["text"])
+
+
+class StopFloorAndReportTest(unittest.TestCase):
+    """14 Dec: 73 of 74 signals were refused as "too tight for the costs", and the session stopped at 14:55."""
+    events = EngineTest.events
+
+    def setUp(self):
+        EngineTest.setUp(self)
+        self.ux.fundamentals = lambda isin, kind: [{"name": "P/E", "company_value": "22"}]
+
+    def test_a_stop_tighter_than_the_cost_floor_moves_out_to_it(self):
+        from trader import risk
+        self.assertEqual(risk.floor_stop(500.0, 499.0, "BUY", 0.6), 497.0)   # 0.2% -> 0.6%
+        self.assertEqual(risk.floor_stop(500.0, 501.0, "SELL", 0.6), 503.0)
+        self.assertEqual(risk.floor_stop(500.0, 490.0, "BUY", 0.6), 490.0)   # already wider: kept
+        self.assertEqual(risk.floor_stop(500.0, 499.0, "BUY", None), 499.0)  # no floor found: the gate decides
+
+    def test_take_signal_uses_the_floor_and_records_it(self):
+        sig = next(s for s in NewRulesTest.scan(self) if s["entry_rule"] == "E05")  # stop 498.5, 1% from 503.5
+        facts = self.e.get_facts
+        self.e.get_facts = lambda sym, quote=None: dict(facts(sym, quote=quote), costs={"min_stop_pct": 2.0})
+        self.ux.price["NSE_EQ|ABC"] = 503.5
+        self.assertEqual(self.e.take_signal(sig["signal_id"], why="-")["status"], "placed")
+        self.assertEqual(self.e.state["positions"]["ABC"]["stop"], 493.43)  # 2% below the signal's close
+        self.assertEqual(self.events("stop_floor")[0]["signal_stop"], 498.5)
+
+    def test_the_day_report_waits_for_the_1515_close(self):
+        self.clock.t = datetime(2026, 12, 14, 14, 55)
+        self.e.sleep = lambda s: setattr(self.clock, "t", self.clock.t + timedelta(seconds=max(s, 1) * 60))
+        self.e.report()
+        self.assertGreaterEqual((self.clock.t.hour, self.clock.t.minute), (15, 15))
+        self.assertTrue(self.tg.sent[-1]["text"].startswith("📒 Day report"))

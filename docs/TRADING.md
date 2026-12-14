@@ -43,7 +43,9 @@ with a different stop just to get past a limit.
    finished bar, with the same code: E02 opening range breakout (15 minutes), E04 VWAP reclaim or loss, E05
    previous day high or low break, E09 first pullback. One trade per stock a day.
 4. **Take or veto.** `take_signal` goes through the risk gate (sized from the signal's stop at 0.5% risk, costs
-   priced on a 2R exit) and fills like any trade. `veto_signal` needs a named fact. Each signal is journaled as a
+   priced on a 2R exit) and fills like any trade. A signal stop closer than the cost floor (the tightest stop with
+   costs at most 20% of the risk, `risk.min_stop_pct`) is moved out to it first, so the loss is still 0.5% but the
+   trade isn't refused for costs (owner, 14 Dec: 73 of 74 signals were refused that day). Journaled as `stop_floor`. `veto_signal` needs a named fact. Each signal is journaled as a
    review, so a vetoed one is replayed at 16:10 and shows in the review log.
 5. **Exit.** Code runs the setup's exit rule every minute (`trader/exits.py`, the same as the shadows'): X3
    trailing stop, X4 breakeven at +1R then target 2R, X5 out after 60 minutes, X7 out on a 5-minute close through
