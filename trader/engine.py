@@ -324,12 +324,12 @@ class Engine:
                                           facts=packet, pros=f"{s['entry_rule']} signal; watchlist: {s['watch_reason']}",
                                           cons="", agent_yes_pct=None,
                                           invalid_if=f"exit rule {s['exit_rule']}: {exits.NAMES[s['exit_rule']]}",
-                                          council=None, timeline={"reviewed_at": self.now().isoformat(timespec="seconds")})
+                                          council=None, exit_rule=s["exit_rule"],
+                                          timeline={"reviewed_at": self.now().isoformat(timespec="seconds")})
         out = self.place_trade(rid, why)
         if out.get("status") == "placed":
             p = self.state["positions"][sym]
-            p.update({k: v for k, v in exits.new_position_fields(side, p["fill_price"], stop, s["exit_rule"]).items()
-                      if k != "side"}, entry_rule=s["entry_rule"], signal_id=signal_id)
+            p.update(entry_rule=s["entry_rule"], signal_id=signal_id)  # the exit plan was set at the fill
             self.state["traded"].append(sym)
             self._journal("exit_plan", symbol=sym, signal_id=signal_id, exit_rule=s["exit_rule"], target=p["target"])
             self._save()
@@ -482,9 +482,15 @@ class Engine:
             return {"status": "charges unavailable"}
         ledger.open_position(self.state, r["symbol"], r["side"], r["qty"], fill, r["stop"], r["target"], r["sector"],
                              charges=charges, now=self.now())
+        msg = dict(args, entry=fill)
+        if r.get("exit_rule"):  # a signal: its exit rule sets the target from the fill (12 Dec rules)
+            plan = exits.new_position_fields(r["side"], fill, r["stop"], r["exit_rule"])
+            self.state["positions"][r["symbol"]].update({k: v for k, v in plan.items() if k != "side"})
+            msg.update(target=plan["target"], risk_rs=round(plan["first_risk"] * r["qty"], 2),
+                       rr=exits.TARGET_R if plan["target"] else None, exit_note=exits.NAMES[r["exit_rule"]])
         # The review is used up; keep its reasons for the "Full reasons" button (before 13 Dec it found nothing).
         self.state["reasons"][review_id] = {k: r.get(k) for k in ("symbol", "setup", "pros", "cons", "invalid_if", "council")}
-        mid = self.tg.send(messages.proposal(decision=decision, **dict(args, entry=fill)),
+        mid = self.tg.send(messages.proposal(decision=decision, **msg),
                            buttons=[[("👍", f"rate:{review_id}:up"), ("👎", f"rate:{review_id}:down")],
                                     [("EXIT", f"exit:{r['symbol']}"), ("ℹ️ Full reasons", f"info:{review_id}")]])
         timeline.update(filled_at=self.now().isoformat(timespec="seconds"),
@@ -664,12 +670,19 @@ class Engine:
 
     def _button(self, u):
         kind, _, rest = u["data"].partition(":")
+        if kind == "rate":
+            rid, _, rating = rest.rpartition(":")
+            self._journal("rating", review_id=rid, rating=rating, via="button")
+            self.tg.answer_button(u["id"], ("👍" if rating == "up" else "👎") + " saved")
+            if u.get("message_id") and u.get("buttons"):  # mark the choice on the message; tapping again changes it
+                mark = {"up": "👍", "down": "👎"}
+                self.tg.set_buttons(u["message_id"], [[(("✅ " if d == u["data"] else "") + mark[d.rpartition(":")[2]], d)
+                                                       if (d or "").startswith(f"rate:{rid}:") else (t, d) for t, d in row]
+                                                      for row in u["buttons"]])
+            return
         self.tg.answer_button(u["id"])
         if kind == "exit":
             self.exit_position(rest, why="you asked", reason="owner_exit")
-        elif kind == "rate":
-            rid, _, rating = rest.rpartition(":")
-            self._journal("rating", review_id=rid, rating=rating, via="button")
         elif kind in ("yes", "no"):
             self._answers[rest] = kind
         elif kind == "info":

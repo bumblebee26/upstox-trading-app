@@ -37,9 +37,12 @@ stop is never widened.
 | A trade waiting for you (auto off) | ✅ YES / ❌ NO | Places the trade, or drops it |
 | A placed intraday trade | EXIT | Closes it now, like `/exit` |
 | A placed intraday trade | ℹ️ Full reasons | The signal and the watchlist reason, and the exit rule code runs (before 13 Dec it found nothing once the trade was placed) |
-| A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app |
+| A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app. A tap pops "👍 saved" and marks the button with ✅ (from 14 Dec); tap the other one to change it. During market hours the session answers within about 25 seconds; otherwise the responder within a minute |
 
 A 👍 or 👎 *reaction* on a trade message counts the same as the button.
+
+A signal's trade message (from 14 Dec) shows the target its exit rule sets from the actual fill (or "🎯 none" for a
+trailing or VWAP exit), the risk from the fill, and an "Exit:" line naming the rule.
 
 ## 3. Who answers, and when
 

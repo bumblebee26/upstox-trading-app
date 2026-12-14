@@ -22,11 +22,15 @@ def inr(x, sign=False):
     return ("-" if neg else "+" if sign and x > 0 else "") + "₹" + body
 
 
-def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros, cons, council, decision):
+def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros, cons, council, decision,
+             exit_note=None):
     head = "🟢 BUY" if side == "BUY" else "🔴 SHORT"
     score = f" · council {council['yes_pct']:.0f}%" if council else ""
+    aim = f"🎯 {inr(target)}" if target is not None else "🎯 none"
     lines = [f"{head} {symbol} · {setup}{score}",
-             f"{qty} @ {inr(entry)} · 🎯 {inr(target)} · 🛑 {inr(stop)} · risk {inr(risk_rs)} · {rr:.1f}R"]
+             f"{qty} @ {inr(entry)} · {aim} · 🛑 {inr(stop)} · risk {inr(risk_rs)}" + (f" · {rr:.1f}R" if rr else "")]
+    if exit_note:
+        lines.append(f"Exit: {exit_note}")
     if pros:
         lines.append(f"➕ {pros}")
     if cons:
