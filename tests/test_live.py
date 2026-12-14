@@ -1,4 +1,4 @@
-"""appdata/live.py: the app's live file and live intraday forecasts during market hours."""
+"""appdata/live.py: the app's live file during market hours (no Databricks; forecasts are made at 20:05)."""
 import json
 import tempfile
 import unittest
@@ -25,22 +25,6 @@ class MarketHoursTest(unittest.TestCase):
         self.assertFalse(live.in_market(NOW + timedelta(days=3)))  # Saturday
 
 
-class ReadyTest(unittest.TestCase):
-    def test_forecast_only_after_the_trade_is_decided(self):  # never before the owner's YES/NO
-        self.assertEqual(live.ready([REVIEW], set()), [])
-        for decided in ("fill", "skipped", "not_approved", "missed", "expired"):
-            got = live.ready([REVIEW, {"event": decided, "review_id": "TCS-101500"}], set())
-            self.assertEqual([r["review_id"] for r in got], ["TCS-101500"], decided)
-
-    def test_each_review_is_forecast_once(self):
-        self.assertEqual(live.ready([REVIEW, {"event": "fill", "review_id": "TCS-101500"}], {"TCS-101500"}), [])
-
-    def test_a_review_becomes_one_forecast_item(self):
-        item = live.items([REVIEW])[0]
-        self.assertEqual((item["pool"], item["source"], item["ref"], item["start_price"]), ("intraday", "ai", "TCS-101500", 3500.0))
-        self.assertEqual(item["start_at"], "2026-12-02T10:15:00+05:30")
-
-
 class BuildTest(unittest.TestCase):
     def test_the_live_file(self):
         events = [REVIEW, {"event": "fill", "review_id": "TCS-101500", "symbol": "TCS", "side": "BUY", "qty": 10,
@@ -48,32 +32,18 @@ class BuildTest(unittest.TestCase):
         state = {"balance": 40250.0, "positions": {"TCS": {"qty": 10, "fill_price": 3501.0, "side": "BUY", "stop": 3480.0,
                                                            "target": 3540.0, "opened_at": "2026-12-02T10:16:00+05:30",
                                                            "setup": "VWAP reclaim", "exit_rule": "X4"}}}
-        prev = {"day": "2026-12-02", "forecasts": [{"ref": "OLD-1", "step": 1}], "done": ["OLD-1"]}
-        new = [{"ref": "TCS-101500", "step": 1}]
-        out = live.build(NOW, events, state, {"nifty50": 26100.5, "TCS": 3520.0}, prev, new)
+        out = live.build(NOW, events, state, {"nifty50": 26100.5, "TCS": 3520.0}, None)
         self.assertEqual(out["updated_at"], "2026-12-02T10:45:00+05:30")
         self.assertEqual(out["indices"], {"nifty50": 26100.5})
         self.assertEqual(out["intraday"]["balance"], 40250.0)
         self.assertEqual(out["intraday"]["positions"][0]["now"], 3520.0)
         self.assertEqual(out["intraday"]["positions"][0]["exit_rule"], "X4")
         self.assertEqual(live.build(NOW, [], {"watchlist": {"TCS": {"reason": "order win", "why": ["news"], "at": "09:13"}}},
-                                    {}, None, [])["intraday"]["watchlist"],
+                                    {}, None)["intraday"]["watchlist"],
                          [{"symbol": "TCS", "reason": "order win", "why": ["news"], "at": "09:13"}])
         self.assertEqual([e["event"] for e in out["events"]], ["review", "fill"])
         self.assertEqual(out["events"][1]["at_ist"], "2026-12-02T10:16:00+05:30")
-        self.assertEqual(out["done"], ["OLD-1", "TCS-101500"])
-        self.assertEqual(len(out["forecasts"]), 2)
-
-    def test_a_new_day_starts_empty(self):
-        out = live.build(NOW, [], {}, {}, {"day": "2026-12-01", "forecasts": [{"ref": "X"}], "done": ["X"]}, [])
-        self.assertEqual((out["forecasts"], out["done"]), ([], []))
-
-
-class MessageTest(unittest.TestCase):
-    def test_the_telegram_line(self):
-        rows = [{"symbol": "TCS", "step": 1, "x": "2026-12-02T10:20", "forecast": 3501, "lower": 3495, "upper": 3507},
-                {"symbol": "TCS", "step": 60, "x": "2026-12-02T15:15", "forecast": 3482.4, "lower": 3455, "upper": 3510}]
-        self.assertEqual(live.message(rows), "Forecast for TCS (comparison only): ₹3,482 by 15:15, band ₹3,455–₹3,510")
+        self.assertNotIn("forecasts", out)
 
 
 class RunTest(unittest.TestCase):
@@ -85,30 +55,18 @@ class RunTest(unittest.TestCase):
         bars += [{"ts": f"2026-12-02T{9 + (15 + 5 * i) // 60:02d}:{(15 + 5 * i) % 60:02d}:00+05:30", "close": 3490.0 + i} for i in range(18)]
         self.ux = mock.Mock(quotes=lambda keys: {k: {"last_price": 100.0} for k in keys},
                             historical_candles=lambda *a: bars[:75], intraday_candles=lambda *a: bars[75:])
-        self.sent, self.sql = [], []
-        self.tg = mock.Mock(send=lambda text: self.sent.append(text))
-
-    def query(self, text, max_wait=None):
-        self.sql.append(text)
-        if text.lstrip().startswith("SELECT pool"):
-            return [{"ref": "TCS-101500", "symbol": "TCS", "step": 58, "x": "2026-12-02T15:15", "forecast": 3482.0,
-                     "lower": 3455.0, "upper": 3510.0}]
-        return []
 
     def go(self, now=NOW):
         with mock.patch.object(live.upstox, "instruments", return_value={"eq": {"TCS": {"key": "NSE_EQ|TCS"}}}):
-            return live.run(now, self.state, self.app, query=self.query, ux=self.ux, tg=self.tg)
+            return live.run(now, self.state, self.app, ux=self.ux)
 
-    def test_a_decided_trade_is_forecast_sent_and_saved_once(self):
-        out = self.go()
-        self.assertEqual(out["new_forecasts"], 1)
-        self.assertEqual(len(self.sent), 1)
-        self.assertTrue(any("INSERT INTO upx.gold.forecasts" in q for q in self.sql))
+    def test_a_taken_trade_is_shown_without_waking_databricks(self):
+        with mock.patch.object(live, "sql", create=True) as dbx:
+            out = self.go()
+        dbx.query.assert_not_called()
+        self.assertNotIn("new_forecasts", out)
         saved = storage.get_json(live.LIVE, store=self.app)
-        self.assertEqual((saved["done"], saved["indices"]["nifty50"]), (["TCS-101500"], 100.0))
-        self.sql.clear()
-        self.go(NOW + timedelta(minutes=10))  # the next run: nothing new, Databricks not woken
-        self.assertEqual((self.sql, len(self.sent)), ([], 1))
+        self.assertEqual((saved["indices"]["nifty50"], [e["event"] for e in saved["events"]]), (100.0, ["review", "fill"]))
 
     def test_todays_telegram_messages_go_in_the_live_file_each_read_once(self):
         storage.put_json("feed/2026-12-02/084102-7.json", {"ts": "2026-12-02T08:41:02+05:30", "id": 7, "text": "🌅 brief",

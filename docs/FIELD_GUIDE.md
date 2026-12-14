@@ -47,7 +47,7 @@ GitHub's own schedules can run hours late. 18 schedules in all.
 | 08:45 | Morning stories, written by Claude (Sonnet) |
 | 08:50 | App data rebuilt from the lakehouse (also Saturday, for Friday's US close) |
 | **08:58** | **Morning trading session: the AI trades intraday until the 12:25 candle** |
-| 09:05–15:55 | Live app file and live forecasts, every 10 minutes |
+| 09:05–15:55 | Live app file, every 10 minutes (no Databricks) |
 | **12:27** | **Afternoon session: trades until 15:15, then square-off and the day report** |
 | 20:45 | Swing and long-term pools: fill yesterday's decisions, fire stops, decide (after the lakehouse load) |
 | 16:10 | Shadows: every rule strategy on the day's data |

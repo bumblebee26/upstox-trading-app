@@ -73,6 +73,9 @@ class TargetsTest(unittest.TestCase):
         events = [
             {"pool": "intraday", "event": "review", "review_id": "R1", "symbol": "TCS", "side": "SELL",
              "at_ist": "2026-12-01T10:17:00+05:30", "entry": 3500.0, "stop": 3520.0, "target": 3460.0},
+            {"pool": "intraday", "event": "fill", "review_id": "R1", "symbol": "TCS"},
+            {"pool": "intraday", "event": "review", "review_id": "R2", "symbol": "INFY", "side": "BUY",  # vetoed: none
+             "at_ist": "2026-12-01T10:22:00+05:30", "entry": 1600.0, "stop": 1590.0, "target": 1620.0},
             {"pool": "swing", "event": "decision",
              "final": '{"buys": [{"symbol": "INFY", "stop": 1500, "target": 1700}], "sells": [{"symbol": "ITC"}]}'},
         ]
@@ -85,6 +88,7 @@ class TargetsTest(unittest.TestCase):
         key = {(t["pool"], t["source"], t["symbol"]): t for t in got}
         self.assertEqual(key[("intraday", "ai", "TCS")]["side"], "SELL")
         self.assertEqual(key[("intraday", "ai", "TCS")]["start_price"], 3500.0)
+        self.assertNotIn(("intraday", "ai", "INFY"), key)  # only trades actually taken (14 Dec)
         self.assertEqual(sum(1 for t in got if t["pool"] == "intraday" and t["source"] == "shadow"), 5)  # top 5
         self.assertEqual(key[("swing", "ai", "INFY")]["side"], "BUY")
         self.assertEqual(key[("swing", "ai", "ITC")]["side"], "SELL")  # a sell plan wins over the holding: one row

@@ -1,6 +1,6 @@
-# Live app data and live intraday forecasts during market hours (appdata/live.py, dummy-money paper trader).
-# Started by the AWS kicker every 10 minutes, 09:05-15:55 IST on weekdays; it does nothing outside 09:15-15:35.
-# Databricks is used only when a decided intraday trade needs its forecast.
+# Live app data during market hours (appdata/live.py, dummy-money paper trader). Started by the AWS kicker every
+# 10 minutes, 09:05-15:55 IST on weekdays; it does nothing outside 09:15-15:35. It never uses Databricks (14 Dec:
+# the free daily compute ran out); the trades' forecasts are made at 20:05.
 name: Live
 
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   live:
-    name: Live file and forecasts
+    name: Live file
     runs-on: ubuntu-latest
     environment: trading
     timeout-minutes: 8
@@ -26,8 +26,6 @@ jobs:
       AWS_REGION: ap-southeast-2
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
-      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -38,5 +36,5 @@ jobs:
       - name: Install boto3
         run: python -m pip install --quiet boto3
 
-      - name: Build the live file and any new forecasts
+      - name: Build the live file
         run: python -m appdata.live
