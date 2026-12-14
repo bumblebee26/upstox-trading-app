@@ -562,23 +562,39 @@ function shadowRules(R) {  // what each shadow does, one family at a time
     `<p class="note" style="margin-top:6px">${esc(ruleText(v, R[v]))}</p>`));
   return card("What each shadow does", rows.length ? topN("shf" + pick, rows) : note("None in this family."), s);
 }
+function dayNets(day, intraday, values) {  // {shadow: net ₹ on `day`}: intraday from its trades, ledgers from the value change
+  const out = {}, by = {};
+  intraday.filter(r => r.day === day).forEach(r => { out[r.variant] = (out[r.variant] || 0) + r.net_rs; });
+  values.filter(r => r.day <= day).forEach(r => (by[r.shadow] = by[r.shadow] || []).push(r));
+  Object.entries(by).forEach(([k, rs]) => {
+    rs.sort((a, b) => a.day < b.day ? -1 : 1);
+    const last = rs[rs.length - 1], prev = rs[rs.length - 2];
+    if (last.day === day) out[k] = last.value - (prev ? prev.value : last.capital);
+  });
+  return out;
+}
 function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; tap for its numbers and rule
   const [s, pick] = sw("shk", ["All", "Intraday", "Swing", "Long-term"]), R = S.data.rules || {};
+  const [ms, mode] = sw("shm", ["Total", "Last day"]);
   const fam = {All: () => true, Intraday: f => /^intraday|^AI/.test(f), Swing: (f, v) => /^swing/.test(f) || /^B\d+-swing/.test(v),
                "Long-term": (f, v) => f === "long-term" || /^B\d+-long/.test(v)}[pick];
-  const board = ds("shadow_board"), seen = new Set(board.map(r => r.variant));
+  const board = ds("shadow_board"), seen = new Set(board.map(r => r.variant)), day = latestDay(board);
+  const nets = mode === "Total" ? {} : dayNets(day, ds("shadow_intraday"), ds("shadow_values"));
+  const shown = r => mode === "Total" ? r.net_rs : (r.trades || r.net_rs != null ? nets[r.variant] || 0 : null);
   const all = board.concat(Object.keys(R).filter(v => !seen.has(v)).map(v => ({variant: v, family: R[v].family, trades: 0, status: "no results yet"})))
-    .filter(r => fam(r.family || "", r.variant)).sort((a, b) => (b.net_rs ?? -1e12) - (a.net_rs ?? -1e12) || (a.variant < b.variant ? -1 : 1));
-  const best = all.find(r => r.status !== "benchmark" && r.trades > 0);
+    .filter(r => fam(r.family || "", r.variant));
+  const best = all.filter(r => r.status !== "benchmark" && r.trades > 0).sort((a, b) => b.net_rs - a.net_rs)[0];
+  all.sort((a, b) => (shown(b) ?? -1e12) - (shown(a) ?? -1e12) || (a.variant < b.variant ? -1 : 1));
   const val = v => v == null ? "–" : srs(v);
   const rows = all.map(r => {
     const x = R[r.variant] || {}, id = ("sr-" + r.variant).replace(/[^\w-]/g, "_");
     return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${r === best ? "★ " : ""}${esc(r.variant)}`,
-      `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(r.trades || 0)}, ${esc(r.status || "")}`, val(r.net_rs), r.net_rs == null ? "mute" : cls(r.net_rs))}</summary>
+      mode === "Total" ? `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(r.trades || 0)}, ${esc(r.status || "")}`
+        : `${esc(x.name || "")}${x.name ? ", " : ""}${day ? dm(day) : "no day yet"}`, val(shown(r)), shown(r) == null ? "mute" : cls(shown(r)))}</summary>
       <div style="margin-top:8px">${tiles([tile("Trades", String(r.trades || 0), ""), tile("Per trade", val(r.avg_trade_rs), ""), tile("Luck line", val(r.luck_line), "")], 3, true)}</div>
       <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p></details>`;
   });
-  let h = card(`${pick} shadows, latest day`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), s);
+  let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), `<span>${s} ${ms}</span>`);
   h += shadowValues() + shadowDays() + shadowRules(R);
   return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(best.net_rs)} over ${nTrades(best.trades)}.`) : "");
 }
