@@ -61,7 +61,6 @@ Both read and write the same saved state, so a `/pause` sent at night holds for 
 | 08:40 market days | Morning brief: overnight markets, results, filings, deals, stocks to watch, a one-line read |
 | First session start | ☀️ The day's opening line (once a day; the afternoon session doesn't repeat it): intraday balance and the day's risk; 🏖 on a holiday |
 | During the session | Each trade (with its buttons), stop moves 🛑, exits with net P&L after charges |
-| After an intraday trade | The 5-minute forecast for it, once the forecast is saved |
 | Session end | 📒 Day report: trades, wins, P&L after charges, and whether the ledger and journal agree |
 | 20:45 | Swing and long-term decisions, with 👍/👎 |
 | Any time something fails | ⚠️ alerts: no session by 09:10, a silent session (the guardian), a session that stopped and why, the kicker unable to start a job |

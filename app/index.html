@@ -218,9 +218,8 @@ function dots() {  // [the three dots, the open one's details]
       : svgI('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', 18, 2)}</button></div>`, open];
 }
 const liveOn = () => !!(S.live && S.live.day === istDay() && Date.now() - new Date(S.live.updated_at) < 30 * 6e4);
-const LIVE_DS = {  // today's intraday events and live forecasts, newer than the last full update
+const LIVE_DS = {  // today's intraday events, newer than the last full update
   decisions: rows => S.live.events.slice().reverse().concat(rows.filter(r => !(r.pool === "intraday" && r.trade_date === S.live.day))),
-  forecast_lines: rows => rows.concat(S.live.forecasts.filter(f => !rows.some(r => r.source === f.source && r.ref === f.ref))),
 };
 const ds = name => { const rows = ((S.data && S.data.datasets && S.data.datasets[name]) || {}).rows || [];
   if (name === "feed") return feedNow(rows);

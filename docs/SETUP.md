@@ -42,7 +42,7 @@ Its own state stays on the PC (not committed).
 - Secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`: the `upx-gha-trader` IAM user's key (created by
   `infra/aws/main.tf`; make the key in the AWS console).
 - Secret `CLAUDE_CODE_OAUTH_TOKEN`: the subscription token (trading session, pools, stories).
-- Variable `DATABRICKS_HOST`, secret `DATABRICKS_TOKEN`: the lakehouse, live forecasts, Upstox check.
+- Variable `DATABRICKS_HOST`, secret `DATABRICKS_TOKEN`: the lakehouse, the 20:05 forecasts, Upstox check.
 
 **Repository secret** `UPSTOX_ANALYTICS_TOKEN`: only for the manual `upstox-check.yml`.
 

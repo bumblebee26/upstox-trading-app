@@ -4,7 +4,8 @@ Runs in the 20:05 IST lakehouse start, after the pipelines and before the app's 
   python -m appdata.forecast   (needs UPX_STATE_BUCKET, DATABRICKS_HOST, DATABRICKS_TOKEN; Upstox token from SSM)
 
 What gets a forecast (Databricks ai_forecast, version 2, 80% band), made once per day:
-  intraday     the AI's reviews of the day and the best intraday shadow's first 5 trades, from the proposal
+  intraday     the AI's trades of the day that were filled (from 14 Dec: not vetoed or expired signals) and the
+               best intraday shadow's first 5 trades, from the proposal
                time to the 15:15 exit, on 5-minute bars (the 5 trading days before plus the day, cut at the
                proposal time, so a forecast never sees what came after it)
   swing        AI holdings, buy and sell plans, and the best swing shadow's holdings: 10 trading days ahead
@@ -96,8 +97,9 @@ def targets(day, events, states, ledgers, best_ledger, best_variant, shadow_trad
         out[(pool, source, ref)] = {"pool": pool, "source": source, "ref": ref, "symbol": symbol, "side": side,
                                     "stop": stop, "target": target, "start_at": start_at, "start_price": start_price}
 
+    filled = {e.get("review_id") for e in events if e.get("pool") == "intraday" and e.get("event") == "fill"}
     for e in events:
-        if e.get("pool") == "intraday" and e.get("event") == "review" and e.get("entry"):
+        if e.get("pool") == "intraday" and e.get("event") == "review" and e.get("entry") and e["review_id"] in filled:
             add("intraday", "ai", e["review_id"], e["symbol"], e.get("side"), e.get("stop"), e.get("target"),
                 _at(day, e["at_ist"]).isoformat(), e["entry"])
     for t in sorted(shadow_trades, key=lambda t: t["entry_time"])[:SHADOW_INTRADAY]:
@@ -264,7 +266,7 @@ def run(day, store, query=sql.query, ux=upstox):
     events = query(f"""SELECT pool, event, review_id, symbol, side, at_ist, raw:entry::double AS entry,
         raw:stop::double AS stop, raw:target::double AS target, to_json(raw:final) AS final
         FROM upx.silver.trade_events WHERE trade_date = DATE'{day}'
-          AND ((pool = 'intraday' AND event = 'review') OR event = 'decision') ORDER BY written_at""")
+          AND ((pool = 'intraday' AND event IN ('review', 'fill')) OR event = 'decision') ORDER BY written_at""")
     states = {p: storage.get_json(f"state/{p}.json", store=storage.trading(store)) or {} for p in STEPS}
     book = (storage.get_json("shadows/ledgers.json", store=store) or {}).get("ledgers") or {}
 
