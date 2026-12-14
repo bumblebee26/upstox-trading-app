@@ -59,6 +59,9 @@ resource "databricks_pipeline" "layer" {
 
   configuration = {
     "upx.purpose" = each.value
+    # Production mode retries a failed update 5 times by default; on 14 Dec each retry used more of the Free
+    # Edition's daily compute. One retry covers a passing glitch (lakehouse/guard.py stops repeats).
+    "pipelines.numUpdateRetryAttempts" = "1"
   }
 
   dynamic "library" {

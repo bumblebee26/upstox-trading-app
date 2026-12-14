@@ -29,6 +29,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from core import http, storage
+from lakehouse import guard
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -196,19 +197,42 @@ def ran(store, short):
     storage.put_json(MANIFEST, seen, store=store)
 
 
-if __name__ == "__main__":
-    store = storage.backend()
-    files = run(datetime.now(IST).date(), store=store)
-    wanted = [p for p in os.environ.get("UPX_PIPELINES", "").split() if p in FOLDERS]
-    todo = due(storage.get_json(MANIFEST, {}, store=store).get("_pending", {}), wanted,
-               force=os.environ.get("UPX_FORCE_PIPELINE") == "true")
-    print(json.dumps({"uploaded": len(files), "asked": wanted, "running": todo}))
-    for short in todo:  # one after another: Free Edition runs one pipeline at a time
-        pid, uid = start_pipeline(short)
-        state, errors = wait(pid, uid)
+def pipelines(store, today, wanted, force=False, start=None, wait_for=None, tg=None):
+    """Run the named pipelines that have files waiting, one at a time (Free Edition runs one at a time), stopping at
+    the first failure as before; a stop from lakehouse/guard.py skips them all. Returns {pipeline: state}."""
+    start, wait_for = start or start_pipeline, wait_for or wait
+    if guard.stopped(store, today):
+        print(json.dumps({"skipped": "Databricks stopped for today", "why": guard.stopped(store, today)}))
+        return {}
+    todo = due(storage.get_json(MANIFEST, {}, store=store).get("_pending", {}), wanted, force=force)
+    out = {}
+    for short in todo:
+        try:
+            pid, uid = start(short)
+            state, errors = wait_for(pid, uid)
+        except RuntimeError as err:
+            state, errors, uid = "FAILED", [str(err)], None
         print(json.dumps({"pipeline": f"upx-{short}", "update": uid, "state": state}))
         for err in errors:
             print("ERROR", err)
-        if state != "COMPLETED":
-            raise SystemExit(f"upx-{short} update {uid} ended {state}")
-        ran(store, short)
+        out[short] = state
+        if state == "COMPLETED":
+            ran(store, short)
+            guard.ok(store)
+        else:
+            guard.failed(store, today, errors[0] if errors else f"upx-{short} ended {state}", tg)
+            break
+    return out
+
+
+if __name__ == "__main__":
+    from trader import telegram
+    store = storage.backend()
+    today = datetime.now(IST).date()
+    files = run(today, store=store)
+    wanted = [p for p in os.environ.get("UPX_PIPELINES", "").split() if p in FOLDERS]
+    print(json.dumps({"uploaded": len(files), "asked": wanted}))
+    states = pipelines(store, today, wanted, force=os.environ.get("UPX_FORCE_PIPELINE") == "true", tg=telegram)
+    bad = [p for p, st in states.items() if st != "COMPLETED"]
+    if bad:
+        raise SystemExit(f"failed: {', '.join('upx-' + p for p in bad)}")
