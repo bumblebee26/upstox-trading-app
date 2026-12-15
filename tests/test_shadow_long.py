@@ -61,6 +61,14 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self.pick("L10"), ["PROMO"])   # promoters +5 points
         self.assertEqual(self.pick("L07")[0], "PAYER")
 
+    def test_high_growth_needs_fast_sales_and_profit(self):
+        # 16 Dec, from a reel's Screener screen: 3-year sales growth over 50% a year and profit over 20%
+        data = dict(self.data, FAST=company(rev=(400, 200, 100, 50), profit=(80, 50, 35, 25)),       # sales +100%
+                    QUICK=company(rev=(240, 160, 110, 70), profit=(60, 40, 30, 20)),                # sales +51%
+                    THIN=company(rev=(400, 200, 100, 50), profit=(30, 28, 26, 25)),                 # profit +6%
+                    LOSS=company(rev=(400, 200, 100, 50), profit=(80, 50, 35, 25), pe="-4"))
+        self.assertEqual(lt.targets("L17", data, self.daily, self.today), ["FAST", "QUICK"])
+
     def test_caps(self):
         many = {f"X{i}": company() for i in range(30)}
         daily = {s: bars(i) for i, s in enumerate(many)}
@@ -84,7 +92,7 @@ class PickTest(unittest.TestCase):
 
     def test_catalog(self):
         self.assertEqual(set(lt.STRATEGIES), {"L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10",
-                                              "L15", "L16"})
+                                              "L15", "L16", "L17"})
 
 
 if __name__ == "__main__":

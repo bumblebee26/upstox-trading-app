@@ -12,7 +12,7 @@ TOP = 10
 WEIGHT = 0.10
 STRATEGIES = {"L01": "quality", "L02": "momentum", "L03": "momentum top 5", "L04": "value", "L05": "GARP",
               "L06": "magic formula", "L07": "dividend yield", "L08": "low volatility", "L09": "quality + momentum",
-              "L10": "shareholding up", "L15": "equal-weight Nifty Next 50", "L16": "equal-weight Nifty 50"}
+              "L10": "shareholding up", "L15": "equal-weight Nifty Next 50", "L16": "equal-weight Nifty 50", "L17": "high growth"}
 QUARTERLY = {"L15", "L16"}
 
 
@@ -110,6 +110,14 @@ def _ranked(lid, data, daily, today):
         median = pes[len(pes) // 2] if pes else 0
         ranked = rank.long_term({s: data[s]["ratios"] for s in ok if _pe(data[s]) <= median}, top=len(ok))
         return [r["symbol"] for r in ranked]
+    if lid == "L17":  # 3-year sales growth over 50% a year and profit over 20%, fastest sales first
+        rows = []
+        for s, d in data.items():
+            inc = (d.get("income") or {}).get("income_statement")
+            rev, profit = _cagr3(_series(inc, "revenue")), _cagr3(_series(inc, "net_profit"))
+            if _pe(d) and rev and rev > 50 and profit and profit > 20:
+                rows.append((-rev, s))
+        return [s for _, s in sorted(rows)]
     if lid == "L04":
         return [s for _, s in sorted((_pe(d), s) for s, d in data.items() if _quality(d) and _pe(d))]
     if lid == "L05":

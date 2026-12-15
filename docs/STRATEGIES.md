@@ -145,6 +145,7 @@ charges with the DP charge on sells. Fundamentals come from Upstox once a month.
 | L14 | Dividend growth | Dividend raised 5 years running |
 | L15 | Equal-weight Nifty Next 50 | Hold all 50 equally; rebalance in January, April, July and October |
 | L16 | Equal-weight Nifty 50 | Hold all 50 equally; rebalance in January, April, July and October |
+| L17 | High growth | 3-year sales growth over 50% a year and 3-year profit growth over 20% a year, profitable (P/E above 0); ranked by sales growth. From a Screener.in screen in a reel the owner shared on 16 Dec (it added market cap over ₹1,000 crore, which every Nifty 500 stock already meets) |
 
 ## 4. Benchmarks (built in PR 8)
 | ID | Benchmark | For |
