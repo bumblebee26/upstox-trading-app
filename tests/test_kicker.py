@@ -29,10 +29,41 @@ class KickerTest(unittest.TestCase):
     def test_a_failed_start_is_told_on_telegram_and_still_fails(self):
         sent = []
         with mock.patch.object(kicker.http, "request", side_effect=RuntimeError("GitHub said 500")), \
+                mock.patch.object(kicker.time, "sleep"), \
                 mock.patch.object(kicker.telegram, "send", side_effect=lambda text, **k: sent.append(text)):
             with self.assertRaises(RuntimeError):
                 kicker.handler({"workflow": "shadows.yml", "inputs": {}}, None)
         self.assertIn("could not start shadows.yml", sent[0])
+
+    def test_an_error_reply_is_silent_if_the_run_started_anyway(self):
+        # 15 Dec: GitHub answered HTTP 500 three times but still started stories.yml, so the alert was false
+        now = kicker._now()
+        runs = {"workflow_runs": [{"created_at": (now - kicker.timedelta(seconds=40)).strftime("%Y-%m-%dT%H:%M:%SZ")}]}
+
+        def req(method, url, **kw):
+            if method == "POST":
+                raise RuntimeError("HTTP 500")
+            self.assertIn("stories.yml/runs?event=workflow_dispatch", url)
+            return json.dumps(runs).encode()
+        with mock.patch.object(kicker.http, "request", side_effect=req), mock.patch.object(kicker.time, "sleep"), \
+                mock.patch.object(kicker.telegram, "send") as send:
+            out = kicker.handler({"workflow": "stories.yml", "inputs": {"kind": "evening"}}, None)
+        send.assert_not_called()
+        self.assertEqual(out, {"dispatched": "stories.yml", "inputs": {"kind": "evening"}, "after_error": "HTTP 500"})
+
+    def test_an_old_run_does_not_count(self):
+        old = (kicker._now() - kicker.timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        def req(method, url, **kw):
+            if method == "POST":
+                raise RuntimeError("HTTP 500")
+            return json.dumps({"workflow_runs": [{"created_at": old}]}).encode()
+        sent = []
+        with mock.patch.object(kicker.http, "request", side_effect=req), mock.patch.object(kicker.time, "sleep"), \
+                mock.patch.object(kicker.telegram, "send", side_effect=lambda text, **k: sent.append(text)):
+            with self.assertRaises(RuntimeError):
+                kicker.handler({"workflow": "stories.yml", "inputs": {}}, None)
+        self.assertIn("could not start stories.yml", sent[0])
 
     def test_only_known_workflows(self):
         with mock.patch.object(kicker.http, "request") as req:
