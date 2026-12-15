@@ -454,7 +454,7 @@ function intraday() {
     return row(`${esc(x.symbol)} ${link(x.symbol)}`, `${x.side === "SELL" ? "Short" : "Long"} ${num(x.qty)} at ${rs(x.avg, 2)}${x.now != null ? `, now ${rs(x.now, 2)}` : ""}${x.setup ? `, ${esc(x.setup)}` : ""}${x.exit_rule ? `, exit: ${EXIT_RULE[x.exit_rule] || x.exit_rule}` : ""}`, srs(pl), cls(pl)); })));
   if (wl.length) h += card(`Today's list · ${esc(wl[0].at || "")}`, topN("iwl", wl.map(w => row(`${esc(w.symbol)} ${link(w.symbol)}`, esc(w.reason) + ((w.why || []).length ? `. Code: ${esc(w.why.join(", "))}` : ""), "", "mute"))));
   if (exits.length || passes.length || ideas.length) h += card(`Today's trades · ${dm(day)}`, topN("itr", exits.concat(ideas, passes)));
-  h += forecastCard("intraday") + intradayPlan(day) + rulesCompared() + autoBar();
+  h += forecastCard("intraday") + intradayRules();
   return h + star();
 }
 function candleChart(c, exit) {  // 5-minute bars with entry, stop, target and exit lines; ‹ Candles › or Line
@@ -471,25 +471,19 @@ function candleChart(c, exit) {  // 5-minute bars with entry, stop, target and e
   if (exit && exit.price) g += line(exit.price, "var(--accent)", "exit", true);
   return `<div style="display:flex;justify-content:flex-end">${s}</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:130px;background:var(--tile);border-radius:8px" role="img" aria-label="${esc(c.symbol)} 5-minute chart with entry, stop and target">${g}</svg>`;
 }
-function intradayPlan(day) {
-  const pi = pools().intraday || {}, lim = pi.limits || {}, ch = pi.exit_choice || null;
-  if (!Object.keys(lim).length) return "";
-  const rows = [lim.risk_pct != null ? row("Risk a trade", lim.vix_scaled ? "scaled by India VIX" : "", num(lim.risk_pct, 1) + "% of the pool") : "",
-    lim.entry_window ? row("New entries", "", esc(lim.entry_window)) : "",
-    lim.max_open != null ? row("Most open at once", "", num(lim.max_open)) : "",
+function intradayRules() {  // the code limits, auto mode and each setup's exit rule this week, in one card
+  const p = pools().intraday || {}, l = p.limits || {}, ch = p.exit_choice || null;
+  if (!Object.keys(l).length && p.auto == null) return "";
+  return card("Intraday rules", [row("Auto mode", p.auto ? "the AI places its own trades" : "each trade waits for your YES", p.auto ? "ON" : "OFF", p.auto ? "up" : "mute"),
+    l.risk_pct != null ? row("Risk a trade", l.vix_scaled ? "scaled by India VIX" : "", num(l.risk_pct, 1) + "% of the pool") : "",
+    l.entry_window ? row("New entries", "", esc(l.entry_window)) : "",
+    l.max_open != null ? row("Most open at once", "", num(l.max_open)) : "",
+    l.max_position_pct != null ? row("Largest position", "", num(l.max_position_pct) + "% of the pool") : "",
+    l.max_trades_day != null ? row("Trades a day", "", "up to " + num(l.max_trades_day)) : "",
+    l.daily_limit_r != null ? row("Stop for the day after", "", num(l.daily_limit_r) + " × the risk lost") : "",
+    l.cooloff_after != null ? row("Pause", `after ${num(l.cooloff_after)} losses in a row`, num(l.cooloff_min) + " min") : "",
     ...Object.entries(SETUP_OF).map(([e, name]) => row(name, "exit rule this week", EXIT_RULE[(ch && ch.choice && ch.choice[e]) || "X4"])),
-    ch ? note(`Chosen by the shadows on ${dm(ch.as_of)} from ${ch.days} days; a rule needs 30 trades, else breakeven, then 2R.`) : note("Until the shadows choose (Fridays), every setup uses breakeven, then 2R.")].join("");
-  return card(`Intraday plan · ${dm(day)}`, rows);
-}
-function autoBar() {
-  const p = pools().intraday;
-  if (!p) return "";
-  const l = p.limits || {};
-  return card("Auto bar and sizing", row("Auto mode", p.auto ? "the AI places its own trades" : "each trade waits for your YES", p.auto ? "ON" : "OFF", p.auto ? "up" : "mute")
-    + (l.max_position_pct != null ? row("Largest position", "", num(l.max_position_pct) + "% of the pool") : "")
-    + (l.max_trades_day != null ? row("Trades a day", "", "up to " + num(l.max_trades_day)) : "")
-    + (l.daily_limit_r != null ? row("Stop for the day after", "", num(l.daily_limit_r) + " × the risk lost") : "")
-    + (l.cooloff_after != null ? row("Pause", `after ${num(l.cooloff_after)} losses in a row`, num(l.cooloff_min) + " min") : ""));
+    ch ? note(`Chosen by the shadows on ${dm(ch.as_of)} from ${ch.days} days; a rule needs 30 trades, else breakeven, then 2R.`) : note("Until the shadows choose (Fridays), every setup uses breakeven, then 2R.")].join(""));
 }
 function realVsShadows(pool) {
   const [segH, show] = seg("rvs:" + pool, ["Real", "Shadows", "Both"]);
@@ -511,15 +505,6 @@ function realVsShadows(pool) {
   series = (show !== "Shadows" ? [{name: "Real", pts: real, real: true}] : []).concat(show !== "Real" ? pick : []).concat(nb.length ? [{name: "NIFTYBEES", pts: nb, dash: true}] : []);
   return chart("rvs-" + pool + show, "P&L: real vs shadows", series, "%", "3M", segH);
 }
-function rulesCompared() {
-  const board = ds("shadow_board").filter(r => !/^[SLB]\d/.test(r.variant));
-  if (!board.length) return "";
-  const real = ds("trades").filter(r => r.pool === "intraday").reduce((a, r) => a + r.net_rs, 0);
-  const [s, mode] = sw("rules", ["vs real", "Total"]);
-  const rows = board.sort((a, b) => b.net_rs - a.net_rs).map((r, i) => row(`${i === 0 ? "★ " : ""}${esc(r.variant)}`, `${esc(r.family || "")}, ${nTrades(r.trades)}, ${esc(r.status || "")}`,
-    mode === "Total" ? srs(r.net_rs) : srs(r.net_rs - real), cls(mode === "Total" ? r.net_rs : r.net_rs - real)));
-  return card("Rules compared (same trades)", row("Real", `${nTrades(ds("trades").filter(r => r.pool === "intraday").length)}, last 90 days`, srs(real), cls(real)) + topN("rules", rows), s);
-}
 
 // ---- Stocks › Shadows: each shadow's results and, on tap, its rule (shadows/rules.py, from docs/STRATEGIES.md) ----
 function ruleText(v, x) {  // the rule, plus India VIX's last close for the O1 filter (it uses the previous close)
@@ -528,18 +513,6 @@ function ruleText(v, x) {  // the rule, plus India VIX's last close for the O1 f
 }
 function fold(id, summary, body) {  // a row that opens on tap; remembered while the app is open
   return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${summary}</summary>${body}</details>`;
-}
-function shadowValues() {  // swing and long-term ledgers: the latest day, tap for value day by day
-  const [s, pick] = sw("shv", ["Swing", "Long-term"]), kind = pick === "Swing" ? "swing" : "long-term", sfx = pick === "Swing" ? "-swing" : "-long";
-  const vals = ds("shadow_values").filter(r => r.kind === kind || (r.kind === "benchmark" && (!r.shadow.includes("-") || r.shadow.endsWith(sfx))));
-  if (!vals.length) return "";
-  const latest = latestDay(vals);
-  const rows = vals.filter(r => r.day === latest).sort((a, b) => b.gain_pct - a.gain_pct).map(r => {
-    const id = ("sv-" + r.shadow).replace(/[^\w-]/g, "_");
-    return fold(id, row(esc(r.shadow), `${rs(r.value)}, ${r.kind === "benchmark" ? "benchmark" : `${r.holdings} held`}`, pct(r.gain_pct), cls(r.gain_pct)),
-      chart(id, "Value", [{name: r.shadow, pts: vals.filter(x => x.shadow === r.shadow).map(x => [x.day, x.value])}], "₹", "3M", "", false, {bare: true, price: true}));
-  });
-  return card(`${pick} shadows, ${dm(latest)}`, topN("shv" + pick, rows), s);
 }
 function shadowDays() {  // intraday shadows by day: tap a day for each shadow's trades and net
   const by = {};
@@ -595,7 +568,7 @@ function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; 
       <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p></details>`;
   });
   let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), `<span>${s} ${ms}</span>`);
-  h += shadowValues() + shadowDays() + shadowRules(R);
+  h += shadowDays() + shadowRules(R);
   return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(best.net_rs)} over ${nTrades(best.trades)}.`) : "");
 }
 
@@ -615,8 +588,6 @@ function holdPool(pool) {
               tile("Trades", String(ds("trades").filter(r => r.pool === pool).length), `${shTrades} by shadows`),
               tile("Open now", String(p.open), p.open === 1 ? "position" : "positions")], 3, true);
   h += realVsShadows(pool);
-  const read = todaysRead();
-  if (read) h += note("Today's read: " + read.replace(/^./, c => c.toLowerCase()));
   const tr = ev.filter(e => ["placed", "fill", "exit"].includes(e.event)).map(e => decisionRow(e, row(`${e.event === "exit" ? "SELL" : "BUY"} ${esc(e.symbol)} ${link(e.symbol)}`,
     `${num(e.qty)} at ${rs(e.price, 2)}`, e.event === "exit" ? srs(e.net_rs) : rs((e.qty || 0) * (e.price || 0)), e.event === "exit" ? cls(e.net_rs) : "")));
   if (tr.length) h += card(`Today's trades · ${dm(day)}`, topN("tr" + pool, tr));
@@ -895,7 +866,6 @@ function ratingsTab() {
   const daily = ds("trading_daily");
   if (daily.length) {
     const series = Object.keys(POOL).map(p => ({name: POOL[p], pts: cumulative(daily.filter(r => r.pool === p).map(r => [r.day, r.net_rs]))})).filter(s => s.pts.length);
-    h += card("Performance", Object.keys(POOL).map(p => { const x = poolNow(p); return x ? row(POOL[p], `${rs(x.balance)} now`, pct((x.balance / x.start - 1) * 100), cls(x.balance - x.start)) : ""; }).join(""));
     h += chart("perf", "Net by pool", series, "₹");
   }
   const tl = ds("timeline");

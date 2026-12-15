@@ -595,129 +595,6 @@
       "width": 6,
       "height": 5
      }
-    },
-    {
-     "widget": {
-      "name": "desk-decisions",
-      "queries": [
-       {
-        "name": "main_query",
-        "query": {
-         "datasetName": "decisions",
-         "fields": [
-          {
-           "name": "pool",
-           "expression": "`pool`"
-          },
-          {
-           "name": "trade_date",
-           "expression": "`trade_date`"
-          },
-          {
-           "name": "at_ist",
-           "expression": "`at_ist`"
-          },
-          {
-           "name": "event",
-           "expression": "`event`"
-          },
-          {
-           "name": "symbol",
-           "expression": "`symbol`"
-          },
-          {
-           "name": "side",
-           "expression": "`side`"
-          },
-          {
-           "name": "qty",
-           "expression": "`qty`"
-          },
-          {
-           "name": "price",
-           "expression": "`price`"
-          },
-          {
-           "name": "net_rs",
-           "expression": "`net_rs`"
-          },
-          {
-           "name": "reason",
-           "expression": "`reason`"
-          }
-         ],
-         "disaggregated": true
-        }
-       }
-      ],
-      "spec": {
-       "version": 2,
-       "widgetType": "table",
-       "encodings": {
-        "columns": [
-         {
-          "fieldName": "pool",
-          "displayName": "Pool"
-         },
-         {
-          "fieldName": "trade_date",
-          "displayName": "Day"
-         },
-         {
-          "fieldName": "at_ist",
-          "displayName": "Time (IST)"
-         },
-         {
-          "fieldName": "event",
-          "displayName": "What"
-         },
-         {
-          "fieldName": "symbol",
-          "displayName": "Stock"
-         },
-         {
-          "fieldName": "side",
-          "displayName": "Side"
-         },
-         {
-          "fieldName": "qty",
-          "displayName": "Shares"
-         },
-         {
-          "fieldName": "price",
-          "displayName": "Price ₹"
-         },
-         {
-          "fieldName": "net_rs",
-          "displayName": "Net",
-          "format": {
-           "type": "number-currency",
-           "currencyCode": "INR",
-           "abbreviation": "compact",
-           "decimalPlaces": {
-            "type": "max",
-            "places": 2
-           }
-          }
-         },
-         {
-          "fieldName": "reason",
-          "displayName": "Reason"
-         }
-        ]
-       },
-       "frame": {
-        "showTitle": true,
-        "title": "Latest decisions"
-       }
-      }
-     },
-     "position": {
-      "x": 0,
-      "y": 12,
-      "width": 12,
-      "height": 7
-     }
     }
    ]
   },
@@ -2818,7 +2695,7 @@
        },
        "frame": {
         "showTitle": true,
-        "title": "Intraday shadows, latest day"
+        "title": "Intraday shadows, total"
        }
       }
      },
