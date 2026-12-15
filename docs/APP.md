@@ -100,14 +100,16 @@ the evening update has built `gold.trade_timeline`; Scorecard shows the averages
 plus "Reviewed trades" (every intraday signal: its setup and exit rule, taken or vetoed with the veto's fact, and the real result or, if not taken, the 16:10 replay with the signal's own exit rule; a first row totals what the vetoes saved or cost), "Lessons in force" (each pool's fortnightly lessons with their evidence) and "Cost of entering late": how far the fill landed from the planned entry, as a share of the risk to the first
 stop (`fill_cost_r`, saved with each fill). It is the input for the mid-Dec review's entry-tolerance question.
 
+Removed 15 Dec as repeats: Intraday's Rules compared (the Shadows scoreboard again), the Shadows tab's swing and long-term values card (the scoreboard's Swing and Long-term switch and each pool's own scoreboard), Scorecard's Performance rows (Desk's Each pool) and the Today's read note on the Swing and Long pages (Markets has it). The dashboard's Desk page lost Latest decisions (each pool page has Decisions).
+
 A card whose data does not exist yet stays hidden (no empty boxes), except Time per trade (see above). Where the cards get their data:
 
 | Card | From |
 |---|---|
 | Market this morning | The latest brief message in the Telegram feed |
-| Today's read | One line worked out from the day's NSE prices (breadth, best and worst sector) |
+| Today's read (Markets, and Desk's Market at a glance) | One line worked out from the day's NSE prices (breadth, best and worst sector) |
 | Today's list (from 14 Dec) | The live file in market hours: the AI's watchlist with its reason and code's reasons; open positions show their setup and exit rule; a vetoed signal shows its fact |
-| Intraday plan, Auto bar and sizing | The code limits (`trader/risk.py`), auto mode and each setup's exit rule this week (`shadows/exit_choice.json`), read from the trader's state bucket |
+| Intraday rules | One card (from 15 Dec; it was Intraday plan and Auto bar and sizing): the code limits (`trader/risk.py`), auto mode and each setup's exit rule this week (`shadows/exit_choice.json`), read from the trader's state bucket |
 | Per-trade candle charts | The export fetches each reviewed stock's 5-minute candles for that day from Upstox |
 | Skipped ideas | The same candles: whether the stop or the target came first after the review |
 | Holdings now | The pools' saved state, with today's close |
@@ -124,10 +126,10 @@ A card whose data does not exist yet stays hidden (no empty boxes), except Time 
 | Rehearsal | Only when `UPX_SHOW_REHEARSAL` is set on the live and lakehouse jobs: the mode dot says "Rehearsal" instead of "Paper money" and every pool page shows the rehearsals' ledgers, trades and forecasts. Off from go-live (7 Dec) |
 | Open now (Intraday) | The live file: each open intraday position at its live price, with its profit or loss so far |
 | Forecasts (Intraday, Swing and Long-term) | `appdata/forecast.py` at 20:05 IST: a Databricks `ai_forecast` (version 2, 80% band) for each AI intraday trade actually taken (from 14 Dec; vetoed or expired signals get none: the 16:10 replay covers them), each swing and long-term proposal and holding, and the ★ best shadow's picks; the first row's chart is open; tap a row for its chart (price, the forecast made when it was proposed, the latest one, the band, stop and target). An intraday trade's forecast appears after the 20:05 run (until 14 Dec it was made live, with a Telegram line) |
-| Shadows (Stocks) | The dashboard's Shadows page as four cards: the scoreboard (`shadow_board.sql`; ‹ All / Intraday / Swing / Long-term › and ‹ Total / Last day ›: Total is the sum of every day's net, Last day is that day's net, from the intraday trades or the change in a swing or long-term ledger's value; best first, ★ always on the best total; tap for per trade, luck line and the rule), swing and long-term values (`shadow_values.sql`; tap for value day by day), intraday shadows by day (`shadow_intraday.sql`; tap a day for each shadow) and what each shadow does (‹ family ›). Rules are spelled out from `docs/STRATEGIES.md` by `shadows/rules.py` (in the data file as `rules`) |
+| Shadows (Stocks) | The dashboard's Shadows page as three cards: the scoreboard (`shadow_board.sql`; ‹ All / Intraday / Swing / Long-term › and ‹ Total / Last day ›: Total is the sum of every day's net, Last day is that day's net, from the intraday trades or the change in a swing or long-term ledger's value; best first, ★ always on the best total; tap for per trade, luck line and the rule), intraday shadows by day (`shadow_intraday.sql`; tap a day for each shadow) and what each shadow does (‹ family ›). Rules are spelled out from `docs/STRATEGIES.md` by `shadows/rules.py` (in the data file as `rules`) |
 | Forecast check (Scorecard) | `forecast_check.sql` and `forecast_trades.sql`: per pool, the proposal-day forecast against what happened over the last 30 days (direction right, inside the band, band width, typical miss, beat "no change", forecast vs AI), shown from 20 scored forecasts. The trading AI never reads forecasts (`tests/test_forecast.py`) |
 
-The Auto bar card shows today's limits only: there is no record of past limit changes yet (a "ladder" of versions
+The Intraday rules card shows today's limits only: there is no record of past limit changes yet (a "ladder" of versions
 needs each change logged, which can start at a review).
 
 A test (`tests/test_app_export.py`) checks that every dataset the page reads has a query file, and that every
