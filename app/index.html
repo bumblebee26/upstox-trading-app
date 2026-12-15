@@ -430,7 +430,7 @@ function intraday() {
                `${ev.filter(e => e.event === "placed").length} placed, ${ev.filter(e => e.event === "exit").length} closed, ${p.open} open`);
   const t = ds("trades").filter(r => r.pool === "intraday"), won = t.filter(r => r.won), wins = won.reduce((a, r) => a + r.net_rs, 0);
   const losses = t.filter(r => !r.won).reduce((a, r) => a + r.net_rs, 0);
-  if (t.length) h += tiles([tile("Win rate", pct(won.length / t.length * 100, 0).replace("+", ""), `of ${nTrades(t.length)}`),
+  if (t.length) h += tiles([tile("Win rate", pct(won.length / t.length * 100, 0).replace("+", ""), `of ${num(t.length)}, 90 days`),
                             tile("Per trade", srs(t.reduce((a, r) => a + r.net_rs, 0) / t.length), "last 90 days", cls(wins + losses)),
                             tile("Profit factor", losses ? num(wins / -losses, 2) : "–", "won ÷ lost", wins + losses >= 0 ? "up" : "dn")], 3, true);
   h += realVsShadows("intraday");

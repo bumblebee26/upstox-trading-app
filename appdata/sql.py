@@ -36,7 +36,8 @@ def to_rows(reply):
         row = {}
         for col, v in zip(cols, raw):
             t = col.get("type_name")
-            row[col["name"]] = (int(v) if t in INTEGERS else float(v)) if v is not None and t in NUMBERS else v
+            row[col["name"]] = (v == "true" if t == "BOOLEAN" else (int(v) if t in INTEGERS else float(v)) if t in NUMBERS else v) \
+                if v is not None else None
         out.append(row)
     return out
 
