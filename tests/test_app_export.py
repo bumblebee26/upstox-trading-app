@@ -12,6 +12,12 @@ from core import storage
 
 
 class SqlRowsTest(unittest.TestCase):
+    def test_booleans_become_booleans(self):
+        # 15 Dec: "false" stayed text, so the app counted every trade as a win and swing skipped every stock as near_low
+        reply = {"manifest": {"schema": {"columns": [{"name": "won", "type_name": "BOOLEAN"}]}},
+                 "result": {"data_array": [["true"], ["false"], [None]]}}
+        self.assertEqual(sql.to_rows(reply), [{"won": True}, {"won": False}, {"won": None}])
+
     def test_numbers_become_numbers_and_the_rest_stays_text(self):
         reply = {"manifest": {"schema": {"columns": [{"name": "day", "type_name": "DATE"}, {"name": "net", "type_name": "DOUBLE"},
                                                      {"name": "n", "type_name": "LONG"}]}},
