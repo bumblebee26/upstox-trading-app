@@ -25,6 +25,7 @@ COLUMNS = {
     "shadow_board": "day variant family trades net_rs avg_trade_rs luck_line status",
     "shadow_intraday": "day variant net_rs trades",
     "shadow_rules": "shadow family name rule",
+    "shadow_trades": "day variant symbol side entry_at exit_at entry exit_price exit_reason qty net_rs r",
     "shadow_values": "day shadow kind capital value gain_rs gain_pct holdings closed_trades",
     "timeline": "trade_date pool symbol review_id net_rs approval approval_s placing_s fill_s "
                 "fill_cost_r hold_min total_min",

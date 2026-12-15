@@ -181,6 +181,17 @@
    ]
   },
   {
+   "name": "shadow_trades",
+   "displayName": "Shadow trades",
+   "queryLines": [
+    "-- Each intraday shadow's trades of the last 30 days, newest first: the Shadows tab lists a shadow's trades when tapped.\n",
+    "-- shortcut: 30 days keeps the phone's data file small (about 5,000 rows); page by shadow if more history is needed.\n",
+    "SELECT day, variant, symbol, side, substr(entry_time, 12, 5) AS entry_at, substr(exit_time, 12, 5) AS exit_at, entry,\n",
+    "       exit_price, exit_reason, qty, net_rs, r\n",
+    "FROM upx.silver.shadow_trades WHERE day >= date_sub(current_date(), 30) ORDER BY day DESC, entry_time DESC\n"
+   ]
+  },
+  {
    "name": "shadow_values",
    "displayName": "Shadow values",
    "queryLines": [
@@ -2866,6 +2877,121 @@
     },
     {
      "widget": {
+      "name": "shadows-trades",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "shadow_trades",
+         "fields": [
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "variant",
+           "expression": "`variant`"
+          },
+          {
+           "name": "symbol",
+           "expression": "`symbol`"
+          },
+          {
+           "name": "side",
+           "expression": "`side`"
+          },
+          {
+           "name": "entry_at",
+           "expression": "`entry_at`"
+          },
+          {
+           "name": "exit_at",
+           "expression": "`exit_at`"
+          },
+          {
+           "name": "exit_reason",
+           "expression": "`exit_reason`"
+          },
+          {
+           "name": "net_rs",
+           "expression": "`net_rs`"
+          },
+          {
+           "name": "r",
+           "expression": "`r`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "day",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "variant",
+          "displayName": "Shadow"
+         },
+         {
+          "fieldName": "symbol",
+          "displayName": "Stock"
+         },
+         {
+          "fieldName": "side",
+          "displayName": "Side"
+         },
+         {
+          "fieldName": "entry_at",
+          "displayName": "In"
+         },
+         {
+          "fieldName": "exit_at",
+          "displayName": "Out"
+         },
+         {
+          "fieldName": "exit_reason",
+          "displayName": "Exit"
+         },
+         {
+          "fieldName": "net_rs",
+          "displayName": "Net",
+          "format": {
+           "type": "number-currency",
+           "currencyCode": "INR",
+           "abbreviation": "compact",
+           "decimalPlaces": {
+            "type": "max",
+            "places": 2
+           }
+          }
+         },
+         {
+          "fieldName": "r",
+          "displayName": "R"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Intraday shadow trades, last 30 days"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 24,
+      "width": 12,
+      "height": 8
+     }
+    },
+    {
+     "widget": {
       "name": "shadows-rules",
       "queries": [
        {
@@ -2925,7 +3051,7 @@
      },
      "position": {
       "x": 0,
-      "y": 24,
+      "y": 32,
       "width": 12,
       "height": 10
      }
