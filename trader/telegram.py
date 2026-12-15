@@ -135,7 +135,7 @@ def poll(offset, wait=25):
         elif "callback_query" in u and str(u["callback_query"]["message"]["chat"]["id"]) == owner:
             msg = u["callback_query"]["message"]
             out.append({"kind": "button", "id": u["callback_query"]["id"], "data": u["callback_query"]["data"],
-                        "message_id": msg.get("message_id"),
+                        "message_id": msg.get("message_id"), "sent": msg.get("date"),
                         "buttons": [[(b["text"], b.get("callback_data")) for b in row]
                                     for row in (msg.get("reply_markup") or {}).get("inline_keyboard", [])]})
         elif "message_reaction" in u and str(u["message_reaction"]["chat"]["id"]) == owner:

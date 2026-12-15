@@ -848,8 +848,7 @@ function forecastCheck() {
 }
 
 // Each step of a trade, from gold.trade_timeline: [column, label, unit]. Used per trade and as averages.
-const STEPS = [["facts_s", "Gathering facts", "s"], ["ai_decide_s", "AI deciding", "min"],
-               ["approval_s", "Approval", "s"], ["placing_s", "Placing the order", "s"], ["fill_s", "Order filled", "s"], ["hold_min", "Held for", "held"]];
+const STEPS = [["approval_s", "Approval", "s"], ["placing_s", "Placing the order", "s"], ["fill_s", "Order filled", "s"], ["hold_min", "Held for", "held"]];
 const stepTimes = r => STEPS.filter(([k]) => r[k] != null).map(([k, label, u]) =>
   [label, u === "min" && r[k] >= 60 ? num(r[k] / 60, 1) + " min" : u === "held" ? num(r[k], 0) + " min" : num(r[k], r[k] < 10 ? 1 : 0) + " s"]);  // under a minute shows in seconds
 
@@ -861,7 +860,8 @@ function ratingsTab() {
   const call = (said, x, how) => { const p = x.t ? Math.round(x.w / x.t * 100) : null;
     return `<div class="call"><div class="ct"><span>When you said ${said}<small>${x.t ? `${x.w} of ${x.t} ${how}` : "no trades yet"}</small></span><b>${p == null ? "–" : p + "%"}</b></div><div class="meter"><i style="width:${p || 0}%"></i></div></div>`; };
   if (calls.length) h += card("Your calls", call("Yes", u, "made money") + call("No", d, "lost money, so you were right")
-    + (un.t ? note(`${un.t} trade${un.t === 1 ? "" : "s"} went ahead without your call.`) : ""));
+    + (un.t ? note(`${un.t} trade${un.t === 1 ? "" : "s"} went ahead without your call.`) : "")
+    + note("You can vote 👍 or 👎 up to 24 hours after a trade's message."));
   h += forecastCheck();
   const daily = ds("trading_daily");
   if (daily.length) {

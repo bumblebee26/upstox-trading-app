@@ -271,6 +271,19 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn("ABC", self.e.state["positions"])
         self.assertEqual(self.events("rating")[0]["rating"], "up")
 
+    def test_a_reaction_counts_the_next_day_within_24_hours(self):
+        self.e.place_trade(self.review()["review_id"], why="-")
+        msg_id = self.e.state["positions"]["ABC"]["msg_id"]
+        self.clock.t += timedelta(hours=20)
+        self.e.start_day()  # a new day used to clear the message list
+        self.tg.updates = [{"kind": "reaction", "message_id": msg_id, "emoji": "👎"}]
+        self.e.handle_updates()
+        self.clock.t += timedelta(hours=5)
+        self.tg.updates = [{"kind": "reaction", "message_id": msg_id, "emoji": "👍"}]
+        self.e.handle_updates()
+        votes = [e["rating"] for d in (DAY, self.clock.t.date()) for e in journal.read(d, base_dir=self.dir) if e["event"] == "rating"]
+        self.assertEqual(votes, ["down"])
+
     def test_the_track_record_notes_whether_the_target_was_reached(self):
         self.e.place_trade(self.review()["review_id"], why="-")
         self.e.exit_position("ABC", why="-", price=511.0)  # target 510
@@ -519,6 +532,17 @@ class RatingFeedbackTest(unittest.TestCase):
 
     def setUp(self):
         EngineTest.setUp(self)
+
+    def test_votes_close_24_hours_after_the_trade_message(self):
+        sent = int(self.clock.t.replace(tzinfo=engine.IST).timestamp())  # Telegram gives the message time in Unix seconds
+        self.clock.t += timedelta(hours=23)
+        self.e._button({"id": "c1", "data": "rate:ABC-1:up", "message_id": 77, "buttons": [], "sent": sent})
+        self.assertEqual(self.tg.answers[-1], "👍 saved")
+        self.clock.t += timedelta(hours=2)  # 25 hours after
+        self.e._button({"id": "c2", "data": "rate:ABC-1:down", "message_id": 77, "buttons": [], "sent": sent})
+        self.assertEqual(self.tg.answers[-1], "Voting closed: it is open for 24 hours after the trade")
+        votes = [e["rating"] for e in journal.read((self.clock.t - timedelta(hours=2)).date(), base_dir=self.dir) if e["event"] == "rating"]
+        self.assertEqual(votes, ["up"])
 
     def test_a_rating_is_confirmed_and_marked(self):
         rows = [[("👍", "rate:ABC-1:up"), ("👎", "rate:ABC-1:down")], [("EXIT", "exit:ABC"), ("ℹ️ Full reasons", "info:ABC-1")]]

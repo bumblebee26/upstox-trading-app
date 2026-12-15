@@ -118,8 +118,8 @@ def _pool_page(pool, title):
                       ("actual", "Actual ₹"), ("in_band", "Inside the band"), ("err_pct", "Miss %")], 0, 23, 12, 6)]
     if pool == "intraday":
         layout.append(_table("intraday-timeline", "timeline", "Time per trade",
-                             [("trade_date", "Day"), ("symbol", "Stock"), ("facts_s", "Facts s"), ("ai_decide_s", "AI s"),
-                              ("approval", "Approval"), ("fill_s", "Fill s"),
+                             [("trade_date", "Day"), ("symbol", "Stock"), ("approval", "Approval"), ("placing_s", "Placing s"),
+                              ("fill_s", "Fill s"),
                               ("hold_min", "Held min"), ("net_rs", "Net", "rs")], 0, 29, 12, 6))
     return _page(pool, title, layout)
 
