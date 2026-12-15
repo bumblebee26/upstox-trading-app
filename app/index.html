@@ -546,6 +546,15 @@ function dayNets(day, intraday, values) {  // {shadow: net ₹ on `day`}: intrad
   });
   return out;
 }
+const EXIT_WHY = {stop: "stop", target: "target", square_off: "15:15 close", trail: "trailing stop", breakeven: "breakeven",
+  candle_stop: "candle close past the stop", vwap: "back through VWAP", weak: "two weak closes"};
+function shadowTrades(v) {  // a shadow's trades of the last 30 days (intraday shadows only), newest first
+  const t = ds("shadow_trades").filter(r => r.variant === v);
+  if (!t.length) return "";
+  return `<span class="lbl" style="margin-top:8px">Trades, last 30 days</span>` + topN("sht" + v, t.map(r => row(`${esc(r.symbol)} ${link(r.symbol)}`,
+    `${dm(r.day)}, ${r.side === "SELL" ? "short" : "long"} ${r.entry_at}–${r.exit_at}, ${EXIT_WHY[r.exit_reason] || esc(r.exit_reason || "")}`,
+    two(srs(r.net_rs), r.r == null ? "" : `${r.r > 0 ? "+" : ""}${num(r.r, 2)}R`), cls(r.net_rs))));
+}
 function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; tap for its numbers and rule
   const [s, pick] = sw("shk", ["All", "Intraday", "Swing", "Long-term"]), R = S.data.rules || {};
   const [ms, mode] = sw("shm", ["Total", "Last day"]);
@@ -565,7 +574,7 @@ function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; 
       mode === "Total" ? `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(r.trades || 0)}, ${esc(r.status || "")}`
         : `${esc(x.name || "")}${x.name ? ", " : ""}${day ? dm(day) : "no day yet"}`, val(shown(r)), shown(r) == null ? "mute" : cls(shown(r)))}</summary>
       <div style="margin-top:8px">${tiles([tile("Trades", String(r.trades || 0), ""), tile("Per trade", val(r.avg_trade_rs), ""), tile("Luck line", val(r.luck_line), "")], 3, true)}</div>
-      <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p></details>`;
+      <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p>${shadowTrades(r.variant)}</details>`;
   });
   let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), `<span>${s} ${ms}</span>`);
   h += shadowDays() + shadowRules(R);
