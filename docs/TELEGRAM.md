@@ -63,7 +63,7 @@ Both read and write the same saved state, so a `/pause` sent at night holds for 
 | During the session | Each trade (with its buttons), stop moves 🛑, exits with net P&L after charges |
 | Session end | 📒 Day report: trades, wins, P&L after charges, and whether the ledger and journal agree |
 | 20:45 | Swing and long-term decisions, with 👍/👎 |
-| Any time something fails | ⚠️ alerts: no session by 09:10, a silent session (the guardian), a session that stopped and why, the kicker unable to start a job |
+| Any time something fails | ⚠️ alerts: no session by 09:10, a silent session (the guardian), a session that stopped and why, the kicker unable to start a job (not sent when GitHub answers with an error but the run started anyway) |
 
 ## 5. Rehearsals
 
