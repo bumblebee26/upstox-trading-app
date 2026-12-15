@@ -193,10 +193,10 @@
    "name": "timeline",
    "displayName": "Timeline",
    "queryLines": [
-    "-- Who took how long on each trade (last 90 days).\n",
-    "SELECT trade_date, pool, symbol, review_id, net_rs, facts_s, ai_decide_s, approval, approval_s,\n",
-    "       placing_s, fill_s, fill_cost_r, hold_min, total_min\n",
-    "FROM upx.gold.trade_timeline WHERE trade_date >= date_sub(current_date(), 90)\n"
+    "-- Who took how long on each trade (last 90 days), for trades taken the current way: from code's signal, with no\n",
+    "-- council step (those had an \"AI deciding\" time; the council was removed on 14 Dec).\n",
+    "SELECT trade_date, pool, symbol, review_id, net_rs, approval, approval_s, placing_s, fill_s, fill_cost_r, hold_min, total_min\n",
+    "FROM upx.gold.trade_timeline WHERE trade_date >= date_sub(current_date(), 90) AND ai_decide_s IS NULL\n"
    ]
   },
   {
@@ -1234,16 +1234,12 @@
            "expression": "`symbol`"
           },
           {
-           "name": "facts_s",
-           "expression": "`facts_s`"
-          },
-          {
-           "name": "ai_decide_s",
-           "expression": "`ai_decide_s`"
-          },
-          {
            "name": "approval",
            "expression": "`approval`"
+          },
+          {
+           "name": "placing_s",
+           "expression": "`placing_s`"
           },
           {
            "name": "fill_s",
@@ -1276,16 +1272,12 @@
           "displayName": "Stock"
          },
          {
-          "fieldName": "facts_s",
-          "displayName": "Facts s"
-         },
-         {
-          "fieldName": "ai_decide_s",
-          "displayName": "AI s"
-         },
-         {
           "fieldName": "approval",
           "displayName": "Approval"
+         },
+         {
+          "fieldName": "placing_s",
+          "displayName": "Placing s"
          },
          {
           "fieldName": "fill_s",

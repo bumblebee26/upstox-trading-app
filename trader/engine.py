@@ -39,6 +39,7 @@ SETUPS = ("Opening range breakout", "VWAP reclaim", "VWAP loss", "Previous day h
           "Mean reversion")
 APPROVAL_WAIT_SEC = 180
 LIST_SIZE = 20
+VOTE_HOURS = 24  # a 👍/👎 counts for this long after the trade's message, then voting closes
 PREOPEN_DONE = (9, 13)    # NSE pre-open (from 7 Sep 2026): orders until a random close 9:08-9:10, matching to 9:12
 SIGNAL_EXPIRY_MIN = 5     # a signal is good until the next 5-minute close
 CORE_ENTRIES = ("E02", "E04", "E05", "E09")
@@ -101,7 +102,9 @@ class Engine:
         vix = self.ux.quotes([vix_key]).get(vix_key, {}).get("last_price") if vix_key else None
         ledger.new_day(self.state, day, vix=vix)
         if new:
-            self.state.update(reviews={}, msg_index={}, list={}, watchlist={}, signals={}, signalled=[], traded=[], reasons={})
+            self.state.update(reviews={}, list={}, watchlist={}, signals={}, signalled=[], traded=[], reasons={})
+            self.state["msg_index"] = {m: v for m, v in self.state["msg_index"].items()  # kept while votes are open
+                                       if isinstance(v, list) and not self._vote_closed(datetime.fromisoformat(v[1]))}
         self.exit_choice = (storage.get_json(exits.CHOICE_KEY, store=self.store) or {}).get("choice") or {}
         self.lessons = lessons.active("intraday", self.store, day)
         self.monitor_once()  # stops touched while no session was running (between morning and afternoon)
@@ -500,7 +503,7 @@ class Engine:
                         fill_cost_r=round((fill - r["entry"]) / (r["entry"] - r["stop"]), 3))
         self.state["positions"][r["symbol"]].update(setup=r["setup"], review_id=review_id, msg_id=mid,
                                                     key=r["key"], invalid_if=r["invalid_if"], timeline=timeline)
-        self.state["msg_index"][str(mid)] = review_id
+        self.state["msg_index"][str(mid)] = [review_id, self.now().isoformat(timespec="seconds")]
         self._journal("fill", review_id=review_id, symbol=r["symbol"], side=r["side"], qty=r["qty"], price=fill,
                       at=self.now().isoformat(timespec="seconds"),
                       decided_at=decided_at.replace(tzinfo=IST).isoformat(timespec="seconds"), decided_price=live,
@@ -637,8 +640,9 @@ class Engine:
             elif u["kind"] == "button":
                 self._button(u)
             elif u["kind"] == "reaction" and u.get("emoji") in ("👍", "👎"):
-                rid = self.state["msg_index"].get(str(u["message_id"]))
-                if rid:
+                v = self.state["msg_index"].get(str(u["message_id"]))
+                rid, sent = ([v, None] if isinstance(v, str) else v) if v else [None, None]  # str: saved before 16 Dec
+                if rid and not (sent and self._vote_closed(datetime.fromisoformat(sent))):
                     self._journal("rating", review_id=rid, rating="up" if u["emoji"] == "👍" else "down", via="reaction")
         if updates:
             self._save()
@@ -668,10 +672,16 @@ class Engine:
         else:  # /help, /start, or anything unknown
             self.tg.send(telegram.help_text())
 
+    def _vote_closed(self, sent):
+        return self.now() - sent > timedelta(hours=VOTE_HOURS)
+
     def _button(self, u):
         kind, _, rest = u["data"].partition(":")
         if kind == "rate":
             rid, _, rating = rest.rpartition(":")
+            if u.get("sent") and self._vote_closed(datetime.fromtimestamp(u["sent"], IST).replace(tzinfo=None)):
+                self.tg.answer_button(u["id"], f"Voting closed: it is open for {VOTE_HOURS} hours after the trade")
+                return
             self._journal("rating", review_id=rid, rating=rating, via="button")
             self.tg.answer_button(u["id"], ("👍" if rating == "up" else "👎") + " saved")
             if u.get("message_id") and u.get("buttons"):  # mark the choice on the message; tapping again changes it

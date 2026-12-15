@@ -39,7 +39,7 @@ stop is never widened.
 | A placed intraday trade | ℹ️ Full reasons | The signal and the watchlist reason, and the exit rule code runs (before 13 Dec it found nothing once the trade was placed) |
 | A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app. A tap pops "👍 saved" and marks the button with ✅ (from 14 Dec); tap the other one to change it. During market hours the session answers within about 25 seconds; otherwise the responder within a minute |
 
-A 👍 or 👎 *reaction* on a trade message counts the same as the button.
+A 👍 or 👎 *reaction* on a trade message counts the same as the button. Voting is open for 24 hours after the trade's message (from 16 Dec; `trader/engine.py` `VOTE_HOURS`): after that the button answers "Voting closed" and nothing is saved, and a reaction is ignored. Before 16 Dec a button counted at any time and a reaction only until the next morning's session.
 
 A signal's trade message (from 14 Dec) shows the target its exit rule sets from the actual fill (or "🎯 none" for a
 trailing or VWAP exit), the risk from the fill, and an "Exit:" line naming the rule.

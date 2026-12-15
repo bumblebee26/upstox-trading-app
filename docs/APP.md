@@ -95,9 +95,11 @@ a short list or the VIX mood. Before saving, a slide is dropped if its shape is 
 is not in the data, or if it tells the reader what to buy or sell. If Claude fails, plain-data stories are saved
 instead. Everything lands in `app/data/stories.json`.
 
-Each intraday trade's details show its own step times (facts, AI, approval, placing, fill, held) once
-the evening update has built `gold.trade_timeline`; Scorecard shows the averages, or "No finished trades yet",
-plus "Reviewed trades" (every intraday signal: its setup and exit rule, taken or vetoed with the veto's fact, and the real result or, if not taken, the 16:10 replay with the signal's own exit rule; a first row totals what the vetoes saved or cost), "Lessons in force" (each pool's fortnightly lessons with their evidence) and "Cost of entering late": how far the fill landed from the planned entry, as a share of the risk to the first
+Each intraday trade's details show its own step times (approval, placing, fill, held) once
+the evening update has built `gold.trade_timeline`; Scorecard shows the averages of trades taken the current way (from code's
+signal; the council's "Gathering facts" and "AI deciding" steps and its trades are left out from 16 Dec), or "No finished trades yet".
+"Your calls" says that a vote is open for 24 hours after a trade's message. Scorecard also has
+"Reviewed trades" (every intraday signal: its setup and exit rule, taken or vetoed with the veto's fact, and the real result or, if not taken, the 16:10 replay with the signal's own exit rule; a first row totals what the vetoes saved or cost), "Lessons in force" (each pool's fortnightly lessons with their evidence) and "Cost of entering late": how far the fill landed from the planned entry, as a share of the risk to the first
 stop (`fill_cost_r`, saved with each fill). It is the input for the mid-Dec review's entry-tolerance question.
 
 Removed 15 Dec as repeats: Intraday's Rules compared (the Shadows scoreboard again), the Shadows tab's swing and long-term values card (the scoreboard's Swing and Long-term switch and each pool's own scoreboard), Scorecard's Performance rows (Desk's Each pool) and the Today's read note on the Swing and Long pages (Markets has it). The dashboard's Desk page lost Latest decisions (each pool page has Decisions).
