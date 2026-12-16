@@ -63,6 +63,41 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(failed, ["vix"])
 
 
+class FuelCheckTest(unittest.TestCase):
+    """16 Dec: Upstox's Mumbai page said petrol ₹113.18 while pumps and Goodreturns said ₹111.21."""
+    GOOD = "<p>Today&#x27;s petrol price in Mumbai stands at <b>₹111.21</b> per litre.</p>"
+
+    def fetch(self, upstox_page, good_page):
+        def f(method, url, **kw):
+            if "goodreturns" in url:
+                if good_page is None:
+                    raise OSError("down")
+                return good_page.encode()
+            if "upstox.com" in url:
+                return upstox_page.encode()
+            raise OSError("not needed here")
+        return f
+
+    def petrol(self, upstox_page, good_page):
+        vals, _ = markets.fetch_all(fetch=self.fetch(upstox_page, good_page), quotes=lambda k: {},
+                                    massive_key=lambda: "k")
+        return vals["petrol"]
+
+    def test_goodreturns_line(self):
+        self.assertEqual(markets.parse_goodreturns(self.GOOD), 111.21)
+
+    def test_agreeing_sources_keep_upstox_and_its_day(self):
+        self.assertEqual(self.petrol(PETROL, self.GOOD), {"value": 111.21, "as_of": "2026-11-28", "source": "Upstox"})
+
+    def test_disagreeing_sources_show_goodreturns_and_say_so(self):
+        got = self.petrol(PETROL.replace("₹ 111.21 per", "₹ 113.18 per"), self.GOOD)
+        self.assertEqual(got["value"], 111.21)
+        self.assertEqual(got["source"], "Goodreturns; Upstox says ₹113.18")
+
+    def test_one_source_alone_is_used(self):
+        self.assertEqual(self.petrol(PETROL, None)["source"], "Upstox")
+
+
 class ChangeTest(unittest.TestCase):
     def test_first_day_shows_no_change(self):
         book = markets.update({}, {"petrol": {"value": 111.21, "as_of": "2026-11-28", "source": "Upstox"}})
