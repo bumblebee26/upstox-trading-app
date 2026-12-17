@@ -2,7 +2,9 @@
 
 Sources (owner's choice, 27 Nov): Upstox for Nifty 50, Sensex and India VIX; IBJA for gold and silver (the
 closing PM rate of the latest day it published); Coinbase for USD/INR (live, indicative) with MoneyConvert as
-backup; Upstox's Mumbai fuel pages for petrol, diesel and CNG;
+backup; Upstox's Mumbai fuel pages for petrol, diesel and CNG, checked against Goodreturns' (from 17 Dec: Upstox's
+petrol page swung between ₹111.21 and ₹113.18 while pumps stayed at ₹111.21; when the two differ the app shows
+Goodreturns' price and says what Upstox said);
 Massive for Accenture's last US close (key in /upx/massive-api-key, added by the owner 28 Nov). We keep no history from the sources: the export
 saves each value with its day, and the app shows the change from the previous saved day (none on the first day).
 A source that fails keeps its last good value and date.
@@ -31,6 +33,7 @@ YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range={}&inter
 OZ = 31.1035  # grams in a troy ounce
 FUEL = {"petrol": "petrol", "diesel": "diesel", "cng": "cng"}
 FUEL_URL = "https://upstox.com/{0}-price/{0}-price-in-mumbai/"
+GOODRETURNS_URL = "https://www.goodreturns.in/{0}-price-in-mumbai.html"
 IBJA_URL = "https://www.ibjarates.com/"
 COINBASE_URL = "https://api.coinbase.com/v2/exchange-rates?currency=USD"
 MONEYCONVERT_URL = "https://cdn.moneyconvert.net/api/latest.json"
@@ -46,6 +49,7 @@ SCRAPED = ("gold999", "silver999", "petrol", "diesel", "cng")
 BAND = 0.15  # a scraped price more than 15% from the last good one is a misread page, not a real move
 
 _IBJA_ROW = re.compile(r"(\d{2})/(\d{2})/(\d{4})" + r"\s+(\d{4,7})" * 7)
+_GOODRETURNS = re.compile(r"price in Mumbai stands at ₹ ?([\d,]+(?:\.\d+)?) per (?:litre|kg)")
 _FUEL = re.compile(r"on \w+ , (\d{1,2} \w+ \d{4}) , stands at ₹ ([\d,.]+) per (?:litre|kg)")
 
 
@@ -73,6 +77,14 @@ def parse_fuel(html):
     if not m:
         raise ValueError("fuel page had no 'stands at' line")
     return float(m[2].replace(",", "")), datetime.strptime(m[1], "%d %B %Y").date().isoformat()
+
+
+def parse_goodreturns(html):
+    """Today's price from a Goodreturns Mumbai fuel page ("Today's petrol price in Mumbai stands at ₹111.21 per litre")."""
+    m = _GOODRETURNS.search(_text(html))
+    if not m:
+        raise ValueError("Goodreturns page had no 'stands at' line")
+    return float(m[1].replace(",", ""))
 
 
 def fetch_all(fetch=http.request, quotes=upstox.quotes, massive_key=lambda: ssm.get(MASSIVE_KEY)):
@@ -104,11 +116,20 @@ def fetch_all(fetch=http.request, quotes=upstox.quotes, massive_key=lambda: ssm.
         except Exception:  # noqa: BLE001
             pass
     for item, slug in FUEL.items():
+        up = good = None
         try:
-            value, day = parse_fuel(fetch("GET", FUEL_URL.format(slug), timeout=25).decode("utf-8", "replace"))
-            take(item, value, day, "Upstox")
+            up = parse_fuel(fetch("GET", FUEL_URL.format(slug), timeout=25).decode("utf-8", "replace"))
         except Exception:  # noqa: BLE001
             pass
+        try:
+            good = parse_goodreturns(fetch("GET", GOODRETURNS_URL.format(slug), timeout=25).decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001
+            pass
+        if up and (good is None or abs(up[0] - good) < 0.005):
+            take(item, up[0], up[1], "Upstox")
+        elif good is not None:
+            take(item, good, datetime.now(IST).date().isoformat(),
+                 f"Goodreturns; Upstox says ₹{up[0]:.2f}" if up else "Goodreturns")
     try:  # Massive's previous US close for Accenture; the key never reaches the logs
         bar = json.loads(fetch("GET", MASSIVE_URL.format(massive_key()), timeout=20,
                                log_url=MASSIVE_URL.format("<key>")))["results"][0]

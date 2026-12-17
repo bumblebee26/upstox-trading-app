@@ -702,7 +702,9 @@ function marketsTab() {
   const u = [t("usdinr", 2, true, true), t("acn", 2, true, true)].filter(Boolean);  // each with its own day
   if (u.length) h += card("USD/INR and Accenture", tiles(u, 2));
   const f = [t("petrol", 2, true), t("diesel", 2, true), t("cng", 2, true)].filter(Boolean);
-  if (f.length) h += card("Fuel in Mumbai", tiles(f, 3), `<span class="lbl">${dm(m("petrol") && m("petrol").as_of)}</span>`);
+  const differ = ["petrol", "diesel", "cng"].map(m).filter(x => x && /Upstox says/.test(x.source || ""));  // the two sources disagree
+  if (f.length) h += card("Fuel in Mumbai", tiles(f, 3) + differ.map(x => note(`${esc(x.label)}: Upstox's page says ${esc(x.source.split("Upstox says ")[1])}; shown from Goodreturns.`)).join(""),
+    `<span class="lbl">${dm(m("petrol") && m("petrol").as_of)}</span>`);
   return h || card("", note("No market data yet."));
 }
 

@@ -43,7 +43,7 @@ Each export writes:
 | Nifty 50, Sensex, India VIX | Upstox quotes | From the previous saved day |
 | Gold 999, silver 999 | IBJA (closing PM rate of the latest day) | From the previous saved day |
 | USD/INR | Coinbase (live, indicative); MoneyConvert if Coinbase fails | From the previous saved day |
-| Mumbai petrol, diesel, CNG | Upstox's Mumbai fuel pages | From the previous saved day |
+| Mumbai petrol, diesel, CNG | Upstox's Mumbai fuel pages, checked against Goodreturns'; when they differ the app shows Goodreturns' price and a note with Upstox's (from 17 Dec) | From the previous saved day |
 | Accenture (NYSE: ACN) | Massive, the last US close (key in `/upx/massive-api-key`) | From the previous saved day |
 
 **World vs India chart (Markets):** five years of daily closes for Nifty 50, Sensex, S&P 500, Nasdaq 100,
