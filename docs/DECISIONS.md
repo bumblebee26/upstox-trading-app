@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 17 Dec | Review 2 moves from Fri 18 Dec to the weekend of 26–27 Dec (owner). Added to it: one common start date for every strategy's P&L total, so real and shadows are compared from the same day | `docs/PLAN.md` |
 | 16 Dec | New long-term shadow L17, High growth: 3-year sales growth over 50% a year and profit over 20%, profitable, ranked by sales growth. From a Screener.in screen in a reel the owner shared. A paper test only; the reel's example (Cupid, ₹15 to ₹450) was picked after the rally | `shadows/longterm.py`, `docs/STRATEGIES.md` |
 | 14 Dec | New shadow exit X10, target 3R, on the four core setups, to test the 1:3 risk:reward from an Instagram reel the owner shared. It joins the live exit list, so the Friday choice can pick it once it has 30+ trades and the best average R. Not taken from the reel: putting the whole day's loss limit on one trade (4x our 0.5% risk) | `shadows/sim.py`, `trader/exits.py`, `docs/STRATEGIES.md` |
 | 14 Dec | Limit Databricks retries: one retry per failed update (default 5), and the day's Databricks work stops after a quota failure or the same failure twice (files still copied; app keeps its last data; Telegram ⚠️ once). The pools' inputs are never re-dated from old rows | `lakehouse/guard.py`, `lakehouse/sync.py`, `appdata/export.py`, `appdata/forecast.py`, `infra/databricks/main.tf` |
