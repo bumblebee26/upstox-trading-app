@@ -288,11 +288,20 @@ class DeliveryPool:
         cands, daily = self._candidates(self._inputs(trading_day))
         on_record = {c["symbol"] for c in cands if c["news"] or c["filings"] or c["deals"]}
         close = {s: q["last_price"] for s, q in quotes.items()}
+        # One price for the AI: Upstox's, like its daily prices and the risk gate. On 16 Dec the watchlist's close
+        # (PWL ₹139.6) and Upstox's (₹145.32) differed; a gap over 1% is flagged so the cause can be found.
+        by_key = {self.ins["eq"][c["symbol"]]["key"]: c for c in cands}
+        for key, q in (self.ux.quotes(list(by_key)) if by_key else {}).items():
+            c, lp = by_key.get(key), q.get("last_price")
+            if c is None or not lp:
+                continue
+            if c.get("close") and abs(lp / c["close"] - 1) > 0.01:
+                gap = f"⚠️ {c['symbol']}: watchlist close ₹{c['close']:.2f}, Upstox ₹{lp:.2f}; Upstox's is used"
+                log.warning(gap)
+                self.notes.append(gap)
+            c["close"] = lp
         for c in cands:
             close.setdefault(c["symbol"], c.get("close"))
-        missing = [c["symbol"] for c in cands if close.get(c["symbol"]) is None]
-        for sym, q in self.ux.quotes([self.ins["eq"][s]["key"] for s in missing]).items() if missing else []:
-            close[next(s for s in missing if self.ins["eq"][s]["key"] == sym)] = q["last_price"]
         held = {s: {"qty": p["qty"], "entry": p["fill_price"], "stop": p["stop"], "target": p["target"],
                     "close": close.get(s), "since": p["opened_at"][:10]} for s, p in self.state["positions"].items()}
         context = {"pool": self.pool, "date": self.day, "balance": self.state["balance"],

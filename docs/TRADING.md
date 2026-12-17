@@ -105,6 +105,8 @@ Each run, weekdays at 20:45 (after the 20:05 lakehouse load; owner, 13 Dec) and 
      balance sheet has no borrowings line, so this is the nearest measure; Financial Services exempt).
    - **Long-term:** quality at a fair price from Upstox's key ratios (`trader/rank.py`).
    - Each carries its Upstox news (3 days), filings, big deals and next results date, plus 400 days of prices.
+   - Each candidate's price is Upstox's at 20:45 (from 18 Dec), the same source as its daily prices and the risk
+     gate. When the watchlist's close differs by more than 1%, the report says so (⚠️ with both prices).
 5. Claude (Opus) writes the plan alone (the council was removed on 13 Dec): buys with stop, target, a fundamental
    fact and a news, filing or deal fact; sells; stop moves.
 6. Code refuses a buy without both facts, or for a stock with no news, filing or deal on record, then checks the
