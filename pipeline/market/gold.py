@@ -36,7 +36,7 @@ def data_freshness():
 # stock whose official previous close differs from our last close by over 2% in the past year (a split, bonus or
 # big dividend) is left out rather than shown a false breakdown (council review, 2 Dec). The export keeps the
 # Nifty 500 members for the brief. Context only, never advice; the trading agents don't read it before the
-# 18 Dec review.
+# review on the weekend of 19–20 Dec (moved from 18 Dec on 17 Dec).
 WATCHLIST_SQL = """
 WITH d AS (
   SELECT day, symbol, close, high, low, prev_close, volume, turnover_rs,

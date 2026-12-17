@@ -22,7 +22,7 @@ something simpler.
 
 ## The bar for real money
 
-Carried from the old system (written 23 Nov 2026); the owner reconfirms it at the 18 Dec review. All must hold:
+Carried from the old system (written 23 Nov 2026); the owner reconfirms it at the review on the weekend of 19–20 Dec. All must hold:
 
 1. At least 200 intraday trades with a positive net after all costs.
 2. Profit factor at least 1.2, and the lower 95% bound of the average R above 0.
