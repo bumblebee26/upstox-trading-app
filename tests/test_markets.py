@@ -69,11 +69,11 @@ class FuelCheckTest(unittest.TestCase):
 
     def fetch(self, upstox_page, good_page):
         def f(method, url, **kw):
-            if "goodreturns" in url:
+            if url.startswith("https://www.goodreturns.in/"):
                 if good_page is None:
                     raise OSError("down")
                 return good_page.encode()
-            if "upstox.com" in url:
+            if url.startswith("https://upstox.com/"):
                 return upstox_page.encode()
             raise OSError("not needed here")
         return f
