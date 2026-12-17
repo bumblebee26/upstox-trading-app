@@ -146,13 +146,13 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
     news = {by_key[k] for k, items in news_raw.items() if k in by_key
             and any((i.get("published_time") or 0) >= cutoff for i in items)}
 
-    priced = {}
+    charged = {}  # was also named `priced`, which emptied the swing shadows' price list (fixed 17 Dec)
 
     def charge(key, qty, pool, side, price):  # the same order in several shadows is priced once
         k = (key, qty, pool, side, price)
-        if k not in priced:
-            priced[k] = charges(key, qty, pool, side, price)
-        return priced[k]
+        if k not in charged:
+            charged[k] = charges(key, qty, pool, side, price)
+        return charged[k]
 
     nse_data = nse_context(store, day, set(liquid))
     led = book["ledgers"]

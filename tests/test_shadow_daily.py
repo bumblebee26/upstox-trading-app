@@ -100,6 +100,8 @@ class DailyTest(unittest.TestCase):
             d += timedelta(days=1)
         self.assertEqual(self.ux.fund_calls, 5 * len(SYMBOLS))  # fundamentals once a month
         led = self.ledgers()
+        # 17 Dec: the swing shadows were handed an empty price list and never traded
+        self.assertTrue(led["S01"]["holdings"] or led["S01"]["closed"])
         self.assertTrue(led["L04"]["holdings"])
         self.assertLessEqual(len(led["L04"]["holdings"]), 4)     # at most 2 per industry, 2 industries
         b01, b02 = led["B01-long"]["holdings"]["NIFTYBEES"], led["B02-long"]["holdings"]["NIFTYBEES"]
