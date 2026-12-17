@@ -492,7 +492,7 @@ function realVsShadows(pool) {
     const real = cumulative(ds("trading_daily").filter(r => r.pool === "intraday").map(r => [r.day, r.net_rs]));
     const by = {}; ds("shadow_intraday").forEach(r => (by[r.variant] = by[r.variant] || []).push([r.day, r.net_rs]));
     const sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: cumulative(pts.sort())})).sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]);
-    const pick = sh.length > 7 ? sh.slice(0, 5).concat(sh.slice(-2)) : sh;
+    const pick = sh.slice(0, 9);  // Real + the top 9 shadows: 10 lines
     series = (show !== "Shadows" ? [{name: "Real", pts: real, real: true}] : []).concat(show !== "Real" ? pick : []);
     return chart("rvs-" + pool + show, "P&L: real vs shadows", series, "₹", "1M", segH);
   }
@@ -500,7 +500,7 @@ function realVsShadows(pool) {
   const real = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (worth(r) / r.starting_capital - 1) * 100]);
   const by = {}; ds("shadow_values").filter(r => r.kind === kind).forEach(r => (by[r.shadow] = by[r.shadow] || []).push([r.day, r.gain_pct]));
   const sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: pts.sort()})).sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]);
-  const pick = sh.length > 7 ? sh.slice(0, 5).concat(sh.slice(-2)) : sh;
+  const pick = sh.slice(0, 8);  // Real + NIFTYBEES + the top 8 shadows: 10 lines
   const nb = ds("shadow_values").filter(r => r.shadow === bench).map(r => [r.day, r.gain_pct]).sort();
   series = (show !== "Shadows" ? [{name: "Real", pts: real, real: true}] : []).concat(show !== "Real" ? pick : []).concat(nb.length ? [{name: "NIFTYBEES", pts: nb, dash: true}] : []);
   return chart("rvs-" + pool + show, "P&L: real vs shadows", series, "%", "3M", segH);

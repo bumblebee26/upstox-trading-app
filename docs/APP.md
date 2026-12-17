@@ -111,6 +111,7 @@ A card whose data does not exist yet stays hidden (no empty boxes), except Time 
 | Market this morning | The latest brief message in the Telegram feed |
 | Today's read (Markets, and Desk's Market at a glance) | One line worked out from the day's NSE prices (breadth, best and worst sector) |
 | Today's list (from 14 Dec) | The live file in market hours: the AI's watchlist with its reason and code's reasons; open positions show their setup and exit rule; a vetoed signal shows its fact |
+| P&L: real vs shadows | On each pool page (‹ Real / Shadows / Both ›): Intraday shows Real and the top 9 shadows by net to date; Swing and Long show Real, NIFTYBEES (dashed) and the top 8 by % gain (from 17 Dec; before, the best 5 and worst 2) |
 | Intraday rules | One card (from 15 Dec; it was Intraday plan and Auto bar and sizing): the code limits (`trader/risk.py`), auto mode and each setup's exit rule this week (`shadows/exit_choice.json`), read from the trader's state bucket |
 | Per-trade candle charts | The export fetches each reviewed stock's 5-minute candles for that day from Upstox |
 | Skipped ideas | The same candles: whether the stop or the target came first after the review |
