@@ -8,6 +8,7 @@ owner, marked "Rehearsal:".
 """
 import itertools
 import json
+import logging
 import re
 import os
 import time
@@ -16,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from core import http, ssm, storage
 
 IST = timezone(timedelta(hours=5, minutes=30))
+log = logging.getLogger("upx")
 TOKEN_PARAM = os.environ.get("UPX_TELEGRAM_TOKEN_PARAM", "/upx/telegram-bot-token-v2")
 CHAT_PARAM = "/upx/telegram-chat-id"
 
@@ -139,7 +141,12 @@ def set_buttons(message_id, buttons):
 def answer_button(callback_id, text=""):
     if storage.rehearsal():
         return
-    _api("answerCallbackQuery", callback_query_id=callback_id, text=text)
+    try:
+        _api("answerCallbackQuery", callback_query_id=callback_id, text=text)
+    except RuntimeError as err:  # a tap answered after Telegram's time limit: the action itself still goes ahead
+        if "query is too old" not in str(err) and "query ID is invalid" not in str(err):
+            raise
+        log.info("tap answered too late for its popup: %s", callback_id)
 
 
 def poll(offset, wait=25):
