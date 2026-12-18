@@ -33,6 +33,8 @@ advice. Merge only when the owner says "merge" (or "merge when ready"). Plan fir
 - New non-trivial logic (a branch, a loop, a parser, money, risk or security) gets a small test, written first.
 - A shortcut with a known limit gets a comment: `shortcut: <the limit>, <when to upgrade>`.
 - Never cut: validation at trust boundaries, error handling that prevents data loss, security, the risk gate.
+- Cloud cost: never download whole files from S3 just to check them (keep a small index); a job that moves more than
+  about 100 MB out of S3 per run needs the owner's OK first (2-10 Dec: hourly backfill checks sent 246 GB out, $19).
 - End the PR description with one line on what was skipped or not checked.
 
 ## Writing
