@@ -7,8 +7,8 @@ Nifty 50 and the sector indices, plus each one's daily candles from 2020. Kept i
 Each file: {"through": "YYYY-MM", "days": {"YYYY-MM-DD": [["HH:MM", open, high, low, close, volume], ...]}}.
 Resumable: a finished year is never fetched again; the current year is fetched again once another month has ended.
 What each file holds is kept in history/index.json, so the check reads that one small file (from 18 Dec).
-Runs only outside the trading day and the other Upstox jobs (WINDOWS below, owner 2 Dec). The AWS kicker tries a
-start every hour at :30 (.github/workflows/backfill.yml); a run inside a window works until the window closes or
+Runs only outside the trading day and the other Upstox jobs (WINDOWS below, owner 2 Dec). Started by hand only,
+before a backtest (.github/workflows/backfill.yml; owner, 18 Dec: no schedule); a run inside a window works until the window closes or
 5.5 hours have passed (GitHub's 6-hour job limit), and a run outside one ends at once;
 the Upstox client keeps every call inside the rate limits (about 1,600 calls in 30 minutes).
 Today's members only (shortcut: stocks that left the Nifty 500 since 2022 are missing, so results lean
