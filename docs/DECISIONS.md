@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 18 Dec | The minute-history backfill has no schedule any more: it is run by hand (Actions › Backfill) only before a backtest, since nothing live uses the minute history | `infra/aws/kicker.tf` |
 | 18 Dec | S3 cost: the hourly backfill check (2-10 Dec) downloaded every history file to see if it was current, 246 GB out of AWS, $19 in December. The backfill now keeps `history/index.json` and reads only that; CLAUDE.md gains a cloud-cost rule | `backtest/backfill.py`, `CLAUDE.md` |
 | 17 Dec | Review 2 moves from Fri 18 Dec to the weekend of 26–27 Dec (owner). Added to it: one common start date for every strategy's P&L total, so real and shadows are compared from the same day | `docs/PLAN.md` |
 | 16 Dec | New long-term shadow L17, High growth: 3-year sales growth over 50% a year and profit over 20%, profitable, ranked by sales growth. From a Screener.in screen in a reel the owner shared. A paper test only; the reel's example (Cupid, ₹15 to ₹450) was picked after the rally | `shadows/longterm.py`, `docs/STRATEGIES.md` |
