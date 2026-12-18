@@ -37,7 +37,7 @@ stop is never widened.
 | A trade waiting for you (auto off) | ✅ YES / ❌ NO | Places the trade, or drops it |
 | A placed intraday trade | EXIT | Closes it now, like `/exit` |
 | A placed intraday trade | ℹ️ Full reasons | The signal and the watchlist reason, and the exit rule code runs (before 13 Dec it found nothing once the trade was placed) |
-| A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app. A tap pops "👍 saved" and marks the button with ✅ (from 14 Dec); tap the other one to change it. During market hours the session answers within about 25 seconds; otherwise the responder within a minute |
+| A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app. A tap pops "👍 saved" and marks the button with ✅ (from 14 Dec); tap the other one to change it. During market hours the session answers within about 25 seconds; otherwise the responder within a minute, which is too late for Telegram's popup, so outside the session the ✅ alone confirms the vote (fixed 18 Dec: the late popup's error used to stop the vote before the ✅) |
 
 Every trade message (entry and close) and each swing or long-term report ends with "Upstox ↗", a short link to the stock's Upstox page (one per stock ordered; from 18 Dec). It is sent as plain text with the address behind the words (a Telegram text link), and the app's feed copy keeps the address, so it opens from Telegram and from TFeed.
 

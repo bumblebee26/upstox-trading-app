@@ -60,6 +60,17 @@ class TelegramTest(unittest.TestCase):
         keys = self.store.list("feed/2026-12-18/")
         self.assertIn(url, self.store.get(keys[0]).decode())  # the app's copy keeps the address
 
+    def test_a_late_answer_to_a_tap_is_skipped_not_raised(self):
+        # 16-17 Dec: outside the session the responder answers within a minute, Telegram refused the late answer
+        # ("query is too old"), and the error stopped the run before the vote's ✅ was set
+        late = RuntimeError("HTTP 400 from POST telegram answerCallbackQuery: b'{\"ok\":false,\"error_code\":400,"
+                            "\"description\":\"Bad Request: query is too old and response timeout expired or query ID is invalid\"}'")
+        with mock.patch.object(telegram, "_api", side_effect=late):
+            telegram.answer_button("c1", "👍 saved")  # no error
+        with mock.patch.object(telegram, "_api", side_effect=RuntimeError("HTTP 401 Unauthorized")):
+            with self.assertRaises(RuntimeError):  # any other failure still shows
+                telegram.answer_button("c1", "👍 saved")
+
     def test_only_the_owners_chat_is_obeyed(self):
         updates, offset = telegram.poll(0, wait=0)
         self.assertEqual(offset, 5)
