@@ -196,6 +196,19 @@ class PoolsTest(unittest.TestCase):
         self.assertEqual(c[0]["gold_reason"], "at its 52-week high")
         self.assertNotIn("council", self.events("2026-12-14", "decision")[0])  # no council any more
 
+    def test_candidates_carry_upstox_close_and_a_gap_is_flagged(self):
+        # 16 Dec: the watchlist said PWL ₹139.6 while Upstox's daily prices said ₹145.32
+        self.ux.q["NSE_EQ|ABC"]["close"] = 545.0  # the watchlist says 532.0: 2.4% apart
+        self.job().run_day()
+        self.assertEqual(self.plans[0]["candidates"][0]["close"], 545.0)
+        self.assertTrue(any("ABC: watchlist close ₹532.00, Upstox ₹545.00" in t for t in self.tg.sent))
+
+    def test_a_small_gap_is_not_flagged(self):
+        self.ux.q["NSE_EQ|ABC"]["close"] = 534.0  # 0.4% apart
+        self.job().run_day()
+        self.assertEqual(self.plans[0]["candidates"][0]["close"], 534.0)
+        self.assertFalse(any("watchlist close" in t for t in self.tg.sent))
+
     def test_a_buy_needs_a_fundamental_and_a_news_fact(self):
         for missing in ("fundamental", "news"):
             self.final["buys"][0][missing] = ""
