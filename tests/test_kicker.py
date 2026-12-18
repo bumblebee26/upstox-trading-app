@@ -75,7 +75,8 @@ class KickerTest(unittest.TestCase):
         # live.yml and backfill.yml were scheduled but not allowed, so the kicker refused them (2 Dec)
         tf = (Path(__file__).resolve().parent.parent / "infra" / "aws" / "kicker.tf").read_text()
         scheduled = set(re.findall(r'"([\w-]+\.yml)"', tf))
-        self.assertTrue({"live.yml", "backfill.yml"} <= scheduled)
+        self.assertIn("live.yml", scheduled)
+        self.assertNotIn("backfill.yml", scheduled)  # run by hand only (owner, 18 Dec)
         self.assertEqual(scheduled - kicker.WORKFLOWS, set())
 
 

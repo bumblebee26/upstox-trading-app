@@ -6,8 +6,9 @@ Nifty 50 and the sector indices, plus each one's daily candles from 2020. Kept i
 
 Each file: {"through": "YYYY-MM", "days": {"YYYY-MM-DD": [["HH:MM", open, high, low, close, volume], ...]}}.
 Resumable: a finished year is never fetched again; the current year is fetched again once another month has ended.
-Runs only outside the trading day and the other Upstox jobs (WINDOWS below, owner 2 Dec). The AWS kicker tries a
-start every hour at :30 (.github/workflows/backfill.yml); a run inside a window works until the window closes or
+What each file holds is kept in history/index.json, so the check reads that one small file (from 18 Dec).
+Runs only outside the trading day and the other Upstox jobs (WINDOWS below, owner 2 Dec). Started by hand only,
+before a backtest (.github/workflows/backfill.yml; owner, 18 Dec: no schedule); a run inside a window works until the window closes or
 5.5 hours have passed (GitHub's 6-hour job limit), and a run outside one ends at once;
 the Upstox client keeps every call inside the rate limits (about 1,600 calls in 30 minutes).
 Today's members only (shortcut: stocks that left the Nifty 500 since 2022 are missing, so results lean
@@ -56,10 +57,27 @@ def year_span(year, today):
     return date(year, 1, 1), end
 
 
-def due(store, key, through):
+INDEX = "history/index.json"  # {file: its last full month}, so a check reads one small file, not 2.2 GB
+
+
+def load_index(store, todo):
+    """The index; without one (before 18 Dec), each file is read once to build it. Reading every file to check it,
+    every hour, downloaded 246 GB from S3 on 2-10 Dec ($16.63 of data sent out of AWS)."""
+    index = storage.get_json(INDEX, store=store)
+    if index is not None:
+        return index
+    index = {}
+    for job in todo:
+        body = store.get(job[0])
+        if body is not None:
+            index[job[0]] = unpack(body)["through"]
+    storage.put_json(INDEX, index, store=store)
+    return index
+
+
+def due(index, key, through):
     """True if the file is missing or ends before `through` (a month that has finished since)."""
-    body = store.get(key)
-    return body is None or unpack(body)["through"] < through
+    return index.get(key, "") < through
 
 
 def jobs(today, stocks, indices):
@@ -104,19 +122,28 @@ def stop_for(now):
 def run(today, store, ux, stocks, indices, now=None, stop_at=None):
     """Fetch every file still due, until stop_at. Returns {fetched, left, failed}."""
     now = now or (lambda: datetime.now(IST).replace(tzinfo=None))
-    todo = [j for j in jobs(today, stocks, indices) if due(store, j[0], j[5])]
+    every = jobs(today, stocks, indices)
+    index = load_index(store, every)
+    todo = [j for j in every if due(index, j[0], j[5])]
     fetched, failed = 0, []
-    for n, (key, ukey, unit, start, end, through) in enumerate(todo):
-        if now() >= stop_at:
-            return {"fetched": fetched, "left": len(todo) - n, "failed": failed}
-        try:
-            rows = ux.historical_candles(ukey, unit, 1, start, end)
-        except (RuntimeError, upstox.UpstoxError) as err:  # one stock's gap must not stop the night
-            failed.append(f"{key}: {str(err)[:120]}")
-            continue
-        store.put(key, pack(rows, through))
-        fetched += 1
-    return {"fetched": fetched, "left": 0, "failed": failed}
+    try:
+        for n, (key, ukey, unit, start, end, through) in enumerate(todo):
+            if now() >= stop_at:
+                return {"fetched": fetched, "left": len(todo) - n, "failed": failed}
+            try:
+                rows = ux.historical_candles(ukey, unit, 1, start, end)
+            except (RuntimeError, upstox.UpstoxError) as err:  # one stock's gap must not stop the night
+                failed.append(f"{key}: {str(err)[:120]}")
+                continue
+            store.put(key, pack(rows, through))
+            index[key] = through
+            fetched += 1
+            if fetched % 50 == 0:  # a run stopped by GitHub keeps most of its progress
+                storage.put_json(INDEX, index, store=store)
+        return {"fetched": fetched, "left": 0, "failed": failed}
+    finally:
+        if fetched:
+            storage.put_json(INDEX, index, store=store)
 
 
 if __name__ == "__main__":
