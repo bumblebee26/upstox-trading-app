@@ -27,6 +27,7 @@ run hours late, so the workflows' cron lines are only backups, and they run only
 | 17:10 weekdays | `upx-stories-evening` | `stories.yml` (Sonnet) | `app/data/stories.json` |
 | 19:30 weekdays | `upx-nse-evening` | `nse.yml` (evening) → `core/nse.py` | `nse/` |
 | 20:05 weekdays | `upx-lakehouse-evening` | `lakehouse.yml` (trading, shadows, market) → pipelines, forecasts, app data, watchlist | lakehouse, `app/data/desk.json`, `brief/watchlist.json` |
+| 21:15 weekdays | `upx-lakehouse-pools` | `lakehouse.yml` (trading) → the 20:45 swing and long-term decisions and fills, app data | lakehouse, `app/data/desk.json` |
 | Saturday 10:15 | `upx-long-term-weekly` | `pools.yml` (long-term) | long-term ledger |
 | Saturday 11:00 | `upx-stories-reviews` | `stories.yml` → weekly review; monthly (Opus) on the first Saturday of a month; quarterly in Jan, Apr, Jul, Oct | `app/data/stories.json` |
 | Saturday 11:30 (every 14 days from 26 Dec) | `upx-lessons` | `lessons.yml` → `trader/lessons.py` (Opus) | `lessons/<pool>.json`, a Telegram message |

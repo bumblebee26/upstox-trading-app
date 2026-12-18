@@ -7,6 +7,7 @@ Docs: https://upstox.com/developer/api-documentation (read 26 Nov 2026).
 import gzip
 import json
 import os
+import re
 import tempfile
 import time
 import urllib.parse
@@ -219,3 +220,9 @@ def fundamentals(isin, kind, **params):
     if kind not in FUNDAMENTALS:
         raise ValueError(f"kind must be one of {FUNDAMENTALS}")
     return _get(kind, f"/v2/fundamentals/{_q(isin)}/{kind}", params or None)
+
+
+def stock_link(name, isin):
+    """The stock's page on upstox.com, as the app's "Upstox ↗" and the trade messages link it."""
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").lower().replace("&", " and ")).strip("-")
+    return f"https://upstox.com/stocks/{slug}/{isin}"  # isolation-ok: Upstox's public site, not an old resource

@@ -65,6 +65,10 @@ class Engine:
     def _day(self):
         return self.now().date().isoformat()
 
+    def _link(self, symbol):
+        info = (getattr(self, "ins", None) or {}).get("eq", {}).get(symbol)
+        return upstox.stock_link(info.get("name") or symbol, info["isin"]) if info and info.get("isin") else None
+
     def _save(self):
         storage.put_json(STATE_KEY, self.state, store=self.store)
 
@@ -438,7 +442,7 @@ class Engine:
             return {"status": "expired", "reason": f"reviewed more than {REVIEW_EXPIRY_MIN} minutes ago; review again"}
         args = dict(side=r["side"], symbol=r["symbol"], setup=r["setup"], qty=r["qty"], entry=r["entry"],
                     target=r["target"], stop=r["stop"], risk_rs=r["risk_rs"], rr=r["rr"], pros=r["pros"],
-                    cons=r["cons"], council=r["council"])
+                    cons=r["cons"], council=r["council"], link=self._link(r["symbol"]))
         timeline = dict(r.get("timeline") or {})
         placed_at = self.now()
         if timeline.get("reviewed_at"):
@@ -583,7 +587,8 @@ class Engine:
                       at=now.isoformat(timespec="seconds"),
                       charges_rs=charges, charges_pending=charges is None, review_id=p.get("review_id"),
                       timeline=timeline)
-        self.tg.send(messages.exit_note(symbol, p["qty"], fill, net, why or reason), reply_to=p.get("msg_id"))
+        self.tg.send(messages.exit_note(symbol, p["qty"], fill, net, why or reason, link=self._link(symbol)),
+                     reply_to=p.get("msg_id"))
         self._save()
         return {"ok": True, "net_rs": net, "fill": fill}
 

@@ -25,7 +25,7 @@ class SyncTest(unittest.TestCase):
             "E01-X1": {"trades": [{"symbol": "ABC", "net_rs": 12.5}], "net_rs": 12.5}, "E02-X1": {"trades": []}}}, store=s)
         storage.put_json("shadows/families.json", {"day": DAY, "rows": [{"variant": "S03", "status": "too early"}]}, store=s)
         storage.put_json("shadows/ledgers.json", {"day": DAY, "ledgers": {"S03": {
-            "capital": 60000.0, "cash": 1000.0, "holdings": {"X": {}}, "closed": [{}], "equity": [[DAY, 60500.0]]}}},
+            "capital": 60000.0, "cash": 1000.0, "holdings": {"X": {"qty": 5, "entry": 10.0, "last": 11.0}}, "closed": [{}], "equity": [[DAY, 60500.0]]}}},
             store=s)
         storage.put_json("state/intraday.json", {"pool": "intraday", "day": DAY, "balance": 40100.0,
                                                  "starting_capital": 40000, "realized_today": 100.0, "positions": {}},
@@ -46,6 +46,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(lines(out[f"shadow_status/{DAY}.jsonl"])[0], {"day": DAY, "variant": "S03", "status": "too early"})
         led = lines(out[f"shadow_ledgers/{DAY}.jsonl"])[0]
         self.assertEqual((led["id"], led["value"], led["holdings"], led["closed"]), ("S03", 60500.0, 1, 1))
+        self.assertEqual(led["stocks"], [{"symbol": "X", "qty": 5, "entry": 10.0, "last": 11.0}])
         self.assertEqual(lines(out[f"pools/{DAY}-intraday.jsonl"])[0]["balance"], 40100.0)
         self.assertIsNone(lines(out[f"pools/{DAY}-intraday.jsonl"])[0]["value"])  # intraday holds nothing overnight
         self.assertEqual(lines(out[f"pools/{DAY}-swing.jsonl"])[0]["value"], 60450.0)
