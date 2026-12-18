@@ -56,10 +56,29 @@ class Plan(unittest.TestCase):
         self.assertEqual((again["fetched"], ux.calls), (0, []))  # all done: nothing asked
 
     def test_the_current_year_is_refreshed_once_a_month_has_finished(self):
+        index = {"history/minutes/2026/ABC.json.gz": "2026-10"}
+        self.assertTrue(bf.due(index, "history/minutes/2026/ABC.json.gz", "2026-11"))
+        self.assertFalse(bf.due(index, "history/minutes/2026/ABC.json.gz", "2026-10"))
+        self.assertTrue(bf.due(index, "history/minutes/2026/XYZ.json.gz", "2026-10"))  # missing
+
+    def test_a_check_reads_only_the_small_index_not_the_history(self):
+        # 2-10 Dec: each hourly check downloaded all 2.2 GB of history to read each file's last month ($16.63)
         store, ux = storage.Local(tempfile.mkdtemp()), FakeUx()
-        store.put("history/minutes/2026/ABC.json.gz", bf.pack(bars("2026-10-01"), through="2026-10"))
-        self.assertTrue(bf.due(store, "history/minutes/2026/ABC.json.gz", "2026-11"))
-        self.assertFalse(bf.due(store, "history/minutes/2026/ABC.json.gz", "2026-10"))
+        bf.run(TODAY, store, ux, {"ABC": "NSE_EQ|ABC"}, {}, now=lambda: datetime(2026, 12, 2, 22, 0),
+               stop_at=datetime(2026, 12, 3, 6, 0))
+        self.assertEqual(bf.storage.get_json(bf.INDEX, store=store)["history/minutes/2026/ABC.json.gz"], "2026-11")
+        read, get = [], store.get
+        store.get = lambda key: read.append(key) or get(key)
+        again = bf.run(TODAY, store, ux, {"ABC": "NSE_EQ|ABC"}, {}, now=lambda: datetime(2026, 12, 3, 22, 0),
+                       stop_at=datetime(2026, 12, 4, 6, 0))
+        self.assertEqual(again["fetched"], 0)
+        self.assertEqual(read, [bf.INDEX])  # nothing under history/minutes or history/daily was downloaded
+
+    def test_without_an_index_the_files_are_read_once_to_build_it(self):
+        store, ux = storage.Local(tempfile.mkdtemp()), FakeUx()
+        store.put("history/minutes/2026/ABC.json.gz", bf.pack(bars("2026-10-01"), through="2026-11"))
+        index = bf.load_index(store, [("history/minutes/2026/ABC.json.gz",), ("history/daily/ABC.json.gz",)])
+        self.assertEqual(index, {"history/minutes/2026/ABC.json.gz": "2026-11"})
 
     def test_it_stops_at_the_deadline(self):
         store, ux = storage.Local(tempfile.mkdtemp()), FakeUx()
