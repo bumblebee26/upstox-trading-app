@@ -145,7 +145,7 @@ locals {
     "upx-lakehouse-close"   = ["cron(55 16 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
     "upx-lakehouse-evening" = ["cron(5 20 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading shadows market" }]
     # 21:15 loads the 20:45 swing and long-term decisions and fills, so the app shows them the same night (owner, 18 Dec)
-    "upx-lakehouse-pools"   = ["cron(15 21 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
+    "upx-lakehouse-pools" = ["cron(15 21 ? * MON-FRI *)", "lakehouse.yml", { pipelines = "trading" }]
   }
 }
 
