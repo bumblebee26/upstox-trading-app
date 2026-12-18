@@ -172,6 +172,17 @@
    ]
   },
   {
+   "name": "shadow_holdings",
+   "displayName": "Shadow holdings",
+   "queryLines": [
+    "-- What each swing and long-term shadow holds on its latest day: stock, quantity, buy price and latest price\n",
+    "-- (a JSON list; saved from 18 Dec). The Shadows tab lists them when a shadow is tapped.\n",
+    "SELECT day, shadow, stocks\n",
+    "FROM upx.silver.shadow_ledgers\n",
+    "WHERE stocks IS NOT NULL AND day = (SELECT MAX(day) FROM upx.silver.shadow_ledgers)\n"
+   ]
+  },
+  {
    "name": "shadow_intraday",
    "displayName": "Shadow intraday",
    "queryLines": [
@@ -2878,6 +2889,64 @@
     },
     {
      "widget": {
+      "name": "shadows-holdings",
+      "queries": [
+       {
+        "name": "main_query",
+        "query": {
+         "datasetName": "shadow_holdings",
+         "fields": [
+          {
+           "name": "shadow",
+           "expression": "`shadow`"
+          },
+          {
+           "name": "day",
+           "expression": "`day`"
+          },
+          {
+           "name": "stocks",
+           "expression": "`stocks`"
+          }
+         ],
+         "disaggregated": true
+        }
+       }
+      ],
+      "spec": {
+       "version": 2,
+       "widgetType": "table",
+       "encodings": {
+        "columns": [
+         {
+          "fieldName": "shadow",
+          "displayName": "Shadow"
+         },
+         {
+          "fieldName": "day",
+          "displayName": "Day"
+         },
+         {
+          "fieldName": "stocks",
+          "displayName": "Stocks (symbol, qty, buy, latest)"
+         }
+        ]
+       },
+       "frame": {
+        "showTitle": true,
+        "title": "Swing and long-term shadows: holding now"
+       }
+      }
+     },
+     "position": {
+      "x": 0,
+      "y": 24,
+      "width": 12,
+      "height": 8
+     }
+    },
+    {
+     "widget": {
       "name": "shadows-trades",
       "queries": [
        {
@@ -2986,7 +3055,7 @@
      },
      "position": {
       "x": 0,
-      "y": 24,
+      "y": 32,
       "width": 12,
       "height": 8
      }
@@ -3052,7 +3121,7 @@
      },
      "position": {
       "x": 0,
-      "y": 32,
+      "y": 40,
       "width": 12,
       "height": 10
      }

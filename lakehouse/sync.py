@@ -80,7 +80,9 @@ def landing_files(store, today, back_days=3):
         out[f"shadow_ledgers/{book['day']}.jsonl"] = _jsonl(
             {"day": book["day"], "id": i, "capital": led["capital"], "cash": led["cash"],
              "value": led["equity"][-1][1] if led.get("equity") else led["capital"],
-             "holdings": len(led.get("holdings") or {}), "closed": len(led.get("closed") or [])}
+             "holdings": len(led.get("holdings") or {}), "closed": len(led.get("closed") or []),
+             "stocks": [{"symbol": s, "qty": h.get("qty"), "entry": h.get("entry"), "last": h.get("last", h.get("entry"))}
+                        for s, h in sorted((led.get("holdings") or {}).items())]}
             for i, led in sorted(book["ledgers"].items()))
     for pool in POOLS:
         st = storage.get_json(f"state/{pool}.json", store=trading)

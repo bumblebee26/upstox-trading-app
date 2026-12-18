@@ -23,7 +23,7 @@ def inr(x, sign=False):
 
 
 def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros, cons, council, decision,
-             exit_note=None):
+             exit_note=None, link=None):
     head = "🟢 BUY" if side == "BUY" else "🔴 SHORT"
     score = f" · council {council['yes_pct']:.0f}%" if council else ""
     aim = f"🎯 {inr(target)}" if target is not None else "🎯 none"
@@ -42,12 +42,15 @@ def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros
         n = m.get("base_rate", {}).get("n")
         lines.append("🤖 " + " · ".join(bits) + (f" ({n} earlier)" if n else ""))
     lines.append(f"Decision: {decision}")
+    if link:  # shown as "Upstox ↗" in Telegram (trader/telegram.py) and in TFeed
+        lines.append(f"Upstox ↗ {link}")
     return "\n".join(lines)
 
 
-def exit_note(symbol, qty, price, net_rs, reason):
+def exit_note(symbol, qty, price, net_rs, reason, link=None):
     icon = "✅" if net_rs >= 0 else "❌"
-    return f"{icon} {symbol} closed · {qty} @ {inr(price)} · {inr(net_rs, sign=True)} after charges · {reason}"
+    text = f"{icon} {symbol} closed · {qty} @ {inr(price)} · {inr(net_rs, sign=True)} after charges · {reason}"
+    return text + (f"\nUpstox ↗ {link}" if link else "")
 
 
 def ledger(state):

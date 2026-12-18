@@ -30,5 +30,18 @@ class DayNetsTest(unittest.TestCase):
         self.assertEqual(out, {"E02-X4": 120.5, "S01": -300, "L01": 300})  # L01's first day: against its capital; L02 had no day
 
 
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class LinkifyTest(unittest.TestCase):
+    def test_links_open_and_text_stays_escaped(self):
+        src = open(PAGE).read()
+        esc = re.search(r"const esc = .*?;\n", src).group(0)
+        fn = re.search(r"const linkify = .*?\);  //[^\n]*\n", src, re.S).group(0)
+        js = esc + fn + 'console.log(linkify("🟢 BUY <ABC>\\nUpstox ↗ https://upstox.com/stocks/abc/INE1?a=1&b=2"));'  # isolation-ok: Upstox's site
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertIn("&lt;ABC&gt;", out)
+        self.assertIn('<a href="https://upstox.com/stocks/abc/INE1?a=1&amp;b=2" target="_blank" rel="noopener">Upstox ↗</a>', out)  # isolation-ok
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,8 @@ stop is never widened.
 | A placed intraday trade | ℹ️ Full reasons | The signal and the watchlist reason, and the exit rule code runs (before 13 Dec it found nothing once the trade was placed) |
 | A trade, or a swing or long-term decision | 👍 / 👎 | Rates the decision; the ratings feed "Your calls" in the app. A tap pops "👍 saved" and marks the button with ✅ (from 14 Dec); tap the other one to change it. During market hours the session answers within about 25 seconds; otherwise the responder within a minute |
 
+Every trade message (entry and close) and each swing or long-term report ends with "Upstox ↗", a short link to the stock's Upstox page (one per stock ordered; from 18 Dec). It is sent as plain text with the address behind the words (a Telegram text link), and the app's feed copy keeps the address, so it opens from Telegram and from TFeed.
+
 A 👍 or 👎 *reaction* on a trade message counts the same as the button. Voting is open for 24 hours after the trade's message (from 16 Dec; `trader/engine.py` `VOTE_HOURS`): after that the button answers "Voting closed" and nothing is saved, and a reaction is ignored. Before 16 Dec a button counted at any time and a reaction only until the next morning's session.
 
 A signal's trade message (from 14 Dec) shows the target its exit rule sets from the actual fill (or "🎯 none" for a

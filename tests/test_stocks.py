@@ -3,6 +3,8 @@ import gzip
 import json
 import unittest
 
+from core import upstox
+
 from appdata import stocks
 
 CSV = ("Company Name,Industry,Symbol,Series,ISIN Code\n"
@@ -15,7 +17,7 @@ EQ = {"SBIN": {"key": "NSE_EQ|INE062A01020", "isin": "INE062A01020", "name": "ST
 
 class LinkTest(unittest.TestCase):
     def test_upstox_link_from_name_and_isin(self):
-        self.assertEqual(stocks.upstox_link("Mahindra & Mahindra Ltd.", "INE101A01026"),
+        self.assertEqual(upstox.stock_link("Mahindra & Mahindra Ltd.", "INE101A01026"),
                          "https://upstox.com/stocks/mahindra-and-mahindra-ltd/INE101A01026")  # isolation-ok
 
 

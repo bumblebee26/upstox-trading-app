@@ -27,7 +27,8 @@ class FakeUx:
         self.last_1m = {}
 
     def instruments(self):
-        return {"eq": {"ABC": {"key": "NSE_EQ|ABC", "isin": "INEABC"}, "XYZ": {"key": "NSE_EQ|XYZ", "isin": "INEXYZ"}},
+        return {"eq": {"ABC": {"key": "NSE_EQ|ABC", "isin": "INEABC", "name": "ABC LIMITED"},
+                       "XYZ": {"key": "NSE_EQ|XYZ", "isin": "INEXYZ", "name": "XYZ LIMITED"}},
                 "index": {"India VIX": "NSE_INDEX|India VIX", "Nifty 50": "NSE_INDEX|Nifty 50",
                           "Nifty IT": "NSE_INDEX|Nifty IT", "Nifty 500": "NSE_INDEX|Nifty 500"}}
 
@@ -499,6 +500,9 @@ class NewRulesTest(unittest.TestCase):
         self.assertLessEqual(p["stop"], 498.5)  # the signal's stop, or the cost floor below it
         msg = next(m["text"] for m in self.tg.sent if m["text"].startswith("🟢 BUY ABC"))
         self.assertIn(f"🎯 ₹{p['target']:,.2f}", msg)  # the exit rule's target from the fill, not the signal's
+        self.assertTrue(msg.endswith("Upstox ↗ https://upstox.com/stocks/abc-limited/INEABC"))  # isolation-ok: Upstox's site
+        self.e.exit_position("ABC", why="test", reason="owner_exit")
+        self.assertIn("\nUpstox ↗ https://upstox.com/stocks/abc-limited/INEABC", self.tg.sent[-1]["text"])  # isolation-ok
         self.assertEqual(self.e.take_signal(e05["signal_id"], why="again")["status"], "unknown signal")
         self.e._button({"id": "b1", "data": f"info:{e05['signal_id']}"})
         info = self.tg.sent[-1]["text"]

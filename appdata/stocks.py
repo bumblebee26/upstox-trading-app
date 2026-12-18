@@ -10,9 +10,8 @@ import csv
 import gzip
 import io
 import json
-import re
 
-from core import http
+from core import http, upstox
 
 INDEX_URL = "https://www.niftyindices.com/IndexConstituent/{}"
 INDEX_FILES = {
@@ -37,11 +36,6 @@ def sensex(lists, members=SENSEX):
     """Sensex rows, with names and industries taken from the NSE lists (every member is also an NSE large cap)."""
     known = {r["symbol"]: r for rows in lists.values() for r in rows}
     return [known[s] for s in members if s in known]
-
-
-def upstox_link(name, isin):
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower().replace("&", " and ")).strip("-")
-    return f"https://upstox.com/stocks/{slug}/{isin}"  # isolation-ok: Upstox's public site, not an old resource
 
 
 def parse_index_csv(text):
@@ -94,6 +88,6 @@ def stock_list(eq, lists, lots):
         row = {"s": sym, "n": name, "ind": known["industry"] if known else None, "ix": member.get(sym, [])}
         if sym in lots:
             row["lot"] = lots[sym]
-        row["u"] = upstox_link(name, e["isin"])
+        row["u"] = upstox.stock_link(name, e["isin"])
         out.append(row)
     return out

@@ -555,6 +555,17 @@ function shadowTrades(v) {  // a shadow's trades of the last 30 days (intraday s
     `${dm(r.day)}, ${r.side === "SELL" ? "short" : "long"} ${r.entry_at}–${r.exit_at}, ${EXIT_WHY[r.exit_reason] || esc(r.exit_reason || "")}`,
     two(srs(r.net_rs), r.r == null ? "" : `${r.r > 0 ? "+" : ""}${num(r.r, 2)}R`), cls(r.net_rs))));
 }
+function shadowHoldings(v) {  // what a swing or long-term shadow holds on its latest day (saved from 18 Dec)
+  const r = ds("shadow_holdings").find(x => x.shadow === v);
+  let st = [];
+  try { st = JSON.parse(r && r.stocks || "[]") || []; } catch (e) { st = []; }
+  if (!r) return "";
+  if (!st.length) return `<span class="lbl" style="margin-top:8px">Holding now</span>` + note(`Cash only on ${dm(r.day)}.`);
+  return `<span class="lbl" style="margin-top:8px">Holding now, ${dm(r.day)}</span>` + topN("shh" + v, st.map(h => {
+    const g = h.entry ? (h.last / h.entry - 1) * 100 : null;
+    return row(`${esc(h.symbol)} ${link(h.symbol)}`, `${num(h.qty)} @ ${rs(h.entry, 2)}, now ${rs(h.last, 2)}`, g == null ? "" : pct(g), g == null ? "" : cls(g));
+  }));
+}
 function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; tap for its numbers and rule
   const [s, pick] = sw("shk", ["All", "Intraday", "Swing", "Long-term"]), R = S.data.rules || {};
   const [ms, mode] = sw("shm", ["Total", "Last day"]);
@@ -574,7 +585,7 @@ function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; 
       mode === "Total" ? `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(r.trades || 0)}, ${esc(r.status || "")}`
         : `${esc(x.name || "")}${x.name ? ", " : ""}${day ? dm(day) : "no day yet"}`, val(shown(r)), shown(r) == null ? "mute" : cls(shown(r)))}</summary>
       <div style="margin-top:8px">${tiles([tile("Trades", String(r.trades || 0), ""), tile("Per trade", val(r.avg_trade_rs), ""), tile("Luck line", val(r.luck_line), "")], 3, true)}</div>
-      <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p>${shadowTrades(r.variant)}</details>`;
+      <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p>${shadowTrades(r.variant)}${shadowHoldings(r.variant)}</details>`;
   });
   let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), `<span>${s} ${ms}</span>`);
   h += shadowDays() + shadowRules(R);
@@ -724,6 +735,8 @@ function feedThreads(rows) {  // newest thread first; a reply sits under the mes
   roots.forEach(r => walk(r, 0));
   return out;
 }
+const linkify = t => esc(t || "").replace(/(Upstox ↗ )?(https:\/\/[^\s<]+)/g, (m, up, u) =>
+  `<a href="${u}" target="_blank" rel="noopener">${up ? "Upstox ↗" : u}</a>`);  // a stock's "Upstox ↗" opens its page
 function feedTab() {
   const rows = ds("feed");
   if (!rows.length) return card("", note("No messages yet."));
@@ -731,7 +744,7 @@ function feedTab() {
   const count = k => k === "All" ? rows.length : rows.filter(r => KIND(r.text || "") === k).length;
   const chips = `<div class="chips">${FEED_KINDS.filter(k => count(k)).map(k => `<button class="chip" data-feed="${k}" aria-pressed="${S.feed === k}">${k} ${count(k)}</button>`).join("")}</div>`;
   const kept = rows.filter(r => S.feed === "All" || KIND(r.text || "") === S.feed);
-  const items = feedThreads(kept).map(r => `<article class="msg"${r.depth ? ' style="margin-left:18px;border-left:3px solid var(--line)"' : ""}><div class="ch lbl"><span>${r.depth ? "↳ " : ""}${KIND(r.text || "")}</span><span>${dm(r.sent_at)} · ${hmz(r.sent_at)}</span></div><p>${esc(r.text)}</p></article>`);
+  const items = feedThreads(kept).map(r => `<article class="msg"${r.depth ? ' style="margin-left:18px;border-left:3px solid var(--line)"' : ""}><div class="ch lbl"><span>${r.depth ? "↳ " : ""}${KIND(r.text || "")}</span><span>${dm(r.sent_at)} · ${hmz(r.sent_at)}</span></div><p>${linkify(r.text)}</p></article>`);
   return chips + topN("feed", items, 20);
 }
 

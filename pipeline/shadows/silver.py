@@ -45,5 +45,5 @@ def shadow_ledgers():
     df = parsed("bronze.shadow_ledgers_raw").selectExpr(
         "to_date(v:day::string) AS day", "v:id::string AS shadow", "v:capital::double AS capital",
         "v:cash::double AS cash", "v:value::double AS value", "v:holdings::int AS holdings",
-        "v:closed::int AS closed_trades", "_file_modified_at")
+        "v:closed::int AS closed_trades", "to_json(v:stocks) AS stocks", "_file_modified_at")
     return newest(df, "day", "shadow")

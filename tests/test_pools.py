@@ -28,7 +28,8 @@ class FakeUx:
         self.headlines = {}
 
     def instruments(self):
-        return {"eq": {"ABC": {"key": "NSE_EQ|ABC", "isin": "INEABC"}, "XYZ": {"key": "NSE_EQ|XYZ", "isin": "INEXYZ"}},
+        return {"eq": {"ABC": {"key": "NSE_EQ|ABC", "isin": "INEABC", "name": "ABC LIMITED"},
+                       "XYZ": {"key": "NSE_EQ|XYZ", "isin": "INEXYZ", "name": "XYZ LIMITED"}},
                 "index": {}}
 
     def holidays(self):
@@ -202,6 +203,10 @@ class PoolsTest(unittest.TestCase):
         self.job().run_day()
         self.assertEqual(self.plans[0]["candidates"][0]["close"], 545.0)
         self.assertTrue(any("ABC: watchlist close ₹532.00, Upstox ₹545.00" in t for t in self.tg.sent))
+
+    def test_the_report_links_each_ordered_stock(self):
+        self.job().run_day()
+        self.assertIn("ABC Upstox ↗ https://upstox.com/stocks/abc-limited/INEABC", self.tg.sent[-1])  # isolation-ok
 
     def test_a_small_gap_is_not_flagged(self):
         self.ux.q["NSE_EQ|ABC"]["close"] = 534.0  # 0.4% apart

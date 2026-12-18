@@ -8,6 +8,7 @@ owner, marked "Rehearsal:".
 """
 import itertools
 import json
+import re
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -83,8 +84,30 @@ def send(text, buttons=None, reply_to=None, now_ist=None):
     return _send(text, buttons, reply_to, now_ist)
 
 
+_LINK = re.compile(r"Upstox ↗ (https://\S+)")
+
+
+def _short_links(text):
+    """'Upstox ↗ <address>' shows as 'Upstox ↗' with the address behind it (a text link), so messages stay short;
+    the feed copy keeps the address for the app. Returns (text, entities); offsets count UTF-16 units."""
+    shown, entities, at = "", [], 0
+    for m in _LINK.finditer(text):
+        shown += text[at:m.start()]
+        offset = len(shown.encode("utf-16-le")) // 2
+        shown += "Upstox ↗"
+        entities.append({"type": "text_link", "offset": offset, "length": len("Upstox ↗".encode("utf-16-le")) // 2,
+                         "url": m[1]})
+        at = m.end()
+    return shown + text[at:], entities
+
+
+def _text_params(text):
+    shown, entities = _short_links(text[:4000])
+    return {"text": shown, **({"entities": entities} if entities else {})}
+
+
 def _send(text, buttons=None, reply_to=None, now_ist=None):
-    params = {"chat_id": _chat_id(), "text": text[:4000], "disable_web_page_preview": True}
+    params = {"chat_id": _chat_id(), **_text_params(text), "disable_web_page_preview": True}
     if buttons:
         params["reply_markup"] = _markup(buttons)
     if reply_to:
@@ -100,7 +123,7 @@ def edit(message_id, text, buttons=None):
     if storage.rehearsal():
         _capture("edit", message_id=message_id, text=text)
         return
-    params = {"chat_id": _chat_id(), "message_id": message_id, "text": text[:4000]}
+    params = {"chat_id": _chat_id(), "message_id": message_id, **_text_params(text)}
     if buttons is not None:
         params["reply_markup"] = _markup(buttons)
     _api("editMessageText", **params)
