@@ -735,7 +735,8 @@ function feedThreads(rows) {  // newest thread first; a reply sits under the mes
   roots.forEach(r => walk(r, 0));
   return out;
 }
-const linkify = t => esc(t || "").replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);  // links in messages open
+const linkify = t => esc(t || "").replace(/(Upstox ↗ )?(https:\/\/[^\s<]+)/g, (m, up, u) =>
+  `<a href="${u}" target="_blank" rel="noopener">${up ? "Upstox ↗" : u}</a>`);  // a stock's "Upstox ↗" opens its page
 function feedTab() {
   const rows = ds("feed");
   if (!rows.length) return card("", note("No messages yet."));

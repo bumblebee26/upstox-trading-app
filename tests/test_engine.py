@@ -500,9 +500,9 @@ class NewRulesTest(unittest.TestCase):
         self.assertLessEqual(p["stop"], 498.5)  # the signal's stop, or the cost floor below it
         msg = next(m["text"] for m in self.tg.sent if m["text"].startswith("🟢 BUY ABC"))
         self.assertIn(f"🎯 ₹{p['target']:,.2f}", msg)  # the exit rule's target from the fill, not the signal's
-        self.assertTrue(msg.endswith("https://upstox.com/stocks/abc-limited/INEABC"))  # isolation-ok: Upstox's site
+        self.assertTrue(msg.endswith("Upstox ↗ https://upstox.com/stocks/abc-limited/INEABC"))  # isolation-ok: Upstox's site
         self.e.exit_position("ABC", why="test", reason="owner_exit")
-        self.assertIn("\nhttps://upstox.com/stocks/abc-limited/INEABC", self.tg.sent[-1]["text"])  # isolation-ok
+        self.assertIn("\nUpstox ↗ https://upstox.com/stocks/abc-limited/INEABC", self.tg.sent[-1]["text"])  # isolation-ok
         self.assertEqual(self.e.take_signal(e05["signal_id"], why="again")["status"], "unknown signal")
         self.e._button({"id": "b1", "data": f"info:{e05['signal_id']}"})
         info = self.tg.sent[-1]["text"]

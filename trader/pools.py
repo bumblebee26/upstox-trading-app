@@ -362,7 +362,7 @@ class DeliveryPool:
         for sym in dict.fromkeys(o["symbol"] for o in self.state["pending"]):  # plain links, so TFeed can open them
             info = self.ins["eq"].get(sym) or {}
             if info.get("isin"):
-                lines.append(f"{sym} {upstox.stock_link(info.get('name') or sym, info['isin'])}")
+                lines.append(f"{sym} Upstox ↗ {upstox.stock_link(info.get('name') or sym, info['isin'])}")
         rid = f"{self.pool}-{self.day}"
         self.tg.send("\n".join(lines), buttons=[[("👍", f"rate:{rid}:up"), ("👎", f"rate:{rid}:down")]])
 

@@ -48,6 +48,18 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(len(keys), 1)
         self.assertIn('"text": "hello"', self.store.get(keys[0]).decode())
 
+    def test_a_stock_link_shows_as_upstox_with_the_address_behind_it(self):
+        url = "https://upstox.com/stocks/zydus-lifesciences-limited/INE010B01027"  # isolation-ok: Upstox's site
+        telegram.send(f"🟢 BUY ZYDUSLIFE ₹1,360\nUpstox ↗ {url}", now_ist="2026-12-18T10:05:03")
+        params = self.sent[0][1]
+        self.assertEqual(params["text"], "🟢 BUY ZYDUSLIFE ₹1,360\nUpstox ↗")
+        ent = params["entities"][0]
+        self.assertEqual((ent["type"], ent["url"]), ("text_link", url))
+        shown = params["text"].encode("utf-16-le")  # Telegram counts offsets in UTF-16 units
+        self.assertEqual(shown[2 * ent["offset"]:2 * (ent["offset"] + ent["length"])].decode("utf-16-le"), "Upstox ↗")
+        keys = self.store.list("feed/2026-12-18/")
+        self.assertIn(url, self.store.get(keys[0]).decode())  # the app's copy keeps the address
+
     def test_only_the_owners_chat_is_obeyed(self):
         updates, offset = telegram.poll(0, wait=0)
         self.assertEqual(offset, 5)

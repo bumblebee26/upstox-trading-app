@@ -42,15 +42,15 @@ def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros
         n = m.get("base_rate", {}).get("n")
         lines.append("🤖 " + " · ".join(bits) + (f" ({n} earlier)" if n else ""))
     lines.append(f"Decision: {decision}")
-    if link:  # a plain link, so TFeed in the app can open it too
-        lines.append(link)
+    if link:  # shown as "Upstox ↗" in Telegram (trader/telegram.py) and in TFeed
+        lines.append(f"Upstox ↗ {link}")
     return "\n".join(lines)
 
 
 def exit_note(symbol, qty, price, net_rs, reason, link=None):
     icon = "✅" if net_rs >= 0 else "❌"
     text = f"{icon} {symbol} closed · {qty} @ {inr(price)} · {inr(net_rs, sign=True)} after charges · {reason}"
-    return text + (f"\n{link}" if link else "")
+    return text + (f"\nUpstox ↗ {link}" if link else "")
 
 
 def ledger(state):

@@ -206,7 +206,7 @@ class PoolsTest(unittest.TestCase):
 
     def test_the_report_links_each_ordered_stock(self):
         self.job().run_day()
-        self.assertIn("ABC https://upstox.com/stocks/abc-limited/INEABC", self.tg.sent[-1])  # isolation-ok
+        self.assertIn("ABC Upstox ↗ https://upstox.com/stocks/abc-limited/INEABC", self.tg.sent[-1])  # isolation-ok
 
     def test_a_small_gap_is_not_flagged(self):
         self.ux.q["NSE_EQ|ABC"]["close"] = 534.0  # 0.4% apart
