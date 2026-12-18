@@ -145,7 +145,7 @@ def build():
                    [("day", "Day"), ("variant", "Shadow"), ("trades", "Trades"), ("net_rs", "Net", "rs")], 0, 17, 12, 7),
             _table("shadows-holdings", "shadow_holdings", "Swing and long-term shadows: holding now",
                    [("shadow", "Shadow"), ("day", "Day"), ("stocks", "Stocks (symbol, qty, buy, latest)")], 0, 24, 12, 8),
-            _table("shadows-trades", "shadow_trades", "Intraday shadow trades, last 30 days",
+            _table("shadows-trades", "shadow_trades", "Intraday shadow trades, last 10 days",
                    [("day", "Day"), ("variant", "Shadow"), ("symbol", "Stock"), ("side", "Side"), ("entry_at", "In"),
                     ("exit_at", "Out"), ("exit_reason", "Exit"), ("net_rs", "Net", "rs"), ("r", "R")], 0, 32, 12, 8),
             _table("shadows-rules", "shadow_rules", "What each shadow does",
