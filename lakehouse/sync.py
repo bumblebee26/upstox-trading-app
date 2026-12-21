@@ -204,7 +204,7 @@ def pipelines(store, today, wanted, force=False, start=None, wait_for=None, tg=N
     the first failure as before; a stop from lakehouse/guard.py skips them all. Returns {pipeline: state}."""
     start, wait_for = start or start_pipeline, wait_for or wait
     if guard.stopped(store, today):
-        print(json.dumps({"skipped": "Databricks stopped for today", "why": guard.stopped(store, today)}))
+        print(json.dumps({"skipped": "Databricks stopped", "why": guard.stopped(store, today)}))
         return {}
     todo = due(storage.get_json(MANIFEST, {}, store=store).get("_pending", {}), wanted, force=force)
     out = {}

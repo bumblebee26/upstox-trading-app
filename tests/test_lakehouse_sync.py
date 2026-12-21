@@ -188,7 +188,7 @@ if __name__ == "__main__":
 
 
 class PipelinesTest(unittest.TestCase):
-    """14 Dec: a quota failure, or the same failure twice, stops the day's Databricks starts."""
+    """14 Dec: a quota failure (for the day), or the same failure twice (for an hour), stops Databricks starts."""
 
     def setUp(self):
         self.store = storage.Local(tempfile.mkdtemp())

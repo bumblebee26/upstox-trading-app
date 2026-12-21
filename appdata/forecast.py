@@ -329,6 +329,6 @@ if __name__ == "__main__":
     from lakehouse import guard
     _store, _day = storage.S3(os.environ["UPX_STATE_BUCKET"]), datetime.now(IST).date()
     if guard.stopped(_store, _day.isoformat()):
-        print(json.dumps({"skipped": "Databricks stopped for today"}))
+        print(json.dumps({"skipped": "Databricks stopped"}))
     else:
         print(json.dumps(run(_day, _store)))
