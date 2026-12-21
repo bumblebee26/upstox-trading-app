@@ -49,5 +49,19 @@ class PointerTest(unittest.TestCase):
         self.assertEqual(run("nearestLine", self.at, 100, "gone")["name"], "S01")  # highlighted line not on that day
 
 
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class PageErrorTest(unittest.TestCase):
+    def test_a_page_that_fails_shows_its_error_instead_of_the_old_page(self):
+        # 22 Dec: on the owner's phone the switcher said Long while the Swing page stayed underneath (a silent failure).
+        src = open(PAGE).read()
+        fn = re.search(r"function drawPage\(.*?\n}\n", src, re.S).group(0)
+        stubs = "const card = (t, b) => '[' + b + ']', note = t => '(' + t + ')', esc = t => String(t).replace(/</g, '&lt;');\n"
+        js = stubs + fn + "console.log(JSON.stringify([drawPage(() => 'ok'), drawPage(() => { throw new TypeError('x <is> undefined'); })]));"
+        ok, bad = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(ok, "ok")
+        self.assertIn("This page couldn't be drawn", bad)
+        self.assertIn("TypeError: x &lt;is> undefined", bad)
+
+
 if __name__ == "__main__":
     unittest.main()
