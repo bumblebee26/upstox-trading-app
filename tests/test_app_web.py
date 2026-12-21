@@ -30,7 +30,9 @@ class RouteTest(unittest.TestCase):
         # 21 Dec: a stalled download kept the opening screen up for good; a time limit makes it an error,
         # and an error opens the copy saved on the phone.
         page = open(os.path.join(os.path.dirname(__file__), "..", "app", "index.html")).read()
-        self.assertRegex(page, r'fetch\("data/desk\.json", \{[^}]*signal: AbortSignal\.timeout\(20000\)')
+        # Only with a saved copy to fall back on: with none, a slow line must still finish (21 Dec, 23:30: 0.5 MB took
+        # 53 seconds and a phone with no saved copy showed "Couldn't load the data").
+        self.assertIn('signal: localStorage.getItem("upx-desk") ? AbortSignal.timeout(20000) : undefined', page)
         self.assertIn('S.data = JSON.parse(localStorage.getItem("upx-desk"))', page)
 
     def test_the_bare_secret_redirects_to_the_folder(self):
