@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 22 Dec | Charts: a touch reads one line on the graph (a dot and its value on the line nearest the finger, or the highlighted line); every value still lists under the chart. P&L: real vs shadows: the Real/Shadows/Both switch is gone; any shadow can be ticked in the legend, up to 10 lines with Real (and NIFTYBEES for swing and long-term) always on; by default the best totals to date fill the slots; picks stay on the phone until "Top 10" (owner) | `app/index.html` |
 | 21 Dec | A Databricks failure other than the daily quota now pauses Databricks for an hour (the rest of that load), not the whole day: on 21 Dec one warehouse hiccup at 08:50 kept every load off Databricks until a manual clear at 23:20. The quota message still stops the day | `lakehouse/guard.py` |
 | 21 Dec | Review 2 moves from the weekend of 26–27 Dec to Thursday 24 Dec at 21:30 (owner away that weekend). 21:30 so the 21:15 load has brought in that day's swing and long-term decisions. The two-weekly lessons job stays on Saturday 26 Dec: it runs by itself | `docs/PLAN.md` |
 | 18 Dec | The minute-history backfill has no schedule any more: it is run by hand (Actions › Backfill) only before a backtest, since nothing live uses the minute history | `infra/aws/kicker.tf` |

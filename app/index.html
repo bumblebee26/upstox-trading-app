@@ -78,6 +78,9 @@ main{padding:12px;display:flex;flex-direction:column;gap:12px;flex:1;padding-bot
 .ov{position:absolute;inset:0;pointer-events:none}
 .gl{position:absolute;top:0;bottom:0;width:1px;background:var(--mute);opacity:.6}
 .dot{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;border:2px solid var(--card)}
+.pv{position:absolute;font-size:10px;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 5px;white-space:nowrap}
+.pkh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;font-size:13px}
+.pk{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer;padding:0 2px}.pk b{margin-left:auto;font-weight:600}.pk[aria-pressed=false]{color:var(--mute)}
 .gd{position:absolute;top:0;font-size:10px;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0 5px;white-space:nowrap}
 .rd{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;font-size:12px;padding:6px 2px 0}
 .tl{display:flex;align-items:center;gap:5px;white-space:nowrap}.tl i{width:8px;height:3px;border-radius:2px}.tl b{margin-left:auto;padding-left:10px}
@@ -345,21 +348,37 @@ function chart(id, title, series, unit, defaultRange = "1M", top = "", rebase = 
   const dl = d => lab(d) + (long ? " '" + d.slice(2, 4) : "");
   const yAxis = [hi, (hi + lo) / 2, lo].map(v => `<span class="ya" style="top:${at(v)}">${ax(v)}</span>`).join("");
   const xAxis = `<div class="xa"><span>${dl(days[0])}</span>${days.length > 2 ? `<span>${dl(days[Math.floor(days.length / 2)])}</span>` : ""}${days.length > 1 ? `<span>${dl(days[days.length - 1])}</span>` : ""}</div>`;
-  const legend = shown.length > 1 ? `<details class="lgd"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>Legend (${shown.length}) ▾</summary>${shown.map(s => `<button class="lg" data-hl="${id}" data-name="${esc(s.name)}" aria-pressed="${hl === s.name}"><i style="${s.dash ? `height:0;border-top:3px dashed ${s.color}` : `background:${s.color}`}"></i>${s.flag ? s.flag + " " : ""}${esc(s.name)}</button>`).join("")}</details>` : "";
+  const legend = shown.length > 1 || opts.pick ? `<details class="lgd"${S.open["lg:" + id] ? " open" : ""} data-lgd="${id}"><summary>Legend (${shown.length}) ▾</summary>${shown.map(s => `<button class="lg" data-hl="${id}" data-name="${esc(s.name)}" aria-pressed="${hl === s.name}"><i style="${s.dash ? `height:0;border-top:3px dashed ${s.color}` : `background:${s.color}`}"></i>${s.flag ? s.flag + " " : ""}${esc(s.name)}</button>`).join("")}${opts.pick || ""}</details>` : "";
   const body = `${top}<div class="cw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-chart="${id}" role="img" aria-label="${esc(title)} chart; tap to read values">${svg}</svg>${yAxis}<div class="ov" id="ov-${id}"></div></div>${xAxis}<div class="rd" id="tip-${id}" hidden></div>${read}${legend}`, right = `<span>${kSw}${rSw ? "&nbsp;" + rSw : ""}</span>`;
   return opts.bare ? `<div class="bare"><div style="display:flex;justify-content:flex-end">${right}</div>${body}</div>` : card(title, body, right);
 }
-function readChart(id, evt) {  // a guide line at the nearest day, a dot on each line, and every value there
+function readChart(id, evt) {  // a guide line at the nearest day, every value under the chart, one line read on it
   const c = CH[id], svg = document.querySelector(`svg[data-chart="${id}"]`), tip = document.getElementById("tip-" + id), ov = document.getElementById("ov-" + id);
   if (!c || !svg || !tip || !ov) return;
-  const r = svg.getBoundingClientRect(), px = (evt.clientX - r.left) / r.width * c.W;
+  const r = svg.getBoundingClientRect(), px = (evt.clientX - r.left) / r.width * c.W, py = (evt.clientY - r.top) / r.height * c.H;
   let best = 0; c.days.forEach((d, i) => { if (Math.abs(c.x(i) - px) < Math.abs(c.x(best) - px)) best = i; });
   const day = c.days[best], fmt = v => c.unit === "%" ? pct(v) : c.price ? c.money(v, 2) : srs(v), left = c.x(best) / c.W * 100;
   const at = c.shown.map(s => ({s, p: s.pts.find(q => q[0] === day)})).filter(o => o.p).sort((a, b) => b.p[1] - a.p[1]);
-  ov.innerHTML = `<i class="gl" style="left:${left}%"></i>` + at.map(o => `<i class="dot" style="left:${left}%;top:${c.y(o.p[1]) / c.H * 100}%;background:${o.s.color}"></i>`).join("");
-  ov.innerHTML += `<span class="gd" style="left:${left}%;transform:translateX(${left > 80 ? -100 : left < 20 ? 0 : -50}%)">${c.lab(day)}</span>`;
+  const shift = `translateX(${left > 80 ? -100 : left < 20 ? 0 : -50}%)`;
+  ov.innerHTML = `<i class="gl" style="left:${left}%"></i><span class="gd" style="left:${left}%;transform:${shift}">${c.lab(day)}</span>`;
+  if (at.length) {  // one dot and its value on the line nearest the finger (or the highlighted line)
+    const o = nearestLine(at.map(o => ({...o, name: o.s.name, y: c.y(o.p[1])})), py, (P.hl || {})[id]), top = o.y / c.H * 100;
+    ov.innerHTML += `<i class="dot" style="left:${left}%;top:${top}%;background:${o.s.color}"></i>` +
+      `<span class="pv" style="left:${left}%;top:${top}%;transform:${shift} translateY(${top < 30 ? "45%" : "-145%"})">${o.s.flag ? o.s.flag + " " : ""}${esc(o.s.name)} ${fmt(o.p[1])}</span>`;
+  }
   tip.innerHTML = at.map(o => `<div class="tl"><i style="background:${o.s.color}"></i>${o.s.flag ? o.s.flag + " " : ""}${esc(o.s.name)}<b>${fmt(o.p[1])}</b></div>`).join("");
-  tip.hidden = false;  // the values sit under the chart so they never hide the lines
+  tip.hidden = false;  // every value sits under the chart; only the one line is read on it
+}
+function nearestLine(at, py, hl) {  // the one line the pointer reads: the highlighted one, else the one nearest the finger
+  return at.find(o => o.name === hl) || at.reduce((b, o) => Math.abs(o.y - py) < Math.abs(b.y - py) ? o : b, at[0]);
+}
+function pickLines(ranked, saved, slots) {  // the shadows on the chart: the owner's picks that still exist, else the best totals
+  const have = new Set(ranked);
+  return (saved ? saved.filter(n => have.has(n)) : ranked).slice(0, slots);
+}
+function togglePick(cur, name, slots) {  // a tick adds or removes a shadow; one past the free slots is refused
+  if (cur.includes(name)) return {list: cur.filter(n => n !== name), full: false};
+  return cur.length >= slots ? {list: cur, full: true} : {list: cur.concat(name), full: false};
 }
 const cumulative = rows => { let t = 0; return rows.map(([d, v]) => [d, t += v]); };
 
@@ -485,25 +504,31 @@ function intradayRules() {  // the code limits, auto mode and each setup's exit 
     ...Object.entries(SETUP_OF).map(([e, name]) => row(name, "exit rule this week", EXIT_RULE[(ch && ch.choice && ch.choice[e]) || "X4"])),
     ch ? note(`Chosen by the shadows on ${dm(ch.as_of)} from ${ch.days} days; a rule needs 30 trades, else breakeven, then 2R.`) : note("Until the shadows choose (Fridays), every setup uses breakeven, then 2R.")].join(""));
 }
-function realVsShadows(pool) {
-  const [segH, show] = seg("rvs:" + pool, ["Real", "Shadows", "Both"]);
-  let series = [];
+function realVsShadows(pool) {  // Real (+ NIFTYBEES) always; the free slots of 10 hold the owner's picks, else the best totals
+  let real, sh, fixed, unit, range;
   if (pool === "intraday") {
-    const real = cumulative(ds("trading_daily").filter(r => r.pool === "intraday").map(r => [r.day, r.net_rs]));
+    real = cumulative(ds("trading_daily").filter(r => r.pool === "intraday").map(r => [r.day, r.net_rs]));
     const by = {}; ds("shadow_intraday").forEach(r => (by[r.variant] = by[r.variant] || []).push([r.day, r.net_rs]));
-    const sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: cumulative(pts.sort())})).sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]);
-    const pick = sh.slice(0, 9);  // Real + the top 9 shadows: 10 lines
-    series = (show !== "Shadows" ? [{name: "Real", pts: real, real: true}] : []).concat(show !== "Real" ? pick : []);
-    return chart("rvs-" + pool + show, "P&L: real vs shadows", series, "₹", "1M", segH);
+    sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: cumulative(pts.sort())}));
+    fixed = [{name: "Real", pts: real, real: true}]; unit = "₹"; range = "1M";
+  } else {
+    const kind = pool === "swing" ? "swing" : "long-term", bench = BENCH[pool];
+    real = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (worth(r) / r.starting_capital - 1) * 100]);
+    const by = {}; ds("shadow_values").filter(r => r.kind === kind).forEach(r => (by[r.shadow] = by[r.shadow] || []).push([r.day, r.gain_pct]));
+    sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: pts.sort()}));
+    const nb = ds("shadow_values").filter(r => r.shadow === bench).map(r => [r.day, r.gain_pct]).sort();
+    fixed = [{name: "Real", pts: real, real: true}].concat(nb.length ? [{name: "NIFTYBEES", pts: nb, dash: true}] : []); unit = "%"; range = "3M";
   }
-  const kind = pool === "swing" ? "swing" : "long-term", bench = BENCH[pool];
-  const real = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (worth(r) / r.starting_capital - 1) * 100]);
-  const by = {}; ds("shadow_values").filter(r => r.kind === kind).forEach(r => (by[r.shadow] = by[r.shadow] || []).push([r.day, r.gain_pct]));
-  const sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: pts.sort()})).sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]);
-  const pick = sh.slice(0, 8);  // Real + NIFTYBEES + the top 8 shadows: 10 lines
-  const nb = ds("shadow_values").filter(r => r.shadow === bench).map(r => [r.day, r.gain_pct]).sort();
-  series = (show !== "Shadows" ? [{name: "Real", pts: real, real: true}] : []).concat(show !== "Real" ? pick : []).concat(nb.length ? [{name: "NIFTYBEES", pts: nb, dash: true}] : []);
-  return chart("rvs-" + pool + show, "P&L: real vs shadows", series, "%", "3M", segH);
+  const total = s => s.pts.length ? s.pts[s.pts.length - 1][1] : -Infinity;
+  sh.sort((a, b) => total(b) - total(a));
+  const ranked = sh.map(s => s.name), slots = 10 - fixed.length, chosen = pickLines(ranked, (P.pick || {})[pool] || null, slots);
+  S.rank = S.rank || {}; S.rank[pool] = {ranked, slots};
+  const fmt = v => unit === "%" ? pct(v) : srs(v);
+  const rows = sh.map(s => `<button class="pk" data-pick="${pool}" data-name="${esc(s.name)}" aria-pressed="${chosen.includes(s.name)}"><span aria-hidden="true">${chosen.includes(s.name) ? "☑" : "☐"}</span>${esc(s.name)}<b>${fmt(total(s))}</b></button>`);
+  const pick = sh.length ? `<div class="pkh"><b>Shadows shown: ${chosen.length} of ${slots}</b><button class="more" data-picktop="${pool}">Top 10</button></div>` +
+    (S.pickFull === pool ? note(`Up to 10 lines: untick a shadow first.`) : "") + topN("pk:" + pool, rows) : "";
+  const series = [fixed[0]].concat(chosen.map(n => sh.find(s => s.name === n)), fixed.slice(1));
+  return chart("rvs-" + pool, "P&L: real vs shadows", series, unit, range, "", false, {pick});
 }
 
 // ---- Stocks › Shadows: each shadow's results and, on tap, its rule (shadows/rules.py, from docs/STRATEGIES.md) ----
@@ -985,6 +1010,9 @@ document.addEventListener("click", e => {
     S.sub = P.sub = P.last = SECTIONS[(Math.max(i, 0) + +d.step + SECTIONS.length) % SECTIONS.length][0]; save(); return render(); }
   if (d.sw) { P.sw = P.sw || {}; P.sw[d.sw] = ((P.sw[d.sw] || 0) + 1) % +d.n; save(); return render(); }
   if (d.seg) { P.seg = P.seg || {}; P.seg[d.seg] = d.v; save(); return render(); }
+  if (d.pick) { const k = d.pick, r = S.rank[k], o = togglePick(pickLines(r.ranked, (P.pick || {})[k] || null, r.slots), d.name, r.slots);
+    P.pick = P.pick || {}; P.pick[k] = o.list; S.pickFull = o.full ? k : null; S.open["lg:rvs-" + k] = true; save(); return render(); }
+  if (d.picktop) { if (P.pick) delete P.pick[d.picktop]; S.pickFull = null; S.open["lg:rvs-" + d.picktop] = true; save(); return render(); }
   if (d.more) { S.open[d.more] = !S.open[d.more]; return render(); }
   if (d.hl) { P.hl = P.hl || {}; P.hl[d.hl] = P.hl[d.hl] === d.name ? null : d.name; S.open["lg:" + d.hl] = true; save(); return render(); }
   if (d.sector) { S.sector = S.sector === d.sector ? null : d.sector; return render(); }
