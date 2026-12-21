@@ -32,7 +32,7 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
 | Mon 7 Dec onward | Live paper trading; watch the first 3 sessions closely | both |
 | Mon 14 Dec | **New intraday rules** (12 Dec): opening list after the pre-open auction, watchlist, code's setup signals, exits chosen by the shadows, 0.5% risk; all real pools on fresh ledgers, shadows kept | automatic |
 | Mid-Dec | **Review 1**: shadow stop floor or dropping tight-stop families, VIX-sized shadows, the engine's zone-less times, the backtest's findings, the entry tolerance as a share of the risk (from the cost of entering late) | owner |
-| 26–27 Dec (weekend) | **Review 2** (moved from 18 Dec on 17 Dec): set one common start date for every strategy's P&L total; reconfirm the bar for real money; wire the brief and watchlist into the agents | owner |
+| Thu 24 Dec, 21:30 | **Review 2** (moved from 18 Dec on 17 Dec, then from 26–27 Dec on 21 Dec; after the 21:15 load, and 25 Dec is a market holiday so changes first trade on 28 Dec): set one common start date for every strategy's P&L total; reconfirm the bar for real money; wire the brief and watchlist into the agents | owner |
 | Early Jan, if a backtest is wanted | Run the backfill by hand (Actions › Backfill) to add December, then the backtest; its paper check gets its first shared days | owner |
 | Monthly | Review: clean-up list, docs, Field Guide, code limits | owner |
 

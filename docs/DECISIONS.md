@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 21 Dec | Review 2 moves from the weekend of 26–27 Dec to Thursday 24 Dec at 21:30 (owner away that weekend). 21:30 so the 21:15 load has brought in that day's swing and long-term decisions. The two-weekly lessons job stays on Saturday 26 Dec: it runs by itself | `docs/PLAN.md` |
 | 18 Dec | The minute-history backfill has no schedule any more: it is run by hand (Actions › Backfill) only before a backtest, since nothing live uses the minute history | `infra/aws/kicker.tf` |
 | 18 Dec | S3 cost: the hourly backfill check (2-10 Dec) downloaded every history file to see if it was current, 246 GB out of AWS, $19 in December. The backfill now keeps `history/index.json` and reads only that; CLAUDE.md gains a cloud-cost rule | `backtest/backfill.py`, `CLAUDE.md` |
 | 17 Dec | Review 2 moves from Fri 18 Dec to the weekend of 26–27 Dec (owner). Added to it: one common start date for every strategy's P&L total, so real and shadows are compared from the same day | `docs/PLAN.md` |

@@ -96,7 +96,7 @@ claim; use it outside market hours.
 
 ## 6. Reviews
 
-Mid-Dec, the weekend of 26–27 Dec (moved from 18 Dec on 17 Dec), then monthly. At each review:
+Mid-Dec, Thursday 24 Dec at 21:30 (moved from 18 Dec on 17 Dec, then from 26–27 Dec on 21 Dec), then monthly. At each review:
 
 1. List one-off jobs, dry runs and retired code to clean up; remove only what the owner picks.
 2. Update the docs, including the Field Guide (`docs/FIELD_GUIDE.md`, `docs/field-guide.src.html`).
