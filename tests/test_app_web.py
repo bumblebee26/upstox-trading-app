@@ -1,5 +1,6 @@
 """lambdas/app_web.py: the app is served only at /<secret path>/<known file>; everything else is 404."""
 import base64
+import gzip
 import os
 import re
 import unittest
@@ -25,6 +26,13 @@ class RouteTest(unittest.TestCase):
         for name in wanted:
             self.assertEqual(app_web.route(f"/{SECRET}/{name}", SECRET), (200, name), name)
 
+    def test_the_data_download_gives_up_and_falls_back_to_the_saved_copy(self):
+        # 21 Dec: a stalled download kept the opening screen up for good; a time limit makes it an error,
+        # and an error opens the copy saved on the phone.
+        page = open(os.path.join(os.path.dirname(__file__), "..", "app", "index.html")).read()
+        self.assertRegex(page, r'fetch\("data/desk\.json", \{[^}]*signal: AbortSignal\.timeout\(20000\)')
+        self.assertIn('S.data = JSON.parse(localStorage.getItem("upx-desk"))', page)
+
     def test_the_bare_secret_redirects_to_the_folder(self):
         self.assertEqual(app_web.route(f"/{SECRET}", SECRET), (302, f"/{SECRET}/"))
 
@@ -37,14 +45,15 @@ class RouteTest(unittest.TestCase):
 
 
 class HandlerTest(unittest.TestCase):
-    def call(self, path, method="GET", body=b"<html>", missing=False):
+    def call(self, path, method="GET", body=b"<html>", missing=False, headers=None):
         s3 = mock.Mock()
         s3.exceptions.NoSuchKey = KeyError
         s3.get_object.side_effect = KeyError if missing else None
         s3.get_object.return_value = {"Body": mock.Mock(read=lambda: body)}
         env = {"APP_BUCKET": "upx-app-1", "APP_PATH": SECRET}
         with mock.patch.object(app_web, "_s3", s3), mock.patch.dict(os.environ, env):
-            out = app_web.handler({"rawPath": path, "requestContext": {"http": {"method": method}}}, None)
+            out = app_web.handler({"rawPath": path, "headers": headers or {},
+                                       "requestContext": {"http": {"method": method}}}, None)
         return out, s3
 
     def test_serves_the_file_with_its_type_and_safety_headers(self):
@@ -58,6 +67,21 @@ class HandlerTest(unittest.TestCase):
     def test_data_is_never_cached_long(self):
         out, _ = self.call(f"/{SECRET}/data/desk.json", body=b"{}")
         self.assertEqual(out["headers"]["cache-control"], "no-cache")
+
+    def test_data_is_sent_compressed_when_the_phone_accepts_gzip(self):
+        # 21 Dec: desk.json was 4.3 MB sent as is; downloads stalled and it came near AWS's 6 MB response limit.
+        body = b'{"rows": [' + b'{"a": 1}, ' * 5000 + b'{}]}'
+        out, _ = self.call(f"/{SECRET}/data/desk.json", body=body, headers={"accept-encoding": "gzip, deflate, br"})
+        self.assertEqual(out["headers"]["content-encoding"], "gzip")
+        self.assertEqual(out["headers"]["vary"], "accept-encoding")
+        zipped = base64.b64decode(out["body"])
+        self.assertLess(len(zipped), len(body) // 10)
+        self.assertEqual(gzip.decompress(zipped), body)
+
+    def test_sent_as_is_when_gzip_is_not_accepted(self):
+        out, _ = self.call(f"/{SECRET}/data/desk.json", body=b"{}")
+        self.assertNotIn("content-encoding", out["headers"])
+        self.assertEqual(base64.b64decode(out["body"]), b"{}")
 
     def test_only_get_and_head(self):
         self.assertEqual(self.call(f"/{SECRET}/", method="POST")[0]["statusCode"], 405)
