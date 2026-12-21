@@ -999,7 +999,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && S.q) { S.q
 // ---- Load: the latest data, or the copy saved on this phone ---------------------------------------------------
 async function fetchDesk() {
   try {
-    const r = await fetch("data/desk.json", {cache: "no-cache", signal: AbortSignal.timeout(20000)});  // a stalled download falls back to the saved copy
+    const r = await fetch("data/desk.json", {cache: "no-cache", signal: localStorage.getItem("upx-desk") ? AbortSignal.timeout(20000) : undefined});  // a stalled download falls back to the saved copy; with none, wait
     if (!r.ok) throw new Error("HTTP " + r.status);
     S.data = await r.json(); S.offline = false; S.error = null;
     await loadLive();
