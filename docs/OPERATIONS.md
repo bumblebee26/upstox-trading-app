@@ -33,10 +33,11 @@ run hours late, so the workflows' cron lines are only backups, and they run only
 | Saturday 11:30 (every 14 days from 26 Dec) | `upx-lessons` | `lessons.yml` → `trader/lessons.py` (Opus) | `lessons/<pool>.json`, a Telegram message |
 
 **When Databricks keeps failing (from 14 Dec, `lakehouse/guard.py`).** A quota message ("RESOURCE_EXHAUSTED",
-"free daily limit") stops the day's Databricks work at once; any other failure stops it when the same message
-comes twice in a row that day. While stopped, the lakehouse job still copies files to the landing volume but
+"free daily limit") stops the day's Databricks work at once; any other failure pauses it for an hour when the
+same message comes twice in a row, which skips the rest of that load only (loads are at least 70 minutes apart; from
+21 Dec, after one warehouse hiccup at 08:50 kept the whole day off Databricks). While stopped, the lakehouse job still copies files to the landing volume but
 starts no pipeline and runs no SQL (app data, forecasts, the pools' inputs); the app keeps its last data and the
-waiting files load at the next working start. One Telegram ⚠️ when it stops; a success or the next day clears it
+waiting files load at the next working start. One Telegram ⚠️ when it stops; a success, the end of the hour's pause, or the next day clears it
 (`lakehouse/guard.json` in the state bucket). Each pipeline retries a failed update once
 (`pipelines.numUpdateRetryAttempts`, Databricks' default is 5). `brief/pools.json` is written only from that
 day's lakehouse data, so old rows are never passed off as today's.
