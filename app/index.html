@@ -978,14 +978,21 @@ function header() {
     ${d[0]}</div>${d[1]}
     ${sub}`;
 }
+function drawPage(draw) {  // a page that fails shows its error, never the previous page under the new header (22 Dec)
+  try { return draw(); } catch (err) {
+    console.error(err);
+    const at = String((err && err.stack) || "").split("\n").map(l => l.trim()).find(l => l && !l.startsWith(String(err))) || "";
+    return card("", `<h2>This page couldn't be drawn</h2>${note(esc(String(err) + (at ? " · " + at.replace(/https?:\/\/[^ ]*\//, "") : "")))}`);
+  }
+}
 function render() {
   const keepFocus = document.activeElement && document.activeElement.id === "q";
   document.getElementById("hdr").innerHTML = header();
   document.getElementById("nav").innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}" aria-label="${n}" title="${n}"${S.tab === k ? ' aria-current="page"' : ""}>${svgI(ICON[k], 24, S.tab === k ? 2.2 : 1.7)}</button>`).join("");
   let body;
   if (!S.data) body = card("", S.error ? `<h2>Couldn't load the data</h2>${note("Check the connection, then pull down or reopen the app to try again.")}` : note("Loading…"));
-  else if (S.tab === "stocks") body = S.sub === "desk" ? desk() : S.sub === "intraday" ? intraday() : S.sub === "shadows" ? shadowsPage() : holdPool(S.sub === "swing" ? "swing" : "long_term");
-  else body = {markets: marketsTab, feed: feedTab, explore: exploreTab, ratings: ratingsTab}[S.tab]();
+  else if (S.tab === "stocks") body = drawPage(() => S.sub === "desk" ? desk() : S.sub === "intraday" ? intraday() : S.sub === "shadows" ? shadowsPage() : holdPool(S.sub === "swing" ? "swing" : "long_term"));
+  else body = drawPage(() => ({markets: marketsTab, feed: feedTab, explore: exploreTab, ratings: ratingsTab}[S.tab]()));
   if (S.data && S.offline) body = card("", note(`Showing the copy saved on this phone (${dm(S.data.updated_at)}, ${hmz(S.data.updated_at)}); the latest couldn't load.`)) + body;
   document.getElementById("main").innerHTML = body;
   if (keepFocus) { const q = document.getElementById("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
