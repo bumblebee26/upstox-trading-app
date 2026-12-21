@@ -6,6 +6,7 @@ data from the Lakehouse job's export).
 """
 
 import base64
+import gzip
 import hmac
 import os
 
@@ -61,5 +62,9 @@ def handler(event, context):
     except _s3.exceptions.NoSuchKey:
         return _response(404, b"Not found")
     body = obj["Body"].read() if method == "GET" else b""
-    cache = "no-cache" if target.startswith("data/") else "max-age=300"  # data changes after every export
-    return _response(200, body, FILES[target], {"cache-control": cache})
+    extra = {"cache-control": "no-cache" if target.startswith("data/") else "max-age=300",  # data changes each export
+             "vary": "accept-encoding"}
+    # Compressed, the 4.3 MB desk.json is about 0.5 MB: a quicker phone download, far from AWS's 6 MB response limit.
+    if "gzip" in (event.get("headers") or {}).get("accept-encoding", ""):
+        body, extra["content-encoding"] = gzip.compress(body, 6), "gzip"
+    return _response(200, body, FILES[target], extra)
