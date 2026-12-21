@@ -10,7 +10,7 @@
   Read       one plain line from the facts above
 
 Each section is tried on its own: one failing source leaves the rest of the brief. The brief is also saved as
-brief/<day>.json. The trading agents don't read it before the review on the weekend of 26–27 Dec
+brief/<day>.json. The trading agents don't read it before the review on Thursday 24 Dec
 (council, 2 Dec; moved from 18 Dec by the owner on 17 Dec).
 
   python -m trader.brief

@@ -154,7 +154,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
    and the guardian are on.
 7. **Fresh start (the weekend before 7 Dec).** Actions › Fresh start (one-off): first "list", then "yes". It
    archives rehearsal and test state to `archive/<day>/` and resets every ledger.
-8. **Reviews** (mid-Dec, the weekend of 26–27 Dec, then monthly): a clean-up list, the docs, and this field guide.
+8. **Reviews** (mid-Dec, Thursday 24 Dec, then monthly): a clean-up list, the docs, and this field guide.
 
 ## 9. Safety rails
 

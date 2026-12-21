@@ -140,7 +140,7 @@ done. It writes up to 5 lessons a pool, saved in `lessons/<pool>.json` and sent 
 - The price forecasts (`appdata/forecast.py`): they are for comparison only; a test fails if any file under
   `trader/` or `shadows/` mentions them.
 - The shadows' results and the backtest.
-- The morning brief and watchlist go to the agents only from the review on the weekend of 26–27 Dec.
+- The morning brief and watchlist go to the agents only from the review on Thursday 24 Dec (first used on Monday 28 Dec; 25 Dec is a market holiday).
 
 ## 5a. NSE market hours (from 7 Dec 2026)
 
