@@ -253,9 +253,10 @@ function poolNow(pool) {  // {balance, prev, start, open, day}
     return st != null ? {balance: lb, prev: st, start: st, open: S.live.intraday.positions.length, day: S.live.day} : null;
   }
   const last = rows[rows.length - 1], prev = rows.length > 1 ? rows[rows.length - 2] : null;
-  if (lb != null) return last.day < S.live.day ? {balance: lb, prev: worth(last), start: last.starting_capital, open: S.live.intraday.positions.length, day: S.live.day}
-                                               : {balance: lb, prev: prev ? worth(prev) : last.starting_capital, start: last.starting_capital, open: S.live.intraday.positions.length, day: last.day};
-  return {balance: worth(last), prev: prev ? worth(prev) : last.starting_capital, start: last.starting_capital,
+  const before = rows.filter(r => r.day < PNL_FROM).pop(), base = before ? worth(before) : rows[0].starting_capital;  // returns count from PNL_FROM
+  if (lb != null) return last.day < S.live.day ? {balance: lb, prev: worth(last), start: base, open: S.live.intraday.positions.length, day: S.live.day}
+                                               : {balance: lb, prev: prev ? worth(prev) : last.starting_capital, start: base, open: S.live.intraday.positions.length, day: last.day};
+  return {balance: worth(last), prev: prev ? worth(prev) : last.starting_capital, start: base,
           open: last.open_positions || 0, day: last.day};
 }
 const pools = () => { const p = (S.data && S.data.pools) || {};
@@ -381,6 +382,26 @@ function togglePick(cur, name, slots) {  // a tick adds or removes a shadow; one
   return cur.length >= slots ? {list: cur, full: true} : {list: cur.concat(name), full: false};
 }
 const cumulative = rows => { let t = 0; return rows.map(([d, v]) => [d, t += v]); };
+const PNL_FROM = "2026-12-14";  // review 2 (24 Dec): every P&L total counts from this day, so every line covers the same days
+function rebase(pts, from) {  // [day, % since the start] -> % since `from`, compounding from the last value before it
+  const before = pts.filter(p => p[0] < from).pop(), base = before ? 1 + before[1] / 100 : 1;
+  return pts.filter(p => p[0] >= from).map(([d, g]) => [d, ((1 + g / 100) / base - 1) * 100]);
+}
+function sinceTotals(intraday, values, from) {  // {shadow: {net ₹, trades}} counted from `from` (ledgers from their value then)
+  const out = {}, by = {};
+  intraday.filter(r => r.day >= from).forEach(r => {
+    const o = out[r.variant] = out[r.variant] || {net: 0, trades: 0};
+    o.net += r.net_rs; o.trades += r.trades;
+  });
+  values.forEach(r => (by[r.shadow] = by[r.shadow] || []).push(r));
+  Object.entries(by).forEach(([k, rs]) => {
+    rs.sort((a, b) => a.day < b.day ? -1 : 1);
+    const before = rs.filter(r => r.day < from).pop(), last = rs[rs.length - 1];
+    if (last.day >= from) out[k] = {net: last.value - (before ? before.value : last.capital),
+                                    trades: (last.closed_trades || 0) - (before ? before.closed_trades || 0 : 0)};
+  });
+  return out;
+}
 
 // ---- Stocks › Desk -------------------------------------------------------------------------------------------
 function desk() {
@@ -398,7 +419,7 @@ function desk() {
   const mine = Object.keys(byDay).sort().map(d => [d, (byDay[d].b / byDay[d].s - 1) * 100]);
   const nb = {}; ds("shadow_values").filter(r => r.kind === "benchmark").forEach(r => { (nb[r.day] = nb[r.day] || []).push(r.gain_pct); });
   const bees = Object.keys(nb).sort().map(d => [d, nb[d].reduce((a, b) => a + b, 0) / nb[d].length]);
-  h += chart("desk", "Your portfolio vs NIFTYBEES", [{name: "Your portfolio", pts: mine, real: true}, {name: "NIFTYBEES", pts: bees, dash: true}], "%");
+  h += chart("desk", "Your portfolio vs NIFTYBEES", [{name: "Your portfolio", pts: rebase(mine, PNL_FROM), real: true}, {name: "NIFTYBEES", pts: rebase(bees, PNL_FROM), dash: true}], "%");
   h += glance();  // the market read comes after the P&L chart
   const [poolSw, mode] = sw("pools", ["Current", "Returns"]);
   h += card("Each pool", pools.map(([p, x]) => row(POOL[p], `${x.open} open`, mode === "Current" ? rs(x.balance) : pct((x.balance / x.start - 1) * 100), mode === "Current" ? "" : cls(x.balance - x.start))).join("")
@@ -406,8 +427,9 @@ function desk() {
   return h + star();
 }
 function star() {
-  const b = ds("shadow_board").slice().sort((a, c) => c.net_rs - a.net_rs)[0];
-  return b ? note(`★ Best shadow: ${esc(b.variant)} (${esc(b.family || "")}), ${srs(b.net_rs)} over ${nTrades(b.trades)}.`) : "";
+  const tot = sinceTotals(ds("shadow_intraday"), ds("shadow_values"), PNL_FROM);
+  const b = ds("shadow_board").filter(r => r.status !== "benchmark" && tot[r.variant]).sort((a, c) => tot[c.variant].net - tot[a.variant].net)[0];
+  return b ? note(`★ Best shadow: ${esc(b.variant)} (${esc(b.family || "")}), ${srs(tot[b.variant].net)} over ${nTrades(tot[b.variant].trades)}.`) : "";
 }
 function glance() {
   const items = ["nifty50", "sensex", "vix"].map(market).filter(Boolean);
@@ -507,16 +529,16 @@ function intradayRules() {  // the code limits, auto mode and each setup's exit 
 function realVsShadows(pool) {  // Real (+ NIFTYBEES) always; the free slots of 10 hold the owner's picks, else the best totals
   let real, sh, fixed, unit, range;
   if (pool === "intraday") {
-    real = cumulative(ds("trading_daily").filter(r => r.pool === "intraday").map(r => [r.day, r.net_rs]));
-    const by = {}; ds("shadow_intraday").forEach(r => (by[r.variant] = by[r.variant] || []).push([r.day, r.net_rs]));
+    real = cumulative(ds("trading_daily").filter(r => r.pool === "intraday" && r.day >= PNL_FROM).map(r => [r.day, r.net_rs]));
+    const by = {}; ds("shadow_intraday").filter(r => r.day >= PNL_FROM).forEach(r => (by[r.variant] = by[r.variant] || []).push([r.day, r.net_rs]));
     sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: cumulative(pts.sort())}));
     fixed = [{name: "Real", pts: real, real: true}]; unit = "₹"; range = "1M";
   } else {
     const kind = pool === "swing" ? "swing" : "long-term", bench = BENCH[pool];
-    real = poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (worth(r) / r.starting_capital - 1) * 100]);
+    real = rebase(poolSeries(pool).sort((a, b) => a.day < b.day ? -1 : 1).map(r => [r.day, (worth(r) / r.starting_capital - 1) * 100]), PNL_FROM);
     const by = {}; ds("shadow_values").filter(r => r.kind === kind).forEach(r => (by[r.shadow] = by[r.shadow] || []).push([r.day, r.gain_pct]));
-    sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: pts.sort()}));
-    const nb = ds("shadow_values").filter(r => r.shadow === bench).map(r => [r.day, r.gain_pct]).sort();
+    sh = Object.entries(by).map(([n, pts]) => ({name: n, pts: rebase(pts.sort(), PNL_FROM)})).filter(s => s.pts.length);
+    const nb = rebase(ds("shadow_values").filter(r => r.shadow === bench).map(r => [r.day, r.gain_pct]).sort(), PNL_FROM);
     fixed = [{name: "Real", pts: real, real: true}].concat(nb.length ? [{name: "NIFTYBEES", pts: nb, dash: true}] : []); unit = "%"; range = "3M";
   }
   const total = s => s.pts.length ? s.pts[s.pts.length - 1][1] : -Infinity;
@@ -598,23 +620,25 @@ function shadowsPage() {  // the dashboard's Shadows table, one row per shadow; 
                "Long-term": (f, v) => f === "long-term" || /^B\d+-long/.test(v)}[pick];
   const board = ds("shadow_board"), seen = new Set(board.map(r => r.variant)), day = latestDay(board);
   const nets = mode === "Total" ? {} : dayNets(day, ds("shadow_intraday"), ds("shadow_values"));
-  const shown = r => mode === "Total" ? r.net_rs : (r.trades || r.net_rs != null ? nets[r.variant] || 0 : null);
+  const tot = sinceTotals(ds("shadow_intraday"), ds("shadow_values"), PNL_FROM), n = r => (tot[r.variant] || {}).trades || 0;
+  const shown = r => mode === "Total" ? (r.trades || r.net_rs != null ? (tot[r.variant] || {}).net || 0 : null)
+                                      : (r.trades || r.net_rs != null ? nets[r.variant] || 0 : null);
   const all = board.concat(Object.keys(R).filter(v => !seen.has(v)).map(v => ({variant: v, family: R[v].family, trades: 0, status: "no results yet"})))
     .filter(r => fam(r.family || "", r.variant));
-  const best = all.filter(r => r.status !== "benchmark" && r.trades > 0).sort((a, b) => b.net_rs - a.net_rs)[0];
+  const best = all.filter(r => r.status !== "benchmark" && n(r) > 0).sort((a, b) => shown(b) - shown(a))[0];
   all.sort((a, b) => (shown(b) ?? -1e12) - (shown(a) ?? -1e12) || (a.variant < b.variant ? -1 : 1));
   const val = v => v == null ? "–" : srs(v);
   const rows = all.map(r => {
     const x = R[r.variant] || {}, id = ("sr-" + r.variant).replace(/[^\w-]/g, "_");
     return `<details class="fc"${S.open["lg:" + id + ":row"] ? " open" : ""} data-lgd="${id}:row"><summary>${row(`${r === best ? "★ " : ""}${esc(r.variant)}`,
-      mode === "Total" ? `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(r.trades || 0)}, ${esc(r.status || "")}`
+      mode === "Total" ? `${esc(x.name || "")}${x.name ? ", " : ""}${esc(r.family || "")}, ${nTrades(n(r))}, ${esc(r.status || "")}`
         : `${esc(x.name || "")}${x.name ? ", " : ""}${day ? dm(day) : "no day yet"}`, val(shown(r)), shown(r) == null ? "mute" : cls(shown(r)))}</summary>
       <div style="margin-top:8px">${tiles([tile("Trades", String(r.trades || 0), ""), tile("Per trade", val(r.avg_trade_rs), ""), tile("Luck line", val(r.luck_line), "")], 3, true)}</div>
       <p class="note" style="margin-top:6px">${esc(ruleText(r.variant, x))}</p>${shadowTrades(r.variant)}${shadowHoldings(r.variant)}</details>`;
   });
   let h = card(`${pick} shadows`, rows.length ? topN("shr" + pick, rows) : note("No shadows yet."), `<span>${s} ${ms}</span>`);
   h += shadowDays() + shadowRules(R);
-  return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(best.net_rs)} over ${nTrades(best.trades)}.`) : "");
+  return h + (best ? note(`★ Best shadow: ${esc(best.variant)}${R[best.variant] ? ` (${esc(R[best.variant].name)})` : ""}, ${srs(tot[best.variant].net)} over ${nTrades(n(best))}.`) : "");
 }
 
 const BENCH = {swing: "B01-swing", long_term: "B02-long"};  // each pool's NIFTYBEES benchmark, as named in shadow_values
@@ -657,13 +681,15 @@ function holdPool(pool) {
   h += forecastCard(pool);
   const [s, mode] = sw("score" + pool, ["Current", "Returns", "vs NIFTYBEES"]);
   const benchId = BENCH[pool];
-  const rows = ds("shadow_values").filter(r => r.day === latest && (r.kind === kind || r.shadow === benchId)).sort((a, b) => b.gain_pct - a.gain_pct);
-  const bench = rows.find(r => r.shadow === benchId);
-  const fmt = r => mode === "Current" ? two(rs(r.value), "from " + rs(r.capital)) : mode === "Returns" ? pct(r.gain_pct) : pct(r.gain_pct - (bench ? bench.gain_pct : 0));
-  const realRow = row("Real", `${nTrades(ds("trades").filter(r => r.pool === pool).length)}`, mode === "Current" ? two(rs(p.balance), "from " + rs(p.start)) : mode === "Returns" ? pct((p.balance / p.start - 1) * 100) : pct((p.balance / p.start - 1) * 100 - (bench ? bench.gain_pct : 0)), cls(p.balance - p.start));
-  if (rows.length) h += card("Scoreboard", realRow + topN("sb" + pool, rows.map((r, i) => row(`${i === 0 && r.kind !== "benchmark" ? "★ " : ""}${esc(r.shadow)}`, r.kind === "benchmark" ? "NIFTYBEES, benchmark" : `${r.holdings} held, ${r.closed_trades} closed`, fmt(r), cls(r.gain_pct)))), s);
+  const base = {}; ds("shadow_values").filter(r => r.day < PNL_FROM).forEach(r => { if (!base[r.shadow] || base[r.shadow].day < r.day) base[r.shadow] = r; });
+  const g = r => ((1 + r.gain_pct / 100) / (base[r.shadow] ? 1 + base[r.shadow].gain_pct / 100 : 1) - 1) * 100;  // % since PNL_FROM
+  const rows = ds("shadow_values").filter(r => r.day === latest && (r.kind === kind || r.shadow === benchId)).sort((a, b) => g(b) - g(a));
+  const bench = rows.find(r => r.shadow === benchId), bg = bench ? g(bench) : 0;
+  const fmt = r => mode === "Current" ? two(rs(r.value), "from " + rs(r.capital)) : mode === "Returns" ? pct(g(r)) : pct(g(r) - bg);
+  const realRow = row("Real", `${nTrades(ds("trades").filter(r => r.pool === pool && r.trade_date >= PNL_FROM).length)}`, mode === "Current" ? two(rs(p.balance), "from " + rs(p.start)) : mode === "Returns" ? pct((p.balance / p.start - 1) * 100) : pct((p.balance / p.start - 1) * 100 - bg), cls(p.balance - p.start));
+  if (rows.length) h += card("Scoreboard", realRow + topN("sb" + pool, rows.map((r, i) => row(`${i === 0 && r.kind !== "benchmark" ? "★ " : ""}${esc(r.shadow)}`, r.kind === "benchmark" ? "NIFTYBEES, benchmark" : `${r.holdings} held, ${r.closed_trades} closed`, fmt(r), cls(g(r))))), s);
   const best = rows.find(r => r.kind !== "benchmark");
-  return h + (best ? note(`★ Best shadow: ${esc(best.shadow)}, ${pct(best.gain_pct)}.`) : "");
+  return h + (best ? note(`★ Best shadow: ${esc(best.shadow)}, ${pct(g(best))}.`) : "");
 }
 
 // ---- Markets -------------------------------------------------------------------------------------------------
