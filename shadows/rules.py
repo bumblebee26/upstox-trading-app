@@ -40,7 +40,7 @@ def describe(variant, table):
         return "AI entries, rule exits", _sentence(cells[0])
     if base[0] == "E":
         name, signal, stop = cells
-        exit_id, overlay = (part, None) if part.startswith("X") else ("X1", part or None)
+        exit_id, overlay = (part, None) if part.startswith("X") else ({"O4": "X4"}.get(part, "X1"), part or None)  # intraday.OVERLAY_EXIT
         text = " ".join([_sentence(signal), _sentence(stop, "Stop: "), _sentence(table[exit_id][0], "Exit: ")])
         if overlay:
             text += " " + _sentence(table[overlay][0], "Only trade when ")
