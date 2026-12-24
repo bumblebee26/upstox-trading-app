@@ -50,7 +50,9 @@ with a different stop just to get past a limit.
 5. **Exit.** Code runs the setup's exit rule every minute (`trader/exits.py`, the same as the shadows'): X3
    trailing stop, X4 breakeven at +1R then target 2R, X5 out after 60 minutes, X7 out on a 5-minute close through
    VWAP. Each Friday the shadow job picks, per setup, the rule with the best average R over about 40 shadow days
-   among those with 30+ trades (X4 until then) and writes `shadows/exit_choice.json`. Claude may tighten a stop
+   among those with 30+ trades (X4 until then) and writes `shadows/exit_choice.json`. Only shadow days from 28 Dec
+   count, when the core setups' shadows started using the same cost floor as live trades (24 Dec review: X5 had
+   been chosen on the setups' narrow stops; live, it reached 1 target in 27 trades). Claude may tighten a stop
    or exit early; never widen.
 
 The steps below describe the council flow used until 11 Dec; `review_trade` and `place_trade` remain for replays.

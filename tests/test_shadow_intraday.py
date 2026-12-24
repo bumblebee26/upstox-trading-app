@@ -85,6 +85,24 @@ class EntryTest(unittest.TestCase):
 
 
 class VariantTest(unittest.TestCase):
+    def test_core_signals_can_carry_the_live_stop_floor(self):
+        from shadows import sim
+        rnd, found = random.Random(3), 0
+        for day in range(12):
+            path, p = [], 300.0 + day
+            for _ in range(375):
+                p = max(10, p * (1 + rnd.gauss(0, 0.002)))
+                path.append(round(p, 2))
+            c = ctx(path, nifty_one=minute_day([24000 + i for i in range(375)]),
+                    sector_one=minute_day([50000 - i for i in range(375)]), vix_prev=15, nifty_above_200=True)
+            for eid in si.CORE:
+                for sig in si.signals(c, si.ENTRIES[eid]):
+                    floored = si.signals(c, si.ENTRIES[eid], floor=True)[0]
+                    close = c.close[c.index_of(sig.signal_time)]
+                    self.assertEqual(floored.stop, sim.floor_stop(close, sig.stop, sig.side), eid)
+                    found += 1
+        self.assertGreater(found, 0)
+
     def test_catalog_size_and_names(self):
         self.assertEqual(len(si.ENTRIES), 30)
         self.assertEqual(len(si.VARIANTS), 78)

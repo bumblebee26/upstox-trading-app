@@ -182,3 +182,22 @@ class ThreeRTargetTest(unittest.TestCase):
         t = self.trade(candles)
         self.assertEqual(t["exit_reason"], "target")
         self.assertGreaterEqual(t["exit"], round(t["entry"] + 3 * t["risk_per_share"], 2))  # the open was past it
+
+
+class StopFloorTest(unittest.TestCase):
+    """24 Dec review: the live pool moves a setup's stop out to the cost floor (trader/risk.floor_stop), so the
+    shadows that choose its exits must test that stop, not the setup's narrow one."""
+
+    def test_a_narrow_stop_moves_out_to_the_live_floor(self):
+        pct = sim.floor_pct(500.0)
+        self.assertGreaterEqual(pct, 1.0)   # ₹200 risk: at 0.2% the charges would be far over 20% of the risk
+        self.assertLessEqual(pct, 2.5)
+        self.assertEqual(sim.floor_stop(500.0, 499.0, "BUY"), round(500 - 500 * pct / 100, 2))
+        self.assertEqual(sim.floor_stop(500.0, 501.0, "SELL"), round(500 + 500 * pct / 100, 2))
+
+    def test_a_wide_stop_stays(self):
+        self.assertEqual(sim.floor_stop(500.0, 480.0, "BUY"), 480.0)
+
+    def test_the_cost_share_matches_the_live_engine(self):
+        from trader import engine
+        self.assertEqual(sim.COST_SHARE_PCT, engine.LOW_COST_SHARE_PCT)

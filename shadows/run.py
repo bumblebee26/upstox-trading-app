@@ -27,8 +27,10 @@ CHOICE_DAYS = 40  # about two months of shadow days for the weekly exit choice
 def weekly_exit_choice(store, day):
     """Each Friday after the shadows: which live exit (X3, X4, X5, X7, X10) each core setup uses next week, from the last
     CHOICE_DAYS shadow days (best average R with 30+ trades, else X4). The live engine reads it at start_day."""
+    # Only days whose core shadows used the live stop floor (from 28 Dec): before that they tested the setups' narrow
+    # stops, which picked X5 for trades the live pool ran on far wider stops (24 Dec review).
     keys = sorted(k for k in store.list("shadows/intraday/") if k.endswith(".json"))[-CHOICE_DAYS:]
-    days = [storage.get_json(k, store=store) or {} for k in keys]
+    days = [d for d in (storage.get_json(k, store=store) or {} for k in keys) if d.get("stop_floor")]
     out = {"as_of": day, "days": len(days), "choice": exits.choose(days)}
     storage.put_json(exits.CHOICE_KEY, out, store=store)
     return out
@@ -47,13 +49,15 @@ def ai_entries(day, store):
     journal.restore(day, base_dir=local, mirror=store)
     events = journal.read(day, base_dir=local)
     reviews = {e["review_id"]: e for e in events if e["event"] == "review"}
+    floors = {e["review_id"]: e["stop"] for e in events if e["event"] == "stop_floor"}  # the stop the trade really had
     out = []
     for f in events:
         r = reviews.get(f.get("review_id"))
         if f["event"] != "fill" or not r or not f.get("at"):
             continue
         start = datetime.fromisoformat(f["at"]).replace(second=0) + timedelta(minutes=1)
-        out.append(sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16], float(r["stop"])))
+        out.append(sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16],
+                              float(floors.get(f["review_id"], r["stop"]))))
     return out
 
 
@@ -167,7 +171,7 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
     results, total, found = {}, 0, {}
     for name, (rule, exit_rule, overlay) in si.VARIANTS.items():
         if (rule, overlay) not in found:  # exit variants share their entry's signals
-            found[(rule, overlay)] = [s for c in contexts for s in si.signals(c, rule, overlay)]
+            found[(rule, overlay)] = [s for c in contexts for s in si.signals(c, rule, overlay, floor=rule in si.CORE_RULES)]
         sigs = found[(rule, overlay)]
         trades = sim.run_day(sigs, candles, exit_rule, charge, five_vwap)
         results[name] = {"trades": trades, "net_rs": round(sum(t["net_rs"] for t in trades), 2),
@@ -193,7 +197,7 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         total += len(trades)
     storage.put_json(f"shadows/intraday/{day.isoformat()}.json",
                      {"day": day.isoformat(), "universe": liquid, "vix_prev": vix_prev, "nifty_above_200": above,
-                      "variants": results, "skipped_reviews": skipped}, store=store)
+                      "stop_floor": True, "variants": results, "skipped_reviews": skipped}, store=store)
     ranked = sorted(results.items(), key=lambda kv: -kv[1]["net_rs"])
     traded = [(n, r) for n, r in ranked if r["trades"]]
     lines = [f"🧪 Shadows · {day.day} {day:%b} · {len(results)} variants · {total} paper trades · {len(liquid)} stocks"]

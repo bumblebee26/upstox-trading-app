@@ -8,7 +8,12 @@ most 30% of the pool as margin (5x), 5 open and 10 trades a day, one entry per s
 shortcut: shadows ignore the daily loss limit and cool-off of the real gate; they compare entries and exits,
 not the day's brakes. Add them if a variant ever comes close to the pass bar.
 """
+import functools
 from dataclasses import dataclass
+from datetime import datetime
+
+from core import costs
+from trader import ledger, risk
 
 CAPITAL = 40_000.0
 RISK_RS = 400.0
@@ -21,6 +26,7 @@ MAX_COST_SHARE_PCT = 30.0  # the real pool's gate (trader/risk.py); recorded per
 SQUARE_OFF = "15:15"
 TIME_STOP_MIN = 60
 HARD_STOP_X = 1.5  # X8's hard stop, as a multiple of the signal's stop distance
+COST_SHARE_PCT = 20  # trader/engine.py LOW_COST_SHARE_PCT: the live pool's stop floor keeps costs at most this % of the risk
 
 
 @dataclass
@@ -31,6 +37,27 @@ class Signal:
     signal_time: str     # end of the 5-minute bar, "YYYY-MM-DDTHH:MM"
     stop: float
     target: float = None  # None: the exit rule sets it (2R or 1.5R)
+
+
+@functools.lru_cache(maxsize=None)
+def _floor_pct(price):
+    """The live pool's cost floor (% from the entry) at this price: trader/engine.py works it out the same way, with
+    the live pool's own sizing (₹200 risk on ₹40,000), so the shadows test the stop the live trades really use.
+    shortcut: no bid/ask spread (the live floor adds half of it), so a shadow's floor can be a little tighter."""
+    state = ledger.new_pool("intraday")
+    ledger.new_day(state, datetime(2026, 12, 14).date())
+    est = lambda entry, target: lambda q: costs.intraday_estimate(q, "BUY", entry) + costs.intraday_estimate(q, "SELL", target)
+    return risk.min_stop_pct(state, entry=price, side="BUY", max_share_pct=COST_SHARE_PCT, charges_for=est,
+                             now=datetime(2026, 12, 14, 10, 0))
+
+
+def floor_pct(price):
+    return _floor_pct(round(price, 1))
+
+
+def floor_stop(price, stop, side):
+    """The stop moved out to the live cost floor when it is closer (24 Dec review), as trader/risk.floor_stop does."""
+    return risk.floor_stop(price, stop, side, floor_pct(price))
 
 
 def _slip(price, side):

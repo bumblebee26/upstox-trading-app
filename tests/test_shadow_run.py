@@ -142,10 +142,24 @@ class ExitChoiceTest(unittest.TestCase):
         store = storage.Local(tempfile.mkdtemp())
         trades = {"E02-X3": [{"r": 0.4}] * 20, "E02-X4": [{"r": 0.1}] * 20}
         for d in ("2026-12-10", "2026-12-11"):
-            storage.put_json(f"shadows/intraday/{d}.json", {"day": d, "variants": {k: {"trades": v} for k, v in trades.items()}},
+            storage.put_json(f"shadows/intraday/{d}.json", {"day": d, "stop_floor": True,
+                                                            "variants": {k: {"trades": v} for k, v in trades.items()}},
                              store=store)
         out = run.weekly_exit_choice(store, "2026-12-11")
         saved = storage.get_json("shadows/exit_choice.json", store=store)
         self.assertEqual(saved, out)
         self.assertEqual((saved["as_of"], saved["days"], saved["choice"]["E02"], saved["choice"]["E05"]),
                          ("2026-12-11", 2, "X3", "X4"))
+
+    def test_only_days_with_the_live_stop_floor_count(self):
+        # 24 Dec review: X5 was chosen on shadow days with the setups' narrow stops; live trades use the cost floor.
+        store = storage.Local(tempfile.mkdtemp())
+        old = {"E09-X5": [{"r": 0.5}] * 40, "E09-X4": [{"r": 0.1}] * 40}
+        storage.put_json("shadows/intraday/2026-12-24.json", {"day": "2026-12-24", "variants": {k: {"trades": v} for k, v in old.items()}},
+                         store=store)
+        new = {"E09-X5": [{"r": -0.2}] * 20, "E09-X4": [{"r": 0.3}] * 20}
+        for d in ("2026-12-28", "2026-12-29"):
+            storage.put_json(f"shadows/intraday/{d}.json", {"day": d, "stop_floor": True,
+                                                            "variants": {k: {"trades": v} for k, v in new.items()}}, store=store)
+        out = run.weekly_exit_choice(store, "2026-12-29")
+        self.assertEqual((out["days"], out["choice"]["E09"]), (2, "X4"))
