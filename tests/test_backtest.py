@@ -91,6 +91,38 @@ class YearTest(unittest.TestCase):
                 self.assertEqual(len(d["g"]), d["n"])  # each trade: would the real gate take it, its charges
             self.assertEqual(set(days), {"2022-01-03"})
             self.assertLessEqual(days["2022-01-03"]["n"], 2)  # one entry per stock
+        # review 2: each day labelled with its type from facts known at 09:15 (flat Nifty, flat VIX: Flat, calm)
+        self.assertEqual(bt.load_daytypes(self.store, 2022), {"2022-01-03": {"type": "Flat, calm", "expiry": False}})
+
+
+class DayTypeReportTest(unittest.TestCase):
+    """Review 2 (24 Dec): which rule did best on each type of day, against the bar the AI must meet before it may pick
+    a rule by day type: 200 trades and 40 days of the type in both periods, +0.2R after costs in the check period,
+    and a positive net over the type's latest 20 days."""
+
+    def days(self, start_year, n, r):
+        out = {}
+        for i in range(n):
+            out[f"{start_year}-{1 + i // 28:02d}-{1 + i % 28:02d}"] = {"n": 5, "wins": 3 if r > 0 else 1, "net": r * 400 * 5,
+                                                                    "r": [r] * 5, "g": [True] * 5, "nets": [r * 400] * 5,
+                                                                    "ch": [10.0] * 5, "cr": [0.02] * 5}
+        return out
+
+    def test_a_rule_with_an_edge_on_enough_days_of_its_type_passes(self):
+        good = self.days(2023, 45, 0.3) | self.days(2025, 45, 0.3)
+        thin = self.days(2023, 10, 0.5) | self.days(2025, 10, 0.5)
+        types = {d: {"type": "Trend up, calm", "expiry": False} for d in good}
+        out = bt.by_day_type({"E09-X4": good, "E02-X4": thin}, types)
+        up = out["Trend up, calm"]
+        self.assertEqual(up["days"], {"train": 45, "check": 45})
+        self.assertEqual(up["passing"], ["E09-X4"])  # E02-X4 has the better R but too few trades
+        self.assertEqual(out["Gap up"]["days"], {"train": 0, "check": 0})
+
+    def test_a_weak_check_period_or_a_bad_recent_run_fails(self):
+        weak = self.days(2023, 45, 0.3) | self.days(2025, 45, 0.1)
+        late = self.days(2023, 45, 0.3) | self.days(2025, 40, 0.9) | self.days(2026, 20, -0.5)  # check avg +0.43R
+        types = {d: {"type": "Flat, calm", "expiry": False} for d in set(weak) | set(late)}
+        self.assertEqual(bt.by_day_type({"A": weak, "B": late}, types)["Flat, calm"]["passing"], [])
 
 
 class PaperCheckTest(unittest.TestCase):
