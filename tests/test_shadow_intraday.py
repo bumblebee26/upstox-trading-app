@@ -103,9 +103,16 @@ class VariantTest(unittest.TestCase):
                     found += 1
         self.assertGreater(found, 0)
 
+    def test_o4_takes_signals_before_noon_only(self):
+        c = ctx([100.0] * 375)
+        at = lambda hhmm: c.end.index(f"2026-12-14T{hhmm}")
+        self.assertTrue(si.o4(c, at("11:55"), "BUY"))
+        self.assertFalse(si.o4(c, at("12:00"), "SELL"))
+
     def test_catalog_size_and_names(self):
         self.assertEqual(len(si.ENTRIES), 30)
-        self.assertEqual(len(si.VARIANTS), 78)
+        self.assertEqual(len(si.VARIANTS), 82)
+        self.assertEqual(si.VARIANTS["E09-O4"][1:], ("X4", si.o4))  # 24 Dec review: mornings only, the live exit
         self.assertIn("E05-X9", si.VARIANTS)
         self.assertIn("E02-X10", si.VARIANTS)
         self.assertIn("E09-X7", si.VARIANTS)

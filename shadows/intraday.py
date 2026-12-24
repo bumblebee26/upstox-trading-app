@@ -422,12 +422,17 @@ def o3(c, i, side):
     return move is not None and (move > 0 if side == "BUY" else move < 0)
 
 
-OVERLAYS = {"O1": o1, "O2": o2, "O3": o3}
+def o4(c, i, side):  # 24 Dec review: live entries after 12:00 lost (22 trades, 23% winners) while earlier ones made money
+    return c.end[i][11:16] < "12:00"
+
+
+OVERLAYS = {"O1": o1, "O2": o2, "O3": o3, "O4": o4}
+OVERLAY_EXIT = {"O4": "X4"}  # O4 tests the live default exit (with the live stop floor); the other overlays use X1
 CORE = ("E02", "E04", "E05", "E09")
 CORE_RULES = {ENTRIES[e] for e in CORE}  # the live pool's setups: their shadows get the live stop floor
 VARIANTS = {f"{e}-X1": (fn, "X1", None) for e, fn in ENTRIES.items()}
 VARIANTS.update({f"{e}-{x}": (ENTRIES[e], x, None) for e in CORE for x in ("X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10")})
-VARIANTS.update({f"{e}-{o}": (ENTRIES[e], "X1", OVERLAYS[o]) for e in CORE for o in OVERLAYS})
+VARIANTS.update({f"{e}-{o}": (ENTRIES[e], OVERLAY_EXIT.get(o, "X1"), OVERLAYS[o]) for e in CORE for o in OVERLAYS})
 
 
 # The live intraday pool trades these core setups (trader/engine.py scan), under the playbook's setup names.

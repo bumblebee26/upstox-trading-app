@@ -76,14 +76,19 @@ Exit variants X2-X10 run on the four core entries E02, E04, E05, E09 (36 variant
 the owner's "smart exit" idea: hold through a wick past the stop, or leave early on weakness. They go live only
 after the pass bar.
 
-### 1c. Regime overlays (on E02, E04, E05, E09; 12 variants)
+### 1c. Regime overlays (on E02, E04, E05, E09; 16 variants; exit X1, except O4 with the live exit X4)
 | ID | Only trade when |
 |---|---|
 | O1 | India VIX's previous close is under 20. India VIX is the swing the market expects in the Nifty 50 over the next 30 days, as a yearly %: under 15 calm, 15-20 normal, 20-25 nervous, over 25 fearful |
 | O2 | Longs: Nifty 50 above its 200-day average; shorts: below |
 | O3 | Nifty 50 since the open is moving the same way as the trade |
+| O4 | The 5-minute signal bar ends before 12:00 |
 
-**Intraday total: 30 + 36 + 12 = 78 variants.**
+O4 (from 28 Dec, review 2): live entries after 12:00 lost from 14 to 24 Dec (22 trades, 23% winners) while earlier
+ones made money. 22 trades are too few to change live trading, so O4 tests it first, with the live exit (X4) and the
+live stop floor.
+
+**Intraday total: 30 + 36 + 16 = 82 variants.**
 
 ## 2. Swing (built in PR 8; S12, S13 and S24 in PR 9d; not yet S19, S23, S25)
 Common: pool ₹60,000; at most 7 holdings at 25%; buy at the next open, stop checked on closes; Upstox delivery
