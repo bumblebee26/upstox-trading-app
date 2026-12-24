@@ -40,19 +40,43 @@ Buy only from the candidates; every buy needs a stop below today's close and a t
 fact from its ratios or balance sheet you rely on, and "news": the news item, filing or big deal it rests on (from
 the context, not memory). A results date within days is a risk to name in "why". Sell a holding whose story broke.
 "lessons" are mistakes this pool made in its last trades: a buy that matches one must say in "why" how it differs.
-CONTEXT: {context}"""
+{extra}CONTEXT: {context}"""
 PLAN_KEYS = ("buys", "sells", "stops", "notes")
 INPUTS = "brief/pools.json"   # written by the 20:05 lakehouse export (appdata/export.py)
 WAIT_MIN = 30                 # how long to wait for today's export before using the last one
 MAX_LEVERAGE = 2.0            # total liabilities / equity; Financial Services (banks, lenders) are exempt
 MIN_FACT_CHARS = 8
+# Review 2 (24 Dec): VAML and IRCTC were bought on a coming buyback and a coming dividend.
+EVENT = re.compile(r"buyback|buy-back|dividend|record date|board meeting|results? (date|on|due)|bonus|split", re.I)
+
+
+def extra_rules(pool):
+    """Pool-only rules for the prompt (review 2, 24 Dec)."""
+    if pool != "long_term":
+        return ""
+    return ("A buy may not rest on a near-term event (a buyback, dividend, results or board meeting): \"news\" must be about "
+            "the business itself, or the fundamental fact must carry the buy alone; name any such event in \"why\" as a "
+            "risk. \"trend_200d\" on a candidate that isn't \"ok\" means code will refuse the buy.\n")
+
+
+def long_term_trend(candles, price):
+    """None when a long-term buy may go ahead, else why not (review 2, 24 Dec: VAML had no 200-day history and was
+    falling). It needs 200 days of prices, and the price above its 200-day average or the 50-day average above the
+    200-day one (not in a downtrend)."""
+    closes = [c["close"] for c in candles or []]
+    if len(closes) < 200:
+        return f"only {len(closes)} days of prices; it waits for 200"
+    a200, a50 = sum(closes[-200:]) / 200, sum(closes[-50:]) / 50
+    if price > a200 or a50 > a200:
+        return None
+    return f"below its 200-day average (₹{a200:,.2f}) with the 50-day average under it: a downtrend"
 
 
 def ai_plan(pool, context):
     rules = risk.POOLS[pool]
     limits = (f"at most {rules['max_open']} holdings, {rules['max_position_pct']:g}% of the pool per stock"
               + (f", stop no more than {rules['floor_pct']:g}% below the entry" if rules["floor_pct"] else ""))
-    text = run_claude(_DECIDE.format(pool=pool, objective=OBJECTIVE[pool], limits=limits,
+    text = run_claude(_DECIDE.format(pool=pool, objective=OBJECTIVE[pool], limits=limits, extra=extra_rules(pool),
                                      context=json.dumps(context, separators=(",", ":"))), 240, "opus")
     return parse_plan(text)
 
@@ -302,6 +326,8 @@ class DeliveryPool:
             c["close"] = lp
         for c in cands:
             close.setdefault(c["symbol"], c.get("close"))
+            if self.pool == "long_term":  # the AI sees the code's trend check before it picks
+                c["trend_200d"] = long_term_trend(daily.get(c["symbol"]), close.get(c["symbol"]) or 0) or "ok"
         held = {s: {"qty": p["qty"], "entry": p["fill_price"], "stop": p["stop"], "target": p["target"],
                     "close": close.get(s), "since": p["opened_at"][:10]} for s, p in self.state["positions"].items()}
         context = {"pool": self.pool, "date": self.day, "balance": self.state["balance"],
@@ -336,6 +362,14 @@ class DeliveryPool:
             if sym not in on_record:
                 self.notes.append(f"{sym}: buy refused (no news, filing or deal on record)")
                 continue
+            if self.pool == "long_term":
+                why_not = long_term_trend(daily.get(sym), price)
+                if why_not:
+                    self.notes.append(f"{sym}: buy refused ({why_not})")
+                    continue
+                if EVENT.search(str(b["news"])):  # flagged, not refused: the AI judges whether the buy rests on it alone
+                    self.notes.append(f"⚠️ {sym}: the news fact is an upcoming event ({str(b['news'])[:80]}); "
+                                      "check the buy doesn't rest on it alone")
             g = self._gate(sym, price, stop, target)
             if not g.allowed:
                 self.notes.append(f"{sym}: buy refused by the risk gate ({g.reason})")

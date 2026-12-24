@@ -113,6 +113,14 @@ Each run, weekdays at 20:45 (after the 20:05 lakehouse load; owner, 13 Dec) and 
    fact and a news, filing or deal fact; sells; stop moves.
 6. Code refuses a buy without both facts, or for a stock with no news, filing or deal on record, then checks the
    risk limits and queues the orders for tomorrow's open. Each holding keeps its two facts (shown in the app).
+7. Long-term only (review 2, from 28 Dec; VAML and IRCTC were bought on a coming buyback and dividend, VAML with
+   no 200-day history while falling):
+   - **Trend check (code, hard):** a buy needs 200 days of prices, and the price above its 200-day average or the
+     50-day average above the 200-day one. Otherwise it is refused (the candidate's `trend_200d` says why, so the
+     AI sees it first). It applies to new buys; holdings keep their stops.
+   - **Events (the AI's rule, flagged by code):** a buy may not rest on a near-term event (buyback, dividend,
+     results, board meeting). The news fact must be about the business, or the fundamental fact must carry the buy
+     alone. A news fact naming such an event is flagged ⚠️ in the report.
 
 A hand-started Pools run with "decide now" ticked makes a pool decide on any trading day.
 
