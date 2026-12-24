@@ -11,6 +11,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 
 from core import costs, journal, storage, upstox
+from shadows import daytype
 from shadows import intraday as si
 from shadows import sim
 from trader import exits, messages, risk, telegram, universe
@@ -159,6 +160,8 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
     vix_daily = history(idx["India VIX"]) if "India VIX" in idx else []
     vix_prev = vix_daily[-1]["close"] if vix_daily else None
     nifty_one = today_1m(idx["Nifty 50"]) if "Nifty 50" in idx else []
+    first = min(nifty_one, key=lambda c: c["ts"]) if nifty_one else None
+    kind = daytype.day_type(closes, first and first["open"], [d["close"] for d in vix_daily])  # facts known at 09:15
     sector_one = {}
     contexts, candles = [], {}
     for sym in liquid:
@@ -212,10 +215,11 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         total += len(trades)
     storage.put_json(f"shadows/intraday/{day.isoformat()}.json",
                      {"day": day.isoformat(), "universe": liquid, "vix_prev": vix_prev, "nifty_above_200": above,
-                      "stop_floor": True, "variants": results, "skipped_reviews": skipped}, store=store)
+                      "stop_floor": True, "day_type": kind, "expiry": daytype.expiry(day), "variants": results, "skipped_reviews": skipped}, store=store)
     ranked = sorted(results.items(), key=lambda kv: -kv[1]["net_rs"])
     traded = [(n, r) for n, r in ranked if r["trades"]]
-    lines = [f"🧪 Shadows · {day.day} {day:%b} · {len(results)} variants · {total} paper trades · {len(liquid)} stocks"]
+    lines = [f"🧪 Shadows · {day.day} {day:%b} · {len(results)} variants · {total} paper trades · {len(liquid)} stocks",
+             f"Day type: {kind or 'unknown (too little history)'}{' · weekly expiry' if daytype.expiry(day) else ''}"]
     if traded:
         best, worst = traded[0], traded[-1]
         lines.append(f"Best {best[0]} {messages.inr(best[1]['net_rs'], sign=True)} · "

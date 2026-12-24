@@ -90,6 +90,19 @@ live stop floor.
 
 **Intraday total: 30 + 36 + 16 = 82 variants.**
 
+### 1d. Day types (from 28 Dec, review 2)
+Each shadow day records its type, from facts known before 09:15 (`shadows/daytype.py`), and the Telegram report
+names it. The backtest labels its history the same way, so each strategy can be ranked per type of day.
+
+| Type | Morning facts |
+|---|---|
+| Gap up / Gap down | Nifty 50 opens more than 0.7% above / below the previous close |
+| Trend up, calm / nervous | otherwise, the previous close above its rising 20-day average; India VIX's previous close at or below / above its own 20-day average |
+| Trend down, calm / nervous | the previous close below its falling 20-day average; VIX as above |
+| Flat, calm / nervous | neither trend; VIX as above |
+
+Weekly expiry days (Thursday, Tuesday from 1 Sep 2025) are flagged, not a type.
+
 ## 2. Swing (built in PR 8; S12, S13 and S24 in PR 9d; not yet S19, S23, S25)
 Common: pool ₹60,000; at most 7 holdings at 25%; buy at the next open, stop checked on closes; Upstox delivery
 charges with the DP charge on sells; idle cash stays cash.
