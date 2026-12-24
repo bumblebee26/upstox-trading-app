@@ -64,6 +64,10 @@ def inputs(day, symbols=("ABC", "XYZ")):
             "filings": [{"symbol": "ABC", "filed_at": f"{day}T18:00:00+05:30", "what": "Order win", "detail": "₹900 cr order"}]}
 
 
+def downtrend(n=260, start=700.0):
+    return [dict(r, close=start - i * 0.5) for i, r in enumerate(uptrend(n))]
+
+
 class FakeTg:
     def __init__(self):
         self.sent = []
@@ -228,6 +232,33 @@ class PoolsTest(unittest.TestCase):
         out = self.job().run_day()
         self.assertEqual(out["pending"], [])
         self.assertIn("no news, filing or deal", " ".join(out["notes"]))
+
+    def test_long_term_trend_rule(self):
+        # Review 2 (24 Dec): VAML was bought with no 200-day history, in a downtrend.
+        self.assertIn("200", pools.long_term_trend(uptrend(150), 532.0))              # too little history: waits
+        self.assertIsNone(pools.long_term_trend(uptrend(), 532.0))                     # above its 200-day average
+        self.assertIn("downtrend", pools.long_term_trend(downtrend(), 570.0))
+        dip = [dict(r, close=500.0 if i < 150 else 800.0) for i, r in enumerate(uptrend(200))]  # 200-day 575, 50-day 800
+        self.assertIsNone(pools.long_term_trend(dip, 560.0))  # under the 200-day average, but not in a downtrend
+
+    def test_a_long_term_buy_in_a_downtrend_is_refused(self):
+        self.ux.historical_candles = lambda *a: downtrend()
+        self.clock.t = datetime(2026, 12, 19, 10, 15)  # Saturday review
+        out = self.job("long_term").run_day()
+        self.assertEqual(out["pending"], [])
+        self.assertIn("ABC: buy refused (below its 200-day average", " ".join(out["notes"]))
+        self.assertIn("downtrend", str(self.plans[0]["candidates"][0]["trend_200d"]))  # the AI sees it first
+
+    def test_a_long_term_buy_resting_on_an_event_is_flagged(self):
+        self.final["buys"][0]["news"] = "board meeting on 22 Dec to consider a buyback"
+        self.clock.t = datetime(2026, 12, 19, 10, 15)
+        out = self.job("long_term").run_day()
+        self.assertEqual(out["pending"][0]["symbol"], "ABC")  # flagged, not refused: the AI judges "only"
+        self.assertIn("⚠️ ABC: the news fact is an upcoming event", " ".join(out["notes"]))
+
+    def test_the_long_term_prompt_rules_out_event_only_buys(self):
+        self.assertIn("near-term event", pools.extra_rules("long_term"))
+        self.assertEqual(pools.extra_rules("swing"), "")
 
     def test_waits_for_the_evening_export_then_uses_the_last_one(self):
         storage.put_json("brief/pools.json", inputs("2026-12-11"), store=self.store)
