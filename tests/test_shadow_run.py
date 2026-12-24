@@ -61,6 +61,8 @@ class RunTest(unittest.TestCase):
         saved = storage.get_json("shadows/intraday/2026-12-14.json", store=store)
         self.assertEqual(saved["universe"], ["ABC"])
         self.assertEqual(len(saved["variants"]), 84)  # 82 rule variants + A01 and A02
+        self.assertIn("day_type", saved)  # review 2: each day's type, for ranking strategies by type of day
+        self.assertIn("expiry", saved)
         self.assertGreater(out["trades"], 0)
         e05 = saved["variants"]["E05-X1"]
         self.assertEqual(e05["trades"][0]["symbol"], "ABC")
