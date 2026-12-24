@@ -14,10 +14,12 @@ DOC = """
 | ID | Exit |
 |---|---|
 | X1 | Stop, or target at 2R (default) |
+| X4 | Stop to breakeven at +1R, target 2R |
 
 | ID | Only trade when |
 |---|---|
 | O1 | India VIX's previous close is under 20. Under 15 calm |
+| O4 | The 5-minute signal bar ends before 12:00 |
 
 | ID | Name | Rule |
 |---|---|---|
@@ -42,6 +44,11 @@ class RulesTest(unittest.TestCase):
                                          "Lowest low of the last 3 bars"])
         self.assertEqual(self.t["CH"], ["Chandelier exit: the stop trails 3 ATR under the highest high"])
         self.assertNotIn("ID", self.t)
+
+    def test_the_morning_only_shadow_names_the_live_exit(self):
+        _, text = rules.describe("E04-O4", self.t)
+        self.assertIn("Exit: stop to breakeven at +1R, target 2R.", text)
+        self.assertIn("Only trade when the 5-minute signal bar ends before 12:00.", text)
 
     def test_an_intraday_variant_spells_out_signal_stop_exit_and_filter(self):
         name, text = rules.describe("E04-O1", self.t)
