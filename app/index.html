@@ -71,6 +71,10 @@ main{padding:12px;display:flex;flex-direction:column;gap:12px;flex:1;padding-bot
 .chip{min-height:36px;border:1px solid var(--line);background:var(--soft);color:var(--fg);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer}
 .chip[aria-pressed=true]{border-color:var(--accent);background:var(--card)}
 .note{margin:0;font-size:13px;color:var(--mute);line-height:1.45}
+/* Long text: 2 lines (3 in the feed) and "…see more"; a tap anywhere else folds it again (owner, 25 Dec) */
+.clamp:not(.open){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.msg p.clamp:not(.open){-webkit-line-clamp:3}
+.seemore{background:none;border:0;padding:2px 0 0;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;align-self:flex-start;text-align:left}
 .cw{position:relative}
 .cw svg{display:block;width:100%;height:160px;border-radius:8px;background:var(--tile);touch-action:pan-y}
 .ya{position:absolute;left:4px;top:0;transform:translateY(-50%);font-size:10px;color:var(--mute);pointer-events:none;background:color-mix(in srgb,var(--tile) 80%,transparent);padding:0 2px;border-radius:3px}
@@ -289,9 +293,29 @@ function seg(id, options) {
   const on = (P.seg || {})[id] || options[0];
   return [`<div class="seg" role="group" style="grid-template-columns:repeat(${options.length},minmax(0,1fr))">${options.map(o => `<button data-seg="${id}" data-v="${o}" aria-pressed="${o === on}">${o}</button>`).join("")}</div>`, on];
 }
-function topN(id, rows, n = 5) {  // top 5 + Show all
+function topN(id, rows, n = 5) {  // top 5 + Show all; an open list folds back on any tap outside it (owner, 25 Dec)
   const all = S.open[id];
-  return rows.slice(0, all ? rows.length : n).join("") + (rows.length > n ? `<button class="more" data-more="${id}">${all ? "Show less" : "Show all " + rows.length}</button>` : "");
+  return `<div class="topn" data-topn="${id}" style="display:contents">` + rows.slice(0, all ? rows.length : n).join("")
+    + (rows.length > n ? `<button class="more" data-more="${id}">${all ? "Show less" : "Show all " + rows.length}</button>` : "") + "</div>";
+}
+function foldOnTap(open, tappedList, tappedMore) {  // the open Show all list to fold on this tap, or null
+  return open && tappedList !== open && tappedMore !== open ? open : null;
+}
+const CLAMP = "#main .note, #main .row .n > span, #main .msg p";
+function clamps(root = document) {  // long text shows 2 lines (3 in the feed) and "…see more"; text in a closed fold is measured when it opens
+  root.querySelectorAll(CLAMP).forEach(el => {
+    if (el.dataset.clamped || !el.offsetParent) return;
+    el.dataset.clamped = "1";
+    el.classList.add("clamp");
+    if (el.scrollHeight > el.clientHeight + 2) el.insertAdjacentHTML("afterend", '<button class="seemore" type="button">…see more</button>');
+  });
+}
+function foldText() {
+  document.querySelectorAll(".clamp.open").forEach(el => {
+    el.classList.remove("open");
+    const b = el.nextElementSibling;
+    if (b && b.classList.contains("seemore")) b.hidden = false;
+  });
 }
 function hero(label, value, chg, chgPct, sub) {
   const day = chg > 0 ? "Green day" : chg < 0 ? "Red day" : "Flat day";
@@ -1021,14 +1045,26 @@ function render() {
   else body = drawPage(() => ({markets: marketsTab, feed: feedTab, explore: exploreTab, ratings: ratingsTab}[S.tab]()));
   if (S.data && S.offline) body = card("", note(`Showing the copy saved on this phone (${dm(S.data.updated_at)}, ${hmz(S.data.updated_at)}); the latest couldn't load.`)) + body;
   document.getElementById("main").innerHTML = body;
+  clamps();
   if (keepFocus) { const q = document.getElementById("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
 // ---- Events --------------------------------------------------------------------------------------------------
 document.addEventListener("pointermove", e => { const t = e.target.closest && e.target.closest("svg[data-chart]"); if (t) readChart(t.dataset.chart, e); });
+document.addEventListener("toggle", e => { if (e.target.open) clamps(e.target); }, true);  // a fold's text is measured once shown
 document.addEventListener("click", e => {
+  const sm = e.target.closest(".seemore");
+  if (sm) { e.preventDefault(); foldText(); sm.previousElementSibling.classList.add("open"); sm.hidden = true; return; }
+  const openText = document.querySelector(".clamp.open");
+  if (openText && !openText.contains(e.target)) foldText();  // a tap anywhere else folds open text
   const t = e.target.closest("button, a, svg[data-chart]");
   const d = t ? t.dataset : {};
+  const list = e.target.closest("[data-topn]"), fold = foldOnTap(S.showAll, list && list.dataset.topn, d.more);
+  if (fold) {  // an open Show all list folds back to its top 5
+    S.open[fold] = false; S.showAll = null;
+    if (!t || !(t.tagName === "A" || t.matches("svg[data-chart]"))) render();
+    if (!t) return;
+  }
   if (d.pill) { S.pill = S.pill === d.pill ? null : d.pill; return render(); }
   if (S.pill) { S.pill = null; if (!t) return render(); document.getElementById("hdr").innerHTML = header(); }  // a tap elsewhere closes it
   if (!t) { if (S.q) { S.q = ""; render(); } return; }
@@ -1046,7 +1082,7 @@ document.addEventListener("click", e => {
   if (d.pick) { const k = d.pick, r = S.rank[k], o = togglePick(pickLines(r.ranked, (P.pick || {})[k] || null, r.slots), d.name, r.slots);
     P.pick = P.pick || {}; P.pick[k] = o.list; S.pickFull = o.full ? k : null; S.open["lg:rvs-" + k] = true; save(); return render(); }
   if (d.picktop) { if (P.pick) delete P.pick[d.picktop]; S.pickFull = null; S.open["lg:rvs-" + d.picktop] = true; save(); return render(); }
-  if (d.more) { S.open[d.more] = !S.open[d.more]; return render(); }
+  if (d.more) { S.open[d.more] = !S.open[d.more]; S.showAll = S.open[d.more] ? d.more : null; return render(); }
   if (d.hl) { P.hl = P.hl || {}; P.hl[d.hl] = P.hl[d.hl] === d.name ? null : d.name; S.open["lg:" + d.hl] = true; save(); return render(); }
   if (d.sector) { S.sector = S.sector === d.sector ? null : d.sector; return render(); }
   if (d.open) { S.page = {kind: d.open, name: d.name}; S.q = ""; window.scrollTo(0, 0); return render(); }

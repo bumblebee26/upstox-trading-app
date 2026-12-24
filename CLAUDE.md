@@ -46,7 +46,7 @@ warnings. No preamble or closers.
 
 ## App style
 ₹ sign; dates as "25 Nov"; no "since 18 Nov" text; Groww-style ‹ › column switches; folded "Legend (n)" on every
-multi-line chart (tap a name to highlight, tap the chart to read values); top 5 + "Show all"; ★ = best shadow,
+multi-line chart (tap a name to highlight, tap the chart to read values); top 5 + "Show all" (an open list folds back on a tap outside it); long text 2 lines + "…see more" (folds on a tap elsewhere); ★ = best shadow,
 one note at the end of the tab; no instruction text on widgets unless really needed; light and dark themes.
 Telegram messages carry no "[MOCK]" prefix; the bot's name and description say paper trading.
 

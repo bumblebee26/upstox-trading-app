@@ -88,5 +88,19 @@ class CommonStartTest(unittest.TestCase):
         self.assertEqual(out["L17"], {"net": 400, "trades": 0})     # started after: from its capital
 
 
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class FoldTest(unittest.TestCase):
+    """25 Dec (owner): an open "Show all" list folds back to its top 5 on any tap outside it."""
+
+    def test_a_tap_outside_the_open_list_folds_it(self):
+        self.assertEqual(run("foldOnTap", "feed", None, None), "feed")        # a tap on empty space
+        self.assertEqual(run("foldOnTap", "feed", "sday", None), "feed")      # a tap in another list
+
+    def test_a_tap_inside_it_or_on_its_own_button_keeps_it(self):
+        self.assertIsNone(run("foldOnTap", "feed", "feed", None))             # e.g. opening a row in the list
+        self.assertIsNone(run("foldOnTap", "feed", None, "feed"))             # its Show less button does it itself
+        self.assertIsNone(run("foldOnTap", None, None, None))                 # nothing open
+
+
 if __name__ == "__main__":
     unittest.main()
