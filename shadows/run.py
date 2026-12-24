@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from core import costs, journal, storage, upstox
 from shadows import intraday as si
 from shadows import sim
-from trader import exits, messages, telegram, universe
+from trader import exits, messages, risk, telegram, universe
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -63,10 +63,16 @@ def ai_entries(day, store):
 
 def skipped_outcomes(events, candles):
     """What each reviewed-but-never-filled AI trade would have done: from the minute after the review, with its own
-    stop and target, to the 15:15 square-off (no slippage on a target, as for every shadow). r is the result in
-    multiples of the risk, before costs. A signal (from 14 Dec) is replayed with its own exit rule, so a veto is
-    judged against the trade the code would really have run; an older review with its target (X1)."""
+    stop and target, to the 15:15 square-off (no slippage on a target, as for every shadow). A signal (from 14 Dec)
+    is replayed with its own exit rule and, from 28 Dec, the stop the live trade would have had (the cost floor), so a
+    veto is judged against the trade the code would really have run; an older review with its target (X1).
+    r is the result in multiples of the risk after Upstox's charges, sized as the live pool sizes (24 Dec review);
+    r_before_costs is the same trade before them."""
     filled = {e.get("review_id") for e in events if e["event"] == "fill"}
+    floors = {e.get("review_id"): float(e["stop"]) for e in events if e["event"] == "stop_floor"}
+    live = risk.POOLS["intraday"]
+    risk_rs = live["capital"] * live["risk_pct"] / 100
+    margin = live["capital"] * live["max_position_pct"] / 100 * live["leverage"]
     why = {e.get("review_id"): e.get("why") for e in events if e["event"] == "skipped"}
     vetoed = {e.get("review_id") for e in events if e["event"] == "skipped" and e.get("veto")}
     out = []
@@ -74,7 +80,10 @@ def skipped_outcomes(events, candles):
         start = datetime.fromisoformat(r["at"]).replace(second=0) + timedelta(minutes=1)
         rule = r.get("exit_rule") or "X1"
         target = float(r["target"]) if r.get("target") is not None and rule == "X1" else None
-        sig = sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16], float(r["stop"]), target)
+        stop = float(r["stop"])
+        if r.get("exit_rule"):  # a signal: the stop the live pool would have used
+            stop = floors.get(r["review_id"]) or sim.floor_stop(float(r.get("entry") or stop), stop, r["side"])
+        sig = sim.Signal(r["symbol"], r["key"], r["side"], start.isoformat()[:16], stop, target)
         one = candles.get(r["key"]) or []
         vwap = None
         if rule == "X7" and one:
@@ -84,11 +93,17 @@ def skipped_outcomes(events, candles):
         if t is None:
             continue
         sign = 1 if r["side"] == "BUY" else -1
+        qty = max(1, int(min(risk_rs / t["risk_per_share"], margin / t["entry"])))
+        paid = costs.intraday_estimate(qty, r["side"], t["entry"]) + \
+            costs.intraday_estimate(qty, "SELL" if r["side"] == "BUY" else "BUY", t["exit"])
+        move = sign * (t["exit"] - t["entry"])
         out.append({"symbol": r["symbol"], "review_id": r["review_id"], "setup": r.get("setup"), "exit_rule": rule,
+                    "stop": stop,
                     "vetoed": r["review_id"] in vetoed, "why": why.get(r["review_id"]),
                     "council_yes_pct": (r.get("council") or {}).get("yes_pct"), "take_from_pct": r.get("take_from_pct"),
                     "exit_reason": t["exit_reason"], "reached_target": t["exit_reason"] == "target",
-                    "r": round(sign * (t["exit"] - t["entry"]) / t["risk_per_share"], 2)})
+                    "r": round((move * qty - paid) / (t["risk_per_share"] * qty), 2),
+                    "r_before_costs": round(move / t["risk_per_share"], 2)})
     return out
 
 

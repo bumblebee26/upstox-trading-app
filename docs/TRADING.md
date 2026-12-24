@@ -73,7 +73,9 @@ The steps below describe the council flow used until 11 Dec; `review_trade` and 
    At 16:10 the shadow job replays each reviewed-but-skipped trade with its own stop and target and reports
    what it would have done, so the council's percentages can be checked against outcomes.
    It also writes them to the journal (`skip_outcome`) and its run log; `gold.review_log` joins every review with
-   its decision and result, shown on the Scorecard as "Reviewed trades".
+   its decision and result, shown on the Scorecard as "Reviewed trades". From 28 Dec (review 2) a skipped signal
+   is replayed on the stop the live trade would have had (the cost floor) and its `r` is after Upstox's charges,
+   sized like a live trade (₹200 risk); `r_before_costs` keeps the old measure.
    **Stops and costs (10 Dec):** costs are about 0.25% of the position for a round trip, and risk is fixed, so a
    tight stop buys more shares and loses a large share of the risk to costs (a 0.5% stop: about 43%, needing ~57%
    wins). The playbook asks for stops at real levels, targets of 2R or more reachable today, and costs at most

@@ -129,6 +129,24 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertEqual(run.outcome_line(o), f"AAA (VWAP reclaim, exit X3): vetoed (results at 14:00 today); "
                                               f"had it been taken: square_off, {o['r']:+.2f}R")
 
+    def test_a_signal_is_judged_on_the_live_stop_floor_and_after_costs(self):
+        # Review 2 (24 Dec): vetoes were judged on the setups' narrow stops and before costs; live trades get the cost
+        # floor (about 1.4% away) and pay charges, so a veto is judged against that trade.
+        from shadows import sim
+        from tests.test_shadow_sim import m, flat_after
+        events = [{"event": "review", "review_id": "AAA-1", "symbol": "AAA", "key": "K|AAA", "side": "BUY",
+                   "at": "2026-12-14T10:00:30", "entry": 500.0, "stop": 499.0, "setup": "First pullback",
+                   "exit_rule": "X4"},
+                  {"event": "skipped", "review_id": "AAA-1", "why": "chasing", "veto": True}]
+        candles = {"K|AAA": [m("10:01", 500, 500.2, 499.9, 500.1)] + flat_after("10:02", 505.0)}
+        o = run.skipped_outcomes(events, candles)[0]
+        stop = sim.floor_stop(500.0, 499.0, "BUY")
+        self.assertEqual(o["stop"], stop)                       # not the signal's 499
+        self.assertEqual(o["exit_reason"], "square_off")        # 505 is short of a 2R target on the wide stop
+        risk = sim._slip(500.0, "BUY") - stop
+        self.assertLess(o["r"], o["r_before_costs"])
+        self.assertAlmostEqual(o["r_before_costs"], round((sim._slip(505.0, "SELL") - sim._slip(500.0, "BUY")) / risk, 2), places=2)
+
     def test_outcome_lines_read_plainly(self):
         line = run.outcome_line({"symbol": "SWIGGY", "setup": "Opening range breakout", "council_yes_pct": 40.0,
                                  "take_from_pct": 48.8, "exit_reason": "stop", "r": -1.0})

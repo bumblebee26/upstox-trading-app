@@ -5,6 +5,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 25 Dec | Review 2: a skipped or vetoed signal is replayed on the live stop floor and judged after charges, sized like a live trade (`r`; `r_before_costs` kept). Until now a veto was judged on the setup's narrow stop before costs, unlike the trade the pool would have run | `shadows/run.py` |
 | 25 Dec | App: long text shows 2 lines (3 in the feed) and "…see more"; an open text and an open "Show all" list fold back on any tap outside them (owner). The full text of a story stays as it is | `app/index.html` |
 | 24 Dec | Review 2: every P&L total in the app counts from 14 Dec (`PNL_FROM`), the first day every intraday shadow ran: real vs shadows charts, the shadows' Total and ★, the pool scoreboards, each pool's return and the portfolio vs NIFTYBEES chart. Ledger shadows and pools count from their value on 11 Dec. The shadows' pass-bar status still uses all their days | `app/index.html` |
 | 24 Dec | Review 2: new shadows E02/E04/E05/E09-O4 take only signals before 12:00, with the live exit X4 and the live stop floor. Live entries after 12:00 lost from 14 to 24 Dec (22 trades, −₹364, 23% winners) against +₹1,319 before; too few to change live trading, so tested first | `shadows/intraday.py` |
