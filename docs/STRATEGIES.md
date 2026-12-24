@@ -15,7 +15,9 @@ Status: **built** = in code; **PR n** = planned in that pull request.
   and 10 trades a day per strategy, one entry per stock per strategy per day.
 - Signals are judged on **5-minute closes** from 09:30 to 14:30. The fill is the **next 1-minute open** plus
   0.05% slippage. Stops are checked on every 1-minute candle; if one candle touches both the stop and the
-  target, the stop counts (the cautious reading). Everything still open closes at the 15:15 1-minute open (or the last close, if a stock's trading stopped earlier).
+  target, the stop counts (the cautious reading). From 28 Dec the four core setups (E02, E04, E05, E09, every exit)
+  move a stop closer than the live pool's cost floor out to it, as live trades are (`sim.floor_stop`; about 1.4%
+  from the entry at the live sizing), so their exits are tested on the stop the live trades really use. Everything still open closes at the 15:15 1-minute open (or the last close, if a stock's trading stopped earlier).
 - Costs: Upstox's own charges for each order (the same as the real pools). R:R at least 1.5 where a target exists.
 - Each trade also records its costs (charges + 2 x slippage) as a share of its risk and whether the real pool's
   cost gate (at most 30%) would take it (`cost_share_pct`, `gate_ok`). The shadows still trade either way, so the

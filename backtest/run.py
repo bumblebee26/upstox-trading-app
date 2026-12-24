@@ -87,7 +87,7 @@ def run_year(year, store, members=None):
             stock_days += 1
             five = {e[11:16]: v for e, v in zip(c.end, c.vwap)}
             for (rule, overlay), named in groups.items():
-                for sig in si.signals(c, rule, overlay):
+                for sig in si.signals(c, rule, overlay, floor=rule in si.CORE_RULES):
                     for name, exit_rule in named:
                         cands[name].setdefault(day, []).append((sig, sim.simulate_trade(sig, one, exit_rule, five)))
     results = {}

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from core import indicators as ind
 from core import patterns as pat
+from shadows import sim
 from shadows.sim import Signal
 
 FIRST_SIGNAL, LAST_SIGNAL = "09:30", "14:30"
@@ -423,6 +424,7 @@ def o3(c, i, side):
 
 OVERLAYS = {"O1": o1, "O2": o2, "O3": o3}
 CORE = ("E02", "E04", "E05", "E09")
+CORE_RULES = {ENTRIES[e] for e in CORE}  # the live pool's setups: their shadows get the live stop floor
 VARIANTS = {f"{e}-X1": (fn, "X1", None) for e, fn in ENTRIES.items()}
 VARIANTS.update({f"{e}-{x}": (ENTRIES[e], x, None) for e in CORE for x in ("X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10")})
 VARIANTS.update({f"{e}-{o}": (ENTRIES[e], "X1", OVERLAYS[o]) for e in CORE for o in OVERLAYS})
@@ -437,8 +439,9 @@ def setup_name(entry, side):
     return SETUP_NAMES[entry][0 if side == "BUY" else 1]
 
 
-def signal_at(c, i, rule, overlay=None):
-    """The rule's signal on bar i, checked (a stop on the right side of the close, inside the signal hours), or None."""
+def signal_at(c, i, rule, overlay=None, floor=False):
+    """The rule's signal on bar i, checked (a stop on the right side of the close, inside the signal hours), or None.
+    floor: the stop moved out to the live pool's cost floor at the close, as live trades are (24 Dec review)."""
     if not (FIRST_SIGNAL <= c.end[i][11:] <= LAST_SIGNAL):
         return None
     out = rule(c, i)
@@ -452,14 +455,16 @@ def signal_at(c, i, rule, overlay=None):
         target = None
     if overlay and not overlay(c, i, side):
         return None
+    if floor:
+        stop = sim.floor_stop(close, round(stop, 2), side)
     return Signal(symbol=c.symbol, key=c.key, side=side, signal_time=c.end[i], stop=round(stop, 2),
                   target=round(target, 2) if target else None)
 
 
-def signals(c, rule, overlay=None):
+def signals(c, rule, overlay=None, floor=False):
     """The first signal of the day for this stock (one entry per stock per strategy)."""
     for i in range(len(c.five)):
-        s = signal_at(c, i, rule, overlay)
+        s = signal_at(c, i, rule, overlay, floor)
         if s:
             return [s]
     return []
