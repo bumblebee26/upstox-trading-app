@@ -63,5 +63,30 @@ class PageErrorTest(unittest.TestCase):
         self.assertIn("TypeError: x &lt;is> undefined", bad)
 
 
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class CommonStartTest(unittest.TestCase):
+    """Review 2 (24 Dec): every P&L total counts from one day, so shadows that started later compare fairly."""
+
+    def test_a_gain_since_the_start_is_rebased_to_the_common_day(self):
+        pts = [["2026-12-10", 10.0], ["2026-12-11", 21.0], ["2026-12-14", 32.0], ["2026-12-15", 10.0]]
+        out = run("rebase", pts, "2026-12-14")
+        self.assertEqual([d for d, _ in out], ["2026-12-14", "2026-12-15"])
+        self.assertAlmostEqual(out[0][1], (1.32 / 1.21 - 1) * 100)
+        self.assertAlmostEqual(out[1][1], (1.10 / 1.21 - 1) * 100)
+        self.assertAlmostEqual(run("rebase", [["2026-12-15", 5.0]], "2026-12-14")[0][1], 5.0)  # started later: as it was
+
+    def test_totals_count_only_days_from_the_common_day(self):
+        intraday = [{"day": "2026-12-11", "variant": "E02-X1", "net_rs": -500, "trades": 3},
+                    {"day": "2026-12-14", "variant": "E02-X1", "net_rs": 200, "trades": 2},
+                    {"day": "2026-12-15", "variant": "E02-X1", "net_rs": 50, "trades": 1}]
+        values = [{"day": "2026-12-11", "shadow": "S01", "value": 61000, "capital": 60000, "closed_trades": 1},
+                  {"day": "2026-12-15", "shadow": "S01", "value": 61500, "capital": 60000, "closed_trades": 3},
+                  {"day": "2026-12-16", "shadow": "L17", "value": 100400, "capital": 100000, "closed_trades": 0}]
+        out = run("sinceTotals", intraday, values, "2026-12-14")
+        self.assertEqual(out["E02-X1"], {"net": 250, "trades": 3})
+        self.assertEqual(out["S01"], {"net": 500, "trades": 2})     # from its value on 11 Dec
+        self.assertEqual(out["L17"], {"net": 400, "trades": 0})     # started after: from its capital
+
+
 if __name__ == "__main__":
     unittest.main()
