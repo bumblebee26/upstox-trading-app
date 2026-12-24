@@ -24,6 +24,7 @@ from datetime import date
 
 from backtest import backfill as bf
 from core import costs, storage
+from shadows import daytype
 from shadows import intraday as si
 from shadows import sim
 from shadows.run import MIN_PRICE, MIN_TURNOVER_CR
@@ -32,6 +33,9 @@ from trader import universe
 VARIANTS = si.VARIANTS
 TRAIN_TO = "2024-12-31"
 MIN_TRADES = 30  # in each period, before a rule can be said to hold up
+# Review 2 (24 Dec): the bar before the AI may pick a rule by day type: in both periods 200 trades over 40 days of the
+# type, an average of +0.2R after costs in the check period (above 0 in train), and a positive net over its latest 20.
+BAR_TRADES, BAR_DAYS, BAR_R, RECENT_DAYS = 200, 40, 0.2, 20
 
 
 def period(day):
@@ -62,6 +66,15 @@ def run_year(year, store, members=None):
     index_days = {n[1:]: bf.unpack(store.get(f"history/minutes/{year}/{n}.json.gz"))["days"] for n in names if n.startswith("_")}
     nifty_dates, nifty_daily = _daily(store, "_Nifty 50")
     vix_dates, vix_daily = _daily(store, "_India VIX")
+    types = {}  # each day's type, from facts known at 09:15 (shadows/daytype.py), as the live shadows record it
+    for day, rows in (index_days.get("Nifty 50") or {}).items():
+        one = _rows({day: rows}, day)
+        n_past, v_past = bisect.bisect_left(nifty_dates, day), bisect.bisect_left(vix_dates, day)
+        types[day] = {"type": daytype.day_type([r["close"] for r in nifty_daily[max(0, n_past - 40):n_past]],
+                                               min(one, key=lambda c: c["ts"])["open"] if one else None,
+                                               [r["close"] for r in vix_daily[max(0, v_past - 40):v_past]]),
+                      "expiry": daytype.expiry(date.fromisoformat(day))}
+    store.put(f"backtest/daytypes/{year}.json", json.dumps(types, sort_keys=True).encode())
     groups = {}
     for name, (rule, exit_rule, overlay) in VARIANTS.items():
         groups.setdefault((rule, overlay), []).append((name, exit_rule))
@@ -105,6 +118,34 @@ def run_year(year, store, members=None):
     store.put(f"backtest/results/{year}.json.gz", gzip.compress(json.dumps(results, separators=(",", ":")).encode()))
     return {"year": year, "stocks": len([n for n in names if not n.startswith("_")]), "stock_days": stock_days,
             "trades": sum(d["n"] for v in results.values() for d in v.values())}
+
+
+def load_daytypes(store, year):
+    body = store.get(f"backtest/daytypes/{year}.json")
+    return json.loads(body) if body else {}
+
+
+def by_day_type(merged, types):
+    """For each day type: its days in each period and each rule's results on them (as the real pool's cost gate would
+    take its trades), best check average first, and which rules pass the bar (BAR_*)."""
+    out = {}
+    for kind in daytype.TYPES:
+        days_of = {p: sorted(d for d, t in types.items() if t.get("type") == kind and period(d) == p) for p in ("train", "check")}
+        rules = []
+        for v, days in merged.items():
+            g = {p: view({d: days[d] for d in days_of[p] if d in days}, gated=True) for p in ("train", "check")}
+            tr, ck = stats(g["train"]), stats(g["check"])
+            recent = round(sum(g["check"].get(d, {}).get("net", 0) for d in days_of["check"][-RECENT_DAYS:]), 2)
+            passes = (min(len(days_of["train"]), len(days_of["check"])) >= BAR_DAYS
+                      and min(tr["trades"], ck["trades"]) >= BAR_TRADES and (tr["avg_r"] or 0) > 0
+                      and (ck["avg_r"] or 0) >= BAR_R and recent > 0)
+            if tr["trades"] or ck["trades"]:
+                rules.append({"variant": v, "train": tr, "check": ck, "recent_net_rs": recent, "passes": passes})
+        rules.sort(key=lambda r: -(r["check"]["avg_r"] if r["check"]["avg_r"] is not None else -9))
+        out[kind] = {"days": {p: len(days_of[p]) for p in days_of},
+                     "expiry_days": sum(1 for d, t in types.items() if t.get("type") == kind and t.get("expiry")),
+                     "passing": [r["variant"] for r in rules if r["passes"]], "best": rules[:10]}
+    return out
 
 
 def load_results(store, year):
@@ -207,7 +248,11 @@ def report(store, years):
                   "holds": holds(gtr, gck), "check_costs_1_5x": sck,
                   "blocked_pct": round(100 * (1 - gck["trades"] / ck["trades"]), 1) if ck["trades"] else None}}
     check = paper_check(store, years)
-    store.put("backtest/report.json", json.dumps(dict(out, paper_check=check), indent=1).encode())
+    types = {}
+    for y in years:
+        types.update(load_daytypes(store, y))
+    kinds = by_day_type(merged, types)
+    store.put("backtest/report.json", json.dumps(dict(out, paper_check=check, by_day_type=kinds), indent=1).encode())
     fmt = lambda x, suf="": "–" if x is None else f"{x}{suf}"  # noqa: E731
     lines = ["| Rule | Train trades | Train win % | Train avg R | Train PF | Check trades | Check win % | Check avg R | "
              "Check PF | Check net ₹ | Holds up |", "|---|" + "---|" * 10]
@@ -226,6 +271,16 @@ def report(store, years):
         c, x = g["check"], g["check_costs_1_5x"]
         lines.append(f"| {v} | {fmt(g['blocked_pct'])} | {c['trades']} | {fmt(c['win_pct'])} | {fmt(c['avg_r'])} | "
                      f"{fmt(c['profit_factor'])} | {fmt(x['avg_r'])} | {'yes' if g['holds'] else 'no'} |")
+    lines += ["", f"**By day type** (review 2): the best rule on each type in the check years, and the rules that pass the bar "
+              f"({BAR_TRADES} trades over {BAR_DAYS} days of the type in both periods, +{BAR_R}R after costs, positive over "
+              f"its latest {RECENT_DAYS} days):", "",
+              "| Day type | Days (train / check) | Expiry days | Best rule (check) | Its avg R | Its trades | Rules passing |",
+              "|---|" + "---|" * 6]
+    for kind, k in kinds.items():
+        b = next((r for r in k["best"] if r["check"]["trades"]), None)
+        lines.append(f"| {kind} | {k['days']['train']} / {k['days']['check']} | {k['expiry_days']} | "
+                     f"{b['variant'] if b else '–'} | {fmt(b['check']['avg_r']) if b else '–'} | "
+                     f"{b['check']['trades'] if b else '–'} | {', '.join(k['passing']) or 'none'} |")
     odd = sorted((r for r in check["rows"] if not r["same"]), key=lambda r: -r["net_gap"])[:10]
     lines += ["", f"**Backtest vs paper shadows** ({len(check['days'])} days both cover): " + paper_note(check)]
     if odd:
