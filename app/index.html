@@ -951,15 +951,27 @@ const STEPS = [["approval_s", "Approval", "s"], ["placing_s", "Placing the order
 const stepTimes = r => STEPS.filter(([k]) => r[k] != null).map(([k, label, u]) =>
   [label, u === "min" && r[k] >= 60 ? num(r[k] / 60, 1) + " min" : u === "held" ? num(r[k], 0) + " min" : num(r[k], r[k] < 10 ? 1 : 0) + " s"]);  // under a minute shows in seconds
 
+// What the last owner review found and changed: [title, detail, figure, line under it, colour]. Replaced at each review.
+const REVIEW = {name: "Review 2: what we learned", day: "24 Dec", rows: [
+  ["Real intraday trades", "59 trades from 14 to 24 Dec, after charges", "+₹955", "39% won", "up"],
+  ["Out after 60 minutes (X5)", "Reached 1 target in 27 trades. Every setup now uses X4", "−₹362", "X4: +₹998", "dn"],
+  ["Fixed rules alone", "82 rules on 2022 to Nov 2026, after charges", "0 of 82", "make money", "dn"],
+  ["Picking rules by day type", "No rule passed on any of the 8 types, so the AI won't do it", "0 of 8", "types passed", "dn"],
+  ["Charges", "About ₹20 a trade, with about ₹190 at risk", "56%", "of the gain", "dn"],
+  ["Mornings only", "Entries before 12:00 did no better on the history. Four shadows test it live", "No gain", "", "mute"],
+  ["AI vetoes", "About 60 of 249 named a limit. January tests the others against the trades it took", "Open", "", "mute"],
+  ["Long-term buys", "Need 200 days of prices, no downtrend, and more than a coming event", "New rule", "", "mute"],
+  ["Real money", "The bar isn't met", "Paper only", "", "mute"]]};
+
 // ---- Scorecard (ratings and performance) ---------------------------------------------------------------------
 function ratingsTab() {
   const calls = ds("your_calls"), sum = r => calls.filter(c => c.rating === r).reduce((a, c) => ({t: a.t + c.trades, w: a.w + (r === "up" ? c.won : c.trades - c.won)}), {t: 0, w: 0});
   const u = sum("up"), d = sum("down"), un = sum("unrated");
-  let h = "";
+  let h = card(REVIEW.name, topN("review", REVIEW.rows.map(([t, d, v, sub, c]) => row(t, d, sub ? two(v, sub) : v, c))), `<span class="lbl">${REVIEW.day}</span>`);
   const call = (said, x, how) => { const p = x.t ? Math.round(x.w / x.t * 100) : null;
-    return `<div class="call"><div class="ct"><span>When you said ${said}<small>${x.t ? `${x.w} of ${x.t} ${how}` : "no trades yet"}</small></span><b>${p == null ? "–" : p + "%"}</b></div><div class="meter"><i style="width:${p || 0}%"></i></div></div>`; };
-  if (calls.length) h += card("Your calls", call("Yes", u, "made money") + call("No", d, "lost money, so you were right")
-    + (un.t ? note(`${un.t} trade${un.t === 1 ? "" : "s"} went ahead without your call.`) : "")
+    return `<div class="call"><div class="ct"><span>When you rated ${said}<small>${x.t ? `${x.w} of ${x.t} ${how}` : "no trades yet"}</small></span><b>${p == null ? "–" : p + "%"}</b></div><div class="meter"><i style="width:${p || 0}%"></i></div></div>`; };
+  if (calls.length) h += card("Your calls", call("👍", u, "made money") + call("👎", d, "lost money, so you were right")
+    + (un.t ? note(`${nTrades(un.t)} not rated.`) : "")
     + note("You can vote 👍 or 👎 up to 24 hours after a trade's message."));
   h += forecastCheck();
   const daily = ds("trading_daily");
