@@ -14,7 +14,7 @@ code{overflow-wrap:anywhere}
   <p class="eyebrow">upstox-trading-app · architecture</p>
   <h1>A scheduler starts GitHub jobs; one S3 bucket holds the truth</h1>
   <p class="lead">AWS fires each job at a fixed India time. The job runs this repo's code on GitHub, talks to Upstox and Claude, and writes to the state bucket. <b>Databricks and the app only read copies.</b></p>
-  <p class="meta">From the code at main, 4 Dec 2026 · detail in docs/ARCHITECTURE.md and docs/DATA_MODEL.md</p>
+  <p class="meta">From the code at main, 25 Dec 2026 · detail in docs/ARCHITECTURE.md and docs/DATA_MODEL.md</p>
 </header>
 
 <section>
@@ -42,7 +42,7 @@ code{overflow-wrap:anywhere}
     </ve-flow>
     <figcaption><span class="fig-n"></span>GitHub's own schedules can start hours late, so AWS fires the start and GitHub runs the code.</figcaption>
   </figure>
-  <p>Three Lambdas answer in seconds instead: the responder answers Telegram every minute when no session runs, the guardian watches a live session every 5 minutes (off until go-live), and the app server hands the phone its page and data.</p>
+  <p>Three Lambdas answer in seconds instead: the responder answers Telegram every minute when no session runs, the guardian watches a live session every 5 minutes, and the app server hands the phone its page and data.</p>
 </section>
 
 <section>
@@ -50,12 +50,12 @@ code{overflow-wrap:anywhere}
   <h2>Every layer imports downward; <code>core/</code> imports nothing of ours</h2>
   <figure>
     <ve-flow label="The app and Lambdas, scripts and app data sit on top; the trader, the shadows and the lakehouse in the middle; core at the bottom.">
-      <ve-node id="app" at="1 1" sub="7 files">App + Lambdas</ve-node>
-      <ve-node id="scr" at="2 1" sub="8 files">Scripts</ve-node>
-      <ve-node id="ad" at="3 1" sub="31 files">App data</ve-node>
-      <ve-node id="tr" at="1 2" key sub="17 files">AI trader</ve-node>
-      <ve-node id="sh" at="2 2" sub="13 files">Shadows</ve-node>
-      <ve-node id="lh" at="3 2" sub="12 files">Lakehouse</ve-node>
+      <ve-node id="app" at="1 1" sub="8 files">App + Lambdas</ve-node>
+      <ve-node id="scr" at="2 1" sub="6 files">Scripts</ve-node>
+      <ve-node id="ad" at="3 1" sub="33 files">App data</ve-node>
+      <ve-node id="tr" at="1 2" key sub="16 files">AI trader</ve-node>
+      <ve-node id="sh" at="2 2" sub="14 files">Shadows</ve-node>
+      <ve-node id="lh" at="3 2" sub="13 files">Lakehouse</ve-node>
       <ve-node id="co" at="2 3" sub="10 files">Core</ve-node>
       <ve-edge from="app" to="tr"/>
       <ve-edge from="scr" to="sh"/>
@@ -65,9 +65,9 @@ code{overflow-wrap:anywhere}
       <ve-edge from="sh" to="co"/>
       <ve-edge from="lh" to="co"/>
     </ve-flow>
-    <figcaption><span class="fig-n"></span>Arrows point to what a layer imports. The trader depends only on <code>core/</code>, so the money rules can be read and tested on their own.</figcaption>
+    <figcaption><span class="fig-n"></span>Arrows point to what a layer imports. The trader and the shadows share one setup scan, so live signals and paper tests come from the same code.</figcaption>
   </figure>
-  <p>Terraform (<code>infra/</code>, 29 files) and the 13 workflows run this code but import none of it. One weak cycle remains: <code>trader/</code> and <code>appdata/</code> share a few helpers.</p>
+  <p>Terraform (<code>infra/</code>, 15 files) and the 12 workflows run this code but import none of it. The brief in <code>trader/</code> uses one helper from <code>appdata/</code>.</p>
 </section>
 
 <section>
@@ -93,7 +93,7 @@ code{overflow-wrap:anywhere}
 </section>
 
 <section class="sources" aria-label="Sources"><p class="ve-label caps">Sources</p>
-<p><code>infra/aws/kicker.tf</code> · <code>lambdas/kicker.py</code> · <code>infra/aws/lambdas.tf</code> · <code>core/storage.py</code> · <code>lakehouse/sync.py</code> · understand-anything map (9 layers, 133 files)</p></section>
+<p><code>infra/aws/kicker.tf</code> · <code>lambdas/kicker.py</code> · <code>infra/aws/lambdas.tf</code> · <code>core/storage.py</code> · <code>lakehouse/sync.py</code> · the code at main</p></section>
 </main>
 </body>
 </html>

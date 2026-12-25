@@ -1,9 +1,14 @@
 # Troubleshooting
 
-*Problems already met on this platform, their cause and the fix. Newest first. As of 4 Dec 2026.*
+*Problems already met on this platform, their cause and the fix. Newest first. As of 25 Dec 2026.*
 
 | Symptom | Cause | Fix (where) |
 |---|---|---|
+| The brief never showed "Results today" | NSE's live calendar starts at tomorrow | It reads the calendar saved the evening before (`core/nse.py` `results_due`, PR #134) |
+| One trade read as +47R in the review log | R was measured on the setup's narrow stop, not the wider stop the trade really had | The review log and the lessons use the cost-floor stop (`pipeline/trading/gold.py`, `trader/lessons.py`, PR #131) |
+| Databricks stayed off all day after one failure | The guard treated any repeated failure like the daily quota | Only the quota stops the day; anything else pauses an hour (`lakehouse/guard.py`, PR #116) |
+| The app sat on the loading screen | The 4.3 MB data file was sent uncompressed and stalled | Sent compressed; a phone with a saved copy shows it after 20 seconds (PRs #115, #117) |
+| The S3 bill was $19 in December | An hourly check downloaded every history file (246 GB) | A small index is read instead, and the backfill runs only by hand (`backtest/backfill.py`) |
 | The backtest report says "no days to compare" with the paper shadows | The minute history runs to the last full month; the paper shadows started 1 Dec | Expected until the backfill adds December (early January); the report now says so (PR #74) |
 | A fill says "live quote (the next bar wasn't out yet)" | Upstox publishes a 1-minute bar only once it has finished | The engine looks again after the bar ends before falling back (`trader/engine.py`, PR #71) |
 | The brief said Nifty moved "on 3 Dec" and showed no stocks to watch | Before 09:15 Upstox stamps the index quote with today's time; the watchlist looked older than that date and was dropped | The brief dates the move by the last NSE trading day (`trader/brief.py` `last_session`, PR #71) |

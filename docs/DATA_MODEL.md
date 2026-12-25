@@ -1,6 +1,6 @@
 # Data model
 
-*Where every piece of data lives, who writes it and who reads it. As of 4 Dec 2026. Dummy money only.*
+*Where every piece of data lives, who writes it and who reads it. As of 25 Dec 2026. Dummy money only.*
 
 There are three stores. **The S3 state bucket is the truth**; Databricks and the app read copies of it.
 
@@ -30,8 +30,8 @@ a local folder (`UPX_DATA_DIR`) in tests. Versioned and private (`infra/modules/
 | `transcripts/` | Each session's full record (every tool call) | `scripts/save_transcript.py` | review of a day |
 | `claims/` | Once-a-day markers, so a late backup start never runs twice | `scripts/claim_session.py` | the workflows |
 | `shadows/` | Shadow ledgers, intraday trades per day, families, luck lines, fundamentals | `shadows/run.py`, `shadows/daily.py` | the lakehouse, the backtest's paper check |
-| `brief/<day>.json`, `brief/watchlist.json` | The morning brief's numbers; the watchlist (top 10 of the Nifty 500) | `trader/brief.py`, `appdata/export.py` | the stories, the app |
-| `nse/` | NSE evening files: delivery bhavcopy, bulk and block deals, filings, results calendar | `core/nse.py` (`nse.yml`) | the lakehouse, the shadows |
+| `brief/<day>.json`, `brief/watchlist.json`, `brief/pools.json` | The morning brief's numbers; the watchlist (top 10 of the Nifty 500); the pools' inputs from the lakehouse | `trader/brief.py`, `appdata/export.py` | the stories, the app, the pools |
+| `nse/` | NSE evening files: delivery bhavcopy, bulk and block deals, filings, results calendar | `core/nse.py` (`nse.yml`) | the lakehouse, the shadows, the brief and the intraday AI's notes |
 | `history/minutes/<year>/<symbol>.json.gz` | 1-minute candles, Jan 2022 to the last full month, today's Nifty 500 and 21 indices | `backtest/backfill.py` | `backtest/run.py` |
 | `history/daily/`, `history/markets/`, `history/indices/` | Daily history; the market values book for the app | backfill, `appdata/markets.py` | the app, the backtest |
 | `backtest/results/<year>.json.gz`, `backtest/report.json` | Per-rule, per-day backtest results and the report | `backtest/run.py` | the owner |
@@ -61,7 +61,7 @@ actual price), written by `appdata/forecast.py` at 20:05.
 The history volume `/Volumes/upx/bronze/history/` holds the old lakehouse's NSE and US files, copied once on
 27 Nov 2026 and loaded by `upx-market`.
 
-**Times:** all three pipelines at 20:05 IST; `upx-trading` also at 13:05 and 16:55 once trading is live. The
+**Times:** all three pipelines at 20:05 IST; `upx-trading` also at 13:05, 16:55 and 21:15. The
 08:50 start (Monday to Saturday) only rebuilds the app's data; the Saturday one picks up Friday's US close.
 
 ## 3. App bucket `upx-app-<account>` (`appdata/`)
@@ -69,14 +69,14 @@ The history volume `/Volumes/upx/bronze/history/` holds the old lakehouse's NSE 
 | File | What | Written | By |
 |---|---|---|---|
 | `app/index.html` (+ icon, manifest) | The whole phone app | each Terraform apply | `infra/aws/app.tf` |
-| `app/data/desk.json` | Every dataset the app shows (one per `appdata/queries/*.sql`), market values, pools, Close to home, World vs India, today's feed | 08:50 (Mon–Sat), 13:05, 16:55 and 20:05 | `appdata/export.py` |
+| `app/data/desk.json` | Every dataset the app shows (one per `appdata/queries/*.sql`), market values, pools, Close to home, World vs India, today's feed | 08:50 (Mon–Sat), 13:05, 16:55, 20:05 and 21:15 | `appdata/export.py` |
 | `app/data/live.json` | Index values, the intraday pool, today's events and feed | every 10 min, 09:05–15:55 | `appdata/live.py` |
 | `app/data/stocks.json` | Every NSE stock for Explore and search | once a day | `appdata/export.py` |
 | `app/data/stories.json` | Today's stories and the latest reviews | 08:45, 17:10, Saturday 11:00 | `appdata/stories.py` |
 
-The app's 20 datasets (`appdata/queries/`): by_setup, data_freshness, deals, decisions, eq_day, feed,
-filings, forecast_check, forecast_lines, forecast_prices, forecast_trades, pool_days, shadow_board,
-shadow_intraday, shadow_values, timeline, trades, trading_daily, watchlist, your_calls. The Databricks dashboard
+The app's 23 datasets (`appdata/queries/`): by_setup, data_freshness, deals, decisions, eq_day, feed,
+filings, forecast_check, forecast_lines, forecast_prices, forecast_trades, pool_days, review_log, shadow_board,
+shadow_holdings, shadow_intraday, shadow_trades, shadow_values, timeline, trades, trading_daily, watchlist, your_calls. The Databricks dashboard
 (`appdata/dashboard.py`) reads the same queries, so the app and dashboard always agree.
 
 ## 4. Secrets (SSM Parameter Store, `/upx/`)
@@ -88,4 +88,4 @@ appear in code or chat. GitHub secrets are listed in `docs/SETUP.md`.
 ## 5. Times
 
 Code writes India time with its zone (`+05:30`); old journal rows without a zone are UTC and silver converts them.
-The engine still writes some zone-less IST `at` times (listed for the mid-Dec review).
+The engine still writes some zone-less IST `at` times.

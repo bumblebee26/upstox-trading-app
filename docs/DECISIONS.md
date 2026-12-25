@@ -1,7 +1,7 @@
 # Decision register
 
 *Every owner decision the platform runs on, newest first, with where the code applies it. Code limits change
-only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment advice.*
+only at reviews. As of 25 Dec 2026. Dummy money only; nothing here is investment advice.*
 
 | Date | Decision | Where it lives |
 |---|---|---|
@@ -70,9 +70,7 @@ only at reviews. As of 4 Dec 2026. Dummy money only; nothing here is investment 
 | 26 Nov | Stay on free plans: AWS free plan, Databricks Free Edition, public GitHub repo | `docs/SETUP.md` |
 | 23 Nov | The bar for real money (carried from the old system; reconfirm at the 18 Dec review) | `docs/GOAL.md` |
 
-**Open for the mid-Dec review:** a 0.75% stop floor or dropping the tight-stop shadow families; VIX-sized
-shadows; the engine's remaining zone-less times; the backtest's findings (no intraday rule holds up);
-whether the 0.3% entry tolerance should be a share of the risk instead, and whether the cost check should count the
-wait for the next candle (from "Cost of entering late"). Cleanup candidates after the 12 Dec rules: the quick
-council (`trader/council.py`), `review_trade` (kept for `scripts/replay.py`), `Engine.screen`, the council cards on
-the Scorecard, the one-off Fresh start workflow and script.
+**Open for the January review:** whether the AI's choices beat the signals it vetoed (`docs/PLAN.md`); mornings-only
+entries (the O4 shadows); the exit choice, once a setup has 30 trades on the live cost floor; whether the 0.3% entry
+tolerance should be a share of the risk instead, and whether the cost check should count the wait for the next candle
+(from "Cost of entering late"); clean-up: `Engine.screen`.

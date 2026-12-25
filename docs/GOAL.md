@@ -1,6 +1,6 @@
 # What the platform is for
 
-*Dummy money only. No broker, bank or demat link. Nothing here is investment advice. As of 4 Dec 2026.*
+*Dummy money only. No broker, bank or demat link. Nothing here is investment advice. As of 25 Dec 2026.*
 
 ## The goal
 
@@ -22,7 +22,7 @@ something simpler.
 
 ## The bar for real money
 
-Carried from the old system (written 23 Nov 2026); the owner reconfirms it at the review on Thursday 24 Dec. All must hold:
+Carried from the old system (written 23 Nov 2026); unchanged at review 2, 25 Dec, and not met. All must hold:
 
 1. At least 200 intraday trades with a positive net after all costs.
 2. Profit factor at least 1.2, and the lower 95% bound of the average R above 0.

@@ -1,6 +1,6 @@
 # Trading: the three real paper pools
 
-*Dummy money only; never investment advice. As of 4 Dec 2026. The limits below are read from `trader/risk.py`
+*Dummy money only; never investment advice. As of 25 Dec 2026. The limits below are read from `trader/risk.py`
 (`POOLS`); if this page and the code disagree, the code is right and this page is out of date.*
 
 **The AI decides; code guards the money.** Claude chooses what to buy, sell, hold, add, trim or exit, and sets the
