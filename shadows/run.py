@@ -7,6 +7,7 @@ rule exits X1 and X3, to show whether the AI's exits add value. shadows/daily.py
 """
 import json
 import logging
+import re
 import tempfile
 from datetime import datetime, timedelta, timezone
 
@@ -62,22 +63,19 @@ def ai_entries(day, store):
     return out
 
 
-def skipped_outcomes(events, candles):
-    """What each reviewed-but-never-filled AI trade would have done: from the minute after the review, with its own
+def replay_reviews(events, candles, ids):
+    """What each reviewed AI trade in `ids` does when replayed the same way: from the minute after the review, with its own
     stop and target, to the 15:15 square-off (no slippage on a target, as for every shadow). A signal (from 14 Dec)
     is replayed with its own exit rule and, from 28 Dec, the stop the live trade would have had (the cost floor), so a
     veto is judged against the trade the code would really have run; an older review with its target (X1).
     r is the result in multiples of the risk after Upstox's charges, sized as the live pool sizes (24 Dec review);
     r_before_costs is the same trade before them."""
-    filled = {e.get("review_id") for e in events if e["event"] == "fill"}
     floors = {e.get("review_id"): float(e["stop"]) for e in events if e["event"] == "stop_floor"}
     live = risk.POOLS["intraday"]
     risk_rs = live["capital"] * live["risk_pct"] / 100
     margin = live["capital"] * live["max_position_pct"] / 100 * live["leverage"]
-    why = {e.get("review_id"): e.get("why") for e in events if e["event"] == "skipped"}
-    vetoed = {e.get("review_id") for e in events if e["event"] == "skipped" and e.get("veto")}
     out = []
-    for r in (e for e in events if e["event"] == "review" and e["review_id"] not in filled):
+    for r in (e for e in events if e["event"] == "review" and e["review_id"] in ids):
         start = datetime.fromisoformat(r["at"]).replace(second=0) + timedelta(minutes=1)
         rule = r.get("exit_rule") or "X1"
         target = float(r["target"]) if r.get("target") is not None and rule == "X1" else None
@@ -100,11 +98,48 @@ def skipped_outcomes(events, candles):
         move = sign * (t["exit"] - t["entry"])
         out.append({"symbol": r["symbol"], "review_id": r["review_id"], "setup": r.get("setup"), "exit_rule": rule,
                     "stop": stop,
-                    "vetoed": r["review_id"] in vetoed, "why": why.get(r["review_id"]),
                     "council_yes_pct": (r.get("council") or {}).get("yes_pct"), "take_from_pct": r.get("take_from_pct"),
                     "exit_reason": t["exit_reason"], "reached_target": t["exit_reason"] == "target",
                     "r": round((move * qty - paid) / (t["risk_per_share"] * qty), 2),
                     "r_before_costs": round(move / t["risk_per_share"], 2)})
+    return out
+
+
+# A veto that names a limit of the risk gate (cool-off, open positions, one per sector, trades a day) isn't the AI's
+# judgement of the trade. shortcut: read from its words, checked on the vetoes of 22-24 Dec; one that also names a
+# real reason is marked too. Upgrade: a reason code from the AI.
+GATE_VETO = re.compile(r"\bgate\b|cool-?off|positions? (already )?open|daily[- ]loss|day limit|per sector|tradable list", re.I)
+
+
+def _filled(events):
+    return {e.get("review_id") for e in events if e["event"] == "fill"}
+
+
+def skipped_outcomes(events, candles):
+    """What each reviewed-but-never-filled signal would have done, and why it wasn't taken: vetoed by the AI, or
+    blocked by the risk gate (kept apart, since the AI didn't reject those)."""
+    why = {e.get("review_id"): e.get("why") for e in events if e["event"] == "skipped"}
+    vetoed = {e.get("review_id") for e in events if e["event"] == "skipped" and e.get("veto")}
+    blocked = {e.get("review_id") or e.get("signal_id"): e.get("reason") for e in events
+               if e["event"] == "blocked_by_risk_gate"}
+    ids = {e["review_id"] for e in events if e["event"] == "review"} - _filled(events)
+    return [dict(o, vetoed=o["review_id"] in vetoed, why=why.get(o["review_id"]), blocked=blocked.get(o["review_id"]),
+                 gate_veto=o["review_id"] in vetoed and bool(GATE_VETO.search(str(why.get(o["review_id"])))))
+            for o in replay_reviews(events, candles, ids)]
+
+
+def taken_outcomes(events, candles):
+    """The trades the AI took, replayed exactly like the ones it vetoed (25 Dec: January's test of whether its choices
+    add value), beside what each really made: the real fill comes later and may be closed early."""
+    fills = {e["review_id"]: e for e in events if e["event"] == "fill"}
+    out = []
+    for o in replay_reviews(events, candles, _filled(events)):
+        f = fills[o["review_id"]]
+        exits = [e for e in events if e["event"] == "exit" and e.get("review_id") == o["review_id"]]
+        net = round(sum(float(e["net_rs"]) for e in exits), 2) if exits else None
+        risk_rs = abs(float(f["price"]) - o["stop"]) * float(f["qty"])
+        out.append(dict(o, real_net_rs=net, real_exit=exits[-1].get("reason") if exits else None,
+                        real_r=round(net / risk_rs, 2) if exits and risk_rs else None))
     return out
 
 
@@ -208,6 +243,11 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         journal.append(day.isoformat(), "skip_outcome", base_dir=local, mirror=store,
                        event_id=f"{o['review_id']}-outcome", **o)
         print("skipped review:", outcome_line(o))
+    taken = taken_outcomes(events, candles)
+    for o in taken:  # its own event: skip_outcome feeds the lessons and the review log as "had it been taken"
+        journal.append(day.isoformat(), "taken_outcome", base_dir=local, mirror=store,
+                       event_id=f"{o['review_id']}-taken-outcome", **o)
+        print(f"taken trade: {o['symbol']} replayed {o['r']:+.2f}R, real {o['real_r']}R")
     for name, exit_rule in AI_SPLITS.items():
         trades = sim.run_day(ai, candles, exit_rule, charge, five_vwap)
         results[name] = {"trades": trades, "net_rs": round(sum(t["net_rs"] for t in trades), 2),
@@ -215,7 +255,8 @@ def run_day(now=None, store=None, ux=upstox, tg=telegram, members=None, charges=
         total += len(trades)
     storage.put_json(f"shadows/intraday/{day.isoformat()}.json",
                      {"day": day.isoformat(), "universe": liquid, "vix_prev": vix_prev, "nifty_above_200": above,
-                      "stop_floor": True, "day_type": kind, "expiry": daytype.expiry(day), "variants": results, "skipped_reviews": skipped}, store=store)
+                      "stop_floor": True, "day_type": kind, "expiry": daytype.expiry(day), "variants": results, "skipped_reviews": skipped,
+                      "taken_reviews": taken}, store=store)
     ranked = sorted(results.items(), key=lambda kv: -kv[1]["net_rs"])
     traded = [(n, r) for n, r in ranked if r["trades"]]
     lines = [f"🧪 Shadows · {day.day} {day:%b} · {len(results)} variants · {total} paper trades · {len(liquid)} stocks",

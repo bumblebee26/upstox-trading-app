@@ -73,12 +73,15 @@ class RunTest(unittest.TestCase):
         store, ux, tg = storage.Local(tempfile.mkdtemp()), FakeUx(), FakeTg()
         local = tempfile.mkdtemp()
         journal.append("2026-12-14", "review", base_dir=local, mirror=store, review_id="ABC-092000", symbol="ABC",
-                       key="NSE_EQ|ABC", side="BUY", stop=99.0)
+                       key="NSE_EQ|ABC", side="BUY", stop=99.0, at="2026-12-14T09:33:40")
         journal.append("2026-12-14", "fill", base_dir=local, mirror=store, review_id="ABC-092000", symbol="ABC",
                        side="BUY", qty=10, price=100.0, at="2026-12-14T09:35:20")
         run.run_day(now=datetime(2026, 12, 14, 16, 10), store=store, ux=ux, tg=tg,
                     members={"ABC": {"industry": "Information Technology"}}, charges=lambda *a: 8.0)
-        saved = storage.get_json("shadows/intraday/2026-12-14.json", store=store)["variants"]
+        day = storage.get_json("shadows/intraday/2026-12-14.json", store=store)
+        self.assertEqual([o["review_id"] for o in day["taken_reviews"]], ["ABC-092000"])  # and in the journal:
+        self.assertIn('"event": "taken_outcome"', store.get("journal/2026-12-14.jsonl").decode())
+        saved = day["variants"]
         self.assertEqual([t["entry_time"][11:16] for t in saved["A01"]["trades"]], ["09:36"])
         self.assertEqual(len(saved["A02"]["trades"]), 1)
         self.assertNotEqual(saved["A01"]["trades"][0]["exit_reason"], saved["A02"]["trades"][0]["exit_reason"])
@@ -94,6 +97,17 @@ class RunTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GateVetoTest(unittest.TestCase):
+    def test_real_veto_texts_from_22_to_24_dec(self):
+        for why in ("Gate cool-off until 14:07", "5 positions already open, which is the gate's limit",
+                    "VMM is already open in the same sector (Consumer Services) and the gate allows only one",
+                    "The 10-trade day limit is used up; price 2706 is also still below the day's VWAP"):
+            self.assertTrue(run.GATE_VETO.search(why), why)
+        for why in ("Chasing: 0.71 above the 15-minute range high 56.0, over the 1 ATR limit; 15-minute RSI 87",
+                    "Daily EMA50 564.47 and day high 564.8 just overhead, held below since 12:30", "15m downtrend"):
+            self.assertIsNone(run.GATE_VETO.search(why), why)
 
 
 class SkippedReviewsTest(unittest.TestCase):
@@ -130,6 +144,36 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertEqual((o["exit_rule"], o["exit_reason"], o["vetoed"]), ("X3", "square_off", True))
         self.assertEqual(run.outcome_line(o), f"AAA (VWAP reclaim, exit X3): vetoed (results at 14:00 today); "
                                               f"had it been taken: square_off, {o['r']:+.2f}R")
+
+    def test_a_taken_trade_is_replayed_exactly_like_a_vetoed_one(self):
+        # January's test (25 Dec): do the AI's choices beat the signals it vetoed? Both sides need the same replay;
+        # the real fill comes later and may be closed early, so its result is kept beside the replay.
+        from shadows import sim
+        from tests.test_shadow_sim import m, flat_after
+        def review(rid):
+            return {"event": "review", "review_id": rid, "symbol": "AAA", "key": "K|AAA", "side": "BUY", "council": None,
+                    "at": "2026-12-14T10:00:30", "entry": 500.0, "stop": 499.0, "setup": "First pullback", "exit_rule": "X4"}
+        events = [review("T"), {"event": "fill", "review_id": "T", "price": 502.0, "qty": 20, "at": "2026-12-14T10:02:00"},
+                  {"event": "exit", "review_id": "T", "net_rs": -60.0, "reason": "owner_exit"},
+                  review("V"), {"event": "skipped", "review_id": "V", "why": "chasing", "veto": True},
+                  review("G"), {"event": "blocked_by_risk_gate", "signal_id": "G", "reason": "max 5 open positions reached"},
+                  review("L"), {"event": "skipped", "review_id": "L", "veto": True,
+                                "why": "5 positions already open (limit); daily EMA50 overhead"}]
+        candles = {"K|AAA": [m("10:01", 500, 500.2, 499.9, 500.1)] + flat_after("10:02", 505.0)}
+        taken = run.taken_outcomes(events, candles)
+        self.assertEqual([o["review_id"] for o in taken], ["T"])
+        t = taken[0]
+        skipped = {o["review_id"]: o for o in run.skipped_outcomes(events, candles)}
+        self.assertEqual(set(skipped), {"V", "G", "L"})
+        for k in ("stop", "exit_rule", "exit_reason", "r", "r_before_costs"):
+            self.assertEqual(t[k], skipped["V"][k], k)
+        stop = sim.floor_stop(500.0, 499.0, "BUY")
+        self.assertEqual((t["real_net_rs"], t["real_exit"]), (-60.0, "owner_exit"))
+        self.assertEqual(t["real_r"], round(-60.0 / ((502.0 - stop) * 20), 2))
+        self.assertEqual((skipped["V"]["vetoed"], skipped["V"]["blocked"]), (True, None))
+        self.assertEqual((skipped["G"]["vetoed"], skipped["G"]["blocked"]), (False, "max 5 open positions reached"))
+        # An AI veto that names a gate limit isn't its judgement of the trade: marked, so January can leave it out.
+        self.assertEqual((skipped["V"]["gate_veto"], skipped["L"]["gate_veto"]), (False, True))
 
     def test_a_signal_is_judged_on_the_live_stop_floor_and_after_costs(self):
         # Review 2 (24 Dec): vetoes were judged on the setups' narrow stops and before costs; live trades get the cost
