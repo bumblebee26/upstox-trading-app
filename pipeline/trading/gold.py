@@ -84,6 +84,9 @@ def review_log():
     placed = ev.where("event = 'fill'").groupBy("review_id").agg(
         F.lit(True).alias("placed"), F.max_by("qty", "written_at").alias("fill_qty"),
         F.max_by("price", "written_at").alias("fill_price"))
+    # The stop the trade really had: the cost floor when it moved the signal's stop out (25 Dec).
+    floors = ev.where("event = 'stop_floor'").groupBy("review_id").agg(
+        F.max_by(F.expr("raw:stop::double"), "written_at").alias("floor_stop"))
     skipped = ev.where("event = 'skipped'").groupBy("review_id").agg(
         F.max_by(F.expr("raw:why::string"), "written_at").alias("skip_why"),
         F.max(F.coalesce(F.expr("raw:veto::boolean"), F.lit(False))).alias("veto"))
@@ -92,11 +95,11 @@ def review_log():
     replay = ev.where("event = 'skip_outcome'").groupBy("review_id").agg(
         F.max_by(F.expr("raw:r::double"), "written_at").alias("replay_r"),
         F.max_by(F.expr("raw:exit_reason::string"), "written_at").alias("replay_exit"))
-    return (rev.join(placed, "review_id", "left").join(skipped, "review_id", "left")
+    return (rev.join(placed, "review_id", "left").join(floors, "review_id", "left").join(skipped, "review_id", "left")
             .join(taken, "review_id", "left").join(replay, "review_id", "left")
-            .withColumn("risk_rs", F.coalesce("gate_risk_rs", F.abs(F.col("fill_price") - F.col("stop")) * F.col("fill_qty")))
+            .withColumn("risk_rs", F.coalesce("gate_risk_rs", F.abs(F.col("fill_price") - F.coalesce("floor_stop", "stop")) * F.col("fill_qty")))
             .withColumn("decision", F.when(F.col("placed"), "taken").when(F.col("veto"), "vetoed")
                         .when(F.col("skip_why").isNotNull(), "skipped").otherwise("not placed"))
             .withColumn("result_r", F.coalesce(F.round(F.col("net_rs") / F.col("risk_rs"), 2), F.col("replay_r")))
             .withColumn("result", F.coalesce("exit_reason", "replay_exit"))
-            .drop("placed", "veto", "gate_risk_rs", "fill_qty", "fill_price", "stop"))
+            .drop("placed", "veto", "gate_risk_rs", "fill_qty", "fill_price", "stop", "floor_stop"))

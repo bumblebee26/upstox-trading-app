@@ -63,7 +63,9 @@ def cases(pool, store, base_dir, days):
     if pool == "intraday":
         reviews = {e["review_id"]: e for e in events if e["event"] == "review"}
         fills = {e["review_id"]: e for e in events if e["event"] == "fill"}
-        outcome = {e["review_id"]: e.get("r") for e in events if e["event"] == "skip_outcome"}
+        floors = {e["review_id"]: e["stop"] for e in events if e["event"] == "stop_floor"}  # the stop the trade really had
+        # Only replays on that stop and after charges (they carry r_before_costs, from 25 Dec) can be compared.
+        outcome = {e["review_id"]: e.get("r") for e in events if e["event"] == "skip_outcome" and "r_before_costs" in e}
         for e in events:
             rid = e.get("review_id")
             r = reviews.get(rid, {})
@@ -73,7 +75,7 @@ def cases(pool, store, base_dir, days):
             if e["event"] == "exit" and rid in fills:
                 f = fills[rid]
                 out.append(dict(base, kind="trade", reason=e.get("reason"), net_rs=e.get("net_rs"),
-                                r=_r(e.get("net_rs") or 0, f.get("price"), r.get("stop"), f.get("qty")),
+                                r=_r(e.get("net_rs") or 0, f.get("price"), floors.get(rid, r.get("stop")), f.get("qty")),
                                 why=f.get("why")))
             elif e["event"] == "skipped":
                 out.append(dict(base, kind="veto" if e.get("veto") else "skipped", fact=e.get("why"),
