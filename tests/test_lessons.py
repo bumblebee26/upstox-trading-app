@@ -23,7 +23,7 @@ def intraday_day(store, base, day, n_losses, n_vetoes=0, veto_fact="", would_hav
         journal.append(day, "review", review_id=rid, symbol="XYZ", side="BUY", setup="VWAP reclaim", entry=50.0,
                        stop=49.0, at=f"{day}T11:00:00", base_dir=base, mirror=store)
         journal.append(day, "skipped", review_id=rid, symbol="XYZ", why=veto_fact, veto=True, base_dir=base, mirror=store)
-        journal.append(day, "skip_outcome", review_id=rid, r=would_have, base_dir=base, mirror=store)
+        journal.append(day, "skip_outcome", review_id=rid, r=would_have, r_before_costs=would_have, base_dir=base, mirror=store)
 
 
 class Tg:
@@ -65,6 +65,23 @@ class LessonsTest(unittest.TestCase):
         self.assertIn("I1: when VWAP loss short before 10:30", self.tg.sent[-1])
         self.assertEqual([x["id"] for x in lessons.for_setup(lessons.active("intraday", self.store, SAT), "VWAP loss")], ["I1"])
         self.assertEqual(lessons.for_setup(lessons.active("intraday", self.store, SAT), "VWAP reclaim"), [])
+
+    def test_results_are_measured_on_the_stop_the_trade_really_had(self):
+        # 25 Dec: on the setups' narrow stops WAAREEENER (23 Dec) read as -19.7R and CMPDI (17 Dec) as +47R.
+        day, common = "2026-12-23", dict(base_dir=self.base, mirror=self.store)
+        journal.append(day, "review", review_id="W", symbol="W", side="SELL", setup="First pullback", entry=100.0,
+                       stop=100.1, at=f"{day}T11:25:00", exit_rule="X5", **common)
+        journal.append(day, "stop_floor", review_id="W", symbol="W", signal_stop=100.1, stop=102.0, **common)
+        journal.append(day, "fill", review_id="W", symbol="W", qty=100, price=100.0, **common)
+        journal.append(day, "exit", review_id="W", symbol="W", net_rs=-50.0, reason="time", **common)
+        # A veto replayed before 25 Dec was judged on the narrow stop, before costs: its result is left out.
+        journal.append(day, "review", review_id="V", symbol="V", side="BUY", setup="First pullback", entry=50.0,
+                       stop=49.9, at=f"{day}T11:30:00", **common)
+        journal.append(day, "skipped", review_id="V", symbol="V", why="chasing", veto=True, **common)
+        journal.append(day, "skip_outcome", review_id="V", r=-9.0, **common)
+        got = {c["id"]: c for c in lessons.cases("intraday", self.store, self.base, [day])}
+        self.assertEqual(got["W"]["r"], -0.25)
+        self.assertIsNone(got["V"]["would_have_r"])
 
     def test_a_lesson_whose_vetoes_keep_stopping_winners_is_dropped(self):
         intraday_day(self.store, self.base, "2026-12-22", 5)
