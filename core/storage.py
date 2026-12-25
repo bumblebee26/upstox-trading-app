@@ -111,7 +111,7 @@ def rehearsal():
 
 
 def showing_rehearsal():
-    """True while the app and the lakehouse show the rehearsals (UPX_SHOW_REHEARSAL, until go-live)."""
+    """True while the app and the lakehouse show the rehearsals (UPX_SHOW_REHEARSAL)."""
     return bool(os.environ.get("UPX_SHOW_REHEARSAL"))
 
 

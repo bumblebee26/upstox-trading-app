@@ -42,9 +42,7 @@ Its own state stays on the PC (not committed).
 - Secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`: the `upx-gha-trader` IAM user's key (created by
   `infra/aws/main.tf`; make the key in the AWS console).
 - Secret `CLAUDE_CODE_OAUTH_TOKEN`: the subscription token (trading session, pools, stories).
-- Variable `DATABRICKS_HOST`, secret `DATABRICKS_TOKEN`: the lakehouse, the 20:05 forecasts, Upstox check.
-
-**Repository secret** `UPSTOX_ANALYTICS_TOKEN`: only for the manual `upstox-check.yml`.
+- Variable `DATABRICKS_HOST`, secret `DATABRICKS_TOKEN`: the lakehouse, the 20:05 forecasts.
 
 **Rulesets:** `main` takes changes only through pull requests with passing checks (Python tests, the isolation
 check, Terraform fmt, validate and plan, Checkov, CodeQL).
@@ -68,9 +66,8 @@ Merge to `main` → `terraform.yml` plans `infra/aws` and `infra/databricks`, th
 
 ## 5. Check it works
 
-1. Actions › Upstox check: every Upstox endpoint answers.
-2. Actions › CI: all tests and the isolation check pass.
-3. The next scheduled brief arrives on Telegram at 08:40; the app shows today's data after 08:50.
+1. Actions › CI: all tests and the isolation check pass.
+2. The next scheduled brief arrives on Telegram at 08:40; the app shows today's data after 08:50.
 
 ## Isolation from the old repos
 

@@ -206,11 +206,11 @@ const POOL = {intraday: "Intraday", swing: "Swing", long_term: "Long-term"};
 const istNow = () => new Date(Date.now() + 5.5 * 36e5);  // read with the getUTC... methods
 const istDay = () => istNow().toISOString().slice(0, 10);
 const nTrades = n => `${n} trade${n === 1 ? "" : "s"}`;
-const rehearsing = () => !!((S.data && S.data.rehearsal) || (S.live && S.live.rehearsal));  // until go-live (Mon 7 Dec)
+const rehearsing = () => !!((S.data && S.data.rehearsal) || (S.live && S.live.rehearsal));  // only while UPX_SHOW_REHEARSAL is on
 // India VIX levels (the same ranges as O1 in docs/STRATEGIES.md): [below, word, colour]
 const VIX_LEVELS = [[15, "Calm", "#16A34A"], [20, "Normal", "#84CC16"], [25, "Nervous", "#D97706"], [Infinity, "Fearful", "#DC2626"]];
 const vixLevel = v => v == null ? null : VIX_LEVELS.find(x => v < x[0]);
-function modeNow() {  // [text, colour]: Live in market hours, then Rehearsal (until go-live) or Paper money
+function modeNow() {  // [text, colour]: Live in market hours, then Rehearsal (if switched on) or Paper money
   const r = rehearsing() ? "Rehearsal, no orders placed" : "Paper money";
   return liveOn() ? [`Live, ${hmz(S.live.updated_at)} · ${rehearsing() ? "Rehearsal" : "Paper money"}`, "#2563EB"] : [r, rehearsing() ? "#D97706" : "#16A34A"];
 }
