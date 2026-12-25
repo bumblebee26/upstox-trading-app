@@ -44,6 +44,7 @@ class Engine:
         self._daily, self._market, self._answers = {}, {}, {}
         self._beat = None
         self._warm = {}
+        self._notes = None  # {symbol: [results due today, big deals]}, read once a day
         self._fund = {}    # symbol -> passes the fundamentals floor
         self.exit_choice = {}
         self.lessons = []  # the fortnightly lessons in force (trader/lessons.py), read at start_day
@@ -180,6 +181,17 @@ class Engine:
         self._journal("screen", top=[r["symbol"] for r in rows])
         return rows
 
+    def _notes_for(self, symbol):
+        """Results due today and the last session's big deals in the stock (review 2, 24 Dec): context for the AI."""
+        if self._notes is None:
+            try:
+                from trader import brief  # here, not at the top: the Lambdas run the engine without appdata/
+                self._notes = brief.today_notes(self.store, self.now().date())
+            except Exception as err:  # noqa: BLE001 - context, never a reason to stop the session
+                log.warning("results and deals notes failed: %s", err)
+                self._notes = {}
+        return self._notes.get(symbol, [])
+
     def _fundamentals_ok(self, symbol):
         """The fundamentals floor: drop a loss-making company (P/E at or below 0). Unknown counts as OK."""
         if symbol not in self._fund:
@@ -220,9 +232,9 @@ class Engine:
                      if k in iq and (iq[k].get("ohlc") or {}).get("open")}
             sector_move = {s: moves[n] for s, n in names.items() if n in moves}
         rows = screen.shortlist(quotes, base, core, fresh, now, top=60, preopen=preopen, sector_move=sector_move)
-        rows = [r for r in rows if self._fundamentals_ok(r["symbol"])][:LIST_SIZE]
+        rows = [dict(r, notes=self._notes_for(r["symbol"])) for r in rows if self._fundamentals_ok(r["symbol"])][:LIST_SIZE]
         self.state["list"] = {"at": f"{now:%H:%M}", "rows": rows}
-        self._journal("list", at=f"{now:%H:%M}", rows=[{k: r[k] for k in ("symbol", "score", "why")} for r in rows])
+        self._journal("list", at=f"{now:%H:%M}", rows=[{k: r[k] for k in ("symbol", "score", "why", "notes")} for r in rows])
         self._save()
         return rows
 
@@ -269,7 +281,7 @@ class Engine:
                 s = {"signal_id": sid, "symbol": sym, "side": sig.side, "entry_rule": e,
                      "setup": si.setup_name(e, sig.side), "entry": round(c.close[i], 2), "stop": sig.stop,
                      "exit_rule": rule, "bar_end": c.end[i][11:16], "at": now.isoformat(timespec="seconds"),
-                     "watch_reason": self.state["watchlist"][sym]["reason"],
+                     "watch_reason": self.state["watchlist"][sym]["reason"], "notes": self._notes_for(sym),
                      "lessons": lessons.for_setup(self.lessons, si.setup_name(e, sig.side))}
                 self.state["signals"][sid] = s
                 self.state["signalled"].append(mark)

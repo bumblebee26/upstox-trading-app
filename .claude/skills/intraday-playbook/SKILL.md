@@ -14,7 +14,8 @@ Code finds the setups and runs the exits; you choose the stocks and are the last
 1. **The list.** `build_list` waits for NSE's pre-open auction (order entry closes at random between 09:08 and
    09:10, matching ends 09:12) and ranks every NSE stock by the gap, pre-open volume and overnight news; later
    lists add relative volume, the move from the open, the side of VWAP and strength against the sector.
-   Loss-making companies are dropped. Rebuild after the 09:30 candle, at 10:30 and at 12:30.
+   Loss-making companies are dropped. A row's `notes` say if results are due today and who made a big deal in the
+   last session. Rebuild after the 09:30 candle, at 10:30 and at 12:30.
 2. **The watchlist.** `set_watchlist` with up to 20 of the list and one line each: why this stock today (the news
    or filing, a gap that held, results, a sector move), and anything in the fundamentals that matters. Read
    `company_news` and `get_facts` for the ones you are unsure of. Fewer, clearer names beat a full list.
@@ -23,7 +24,8 @@ Code finds the setups and runs the exits; you choose the stocks and are the last
    pullback in a trend. Each signal has its stop (at the setup's level) and its exit rule.
 4. **Take or veto.** Take a signal with `take_signal` unless a **named fact** breaks it: news against it, results
    or a board meeting due today, a level right overhead, the market or sector turning hard against it, a spread or
-   circuit problem. Say the fact in `veto_signal`. "Not sure" is not a fact:
+   circuit problem. The signal's `notes` carry "results due today". A big
+   deal in them is context only: never the sole reason to take or veto. Say the fact in `veto_signal`. "Not sure" is not a fact:
    the shadows found these setups, and the replay counts every veto against what the trade would have done.
    **Lessons.** A signal lists the lessons that apply to its setup (learnt every two weeks from this pool's own
    trades, each with its evidence). If the signal matches a lesson's condition, vetoing it is a named fact: write

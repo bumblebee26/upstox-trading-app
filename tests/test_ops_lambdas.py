@@ -1,7 +1,11 @@
 """lambdas.responder and lambdas.guardian: Telegram while no session runs, and the safety net for a dead session."""
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime
+from pathlib import Path
 
 from core import journal, storage
 from lambdas import guardian, responder
@@ -23,6 +27,20 @@ class Base(unittest.TestCase):
 
     def state(self):
         return storage.get_json(engine.STATE_KEY, store=self.store)
+
+
+class PackageTest(unittest.TestCase):
+    def test_the_lambdas_start_with_only_the_files_they_ship_with(self):
+        root = Path(__file__).resolve().parent.parent
+        files = [f for d in ("core", "trader", "lambdas") for f in (root / d).glob("*.py") if f != root / "trader/server.py"]
+        files += [root / "shadows" / f for f in ("__init__.py", "intraday.py", "sim.py")]  # as in infra/aws/lambdas.tf
+        with tempfile.TemporaryDirectory() as box:
+            for f in files:
+                (Path(box) / f.relative_to(root)).parent.mkdir(exist_ok=True)
+                shutil.copy(f, Path(box) / f.relative_to(root))
+            out = subprocess.run([sys.executable, "-c", "from lambdas import guardian, kicker, responder"], cwd=box,
+                                 capture_output=True, text=True, check=False)
+        self.assertEqual(out.returncode, 0, out.stderr)
 
 
 class ResponderTest(Base):

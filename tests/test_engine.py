@@ -419,6 +419,17 @@ class NewRulesTest(unittest.TestCase):
                          ("Previous day high break", "BUY", 498.5, "X4"))
         self.assertEqual(self.e.scan_setups(), [])  # the same bar is not signalled twice
 
+    def test_results_and_big_deals_reach_the_list_and_the_signals(self):
+        storage.put_json("nse/2026-12-11/calendar.json", [
+            {"symbol": "ABC", "purpose": "Financial Results", "day": DAY}], store=self.store)
+        self.assertEqual(self.scan()[0]["notes"], ["results due today"])
+        self.assertEqual(self.events("list")[0]["rows"][0]["notes"], ["results due today"])
+        self.assertEqual(self.events("review")[0]["notes"], ["results due today"])
+
+    def test_broken_notes_never_stop_the_session(self):
+        with mock.patch("trader.brief.today_notes", side_effect=RuntimeError("S3 said no")):
+            self.assertEqual(self.scan()[0]["notes"], [])
+
     def test_take_places_with_the_chosen_exit_and_veto_needs_a_fact(self):
         sigs = self.scan()
         e05 = next(s for s in sigs if s["entry_rule"] == "E05")

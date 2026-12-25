@@ -59,13 +59,15 @@ class BriefTest(unittest.TestCase):
             {"symbol": "TCS", "reason": "volume 3.0× its 20-day average"}, {"symbol": "INFY", "reason": "at its 52-week high"},
             {"symbol": "ABC", "reason": "up 4.0% on the day"}] + [{"symbol": f"S{i}", "reason": "x"} for i in range(4)]},
             store=self.store)
-        self.cal = [{"symbol": s, "purpose": "Financial Results", "date": "27-Nov-2026"} for s in ("TCS", "INFY", "A", "B", "C", "D")]
+        # NSE's calendar starts at tomorrow, so today's results come from the one saved the evening before
+        storage.put_json("nse/2026-11-26/calendar.json", [
+            {"symbol": s, "purpose": "Financial Results", "day": "2026-11-27"} for s in ("TCS", "INFY", "A", "B", "C", "D")] + [
+            {"symbol": "LATER", "purpose": "Financial Results", "day": "2026-11-28"},
+            {"symbol": "DIV", "purpose": "Dividend", "day": "2026-11-27"}], store=self.store)
         self.sent = []
 
     def go(self, now=datetime(2026, 11, 27, 8, 40), **kw):
         args = dict(now=now, store=self.store, ux=FakeUx(), tg=type("T", (), {"send": staticmethod(lambda text, **k: self.sent.append(text))}),
-                    fetch=lambda url: json.dumps(self.cal + [{"symbol": "LATER", "purpose": "Financial Results", "date": "28-Nov-2026"},
-                                                            {"symbol": "DIV", "purpose": "Dividend", "date": "27-Nov-2026"}]).encode(),
                     get=get, yahoo=lambda sym: ADRS[sym] if sym in ADRS else (_ for _ in ()).throw(OSError("Yahoo down")))
         args.update(kw)
         return brief.run(**args)
@@ -93,6 +95,12 @@ class BriefTest(unittest.TestCase):
         self.assertEqual(saved["text"], text)
         self.assertEqual([w["symbol"] for w in saved["watch"]][:3], ["TCS", "INFY", "ABC"])
         self.assertEqual(saved["vix"], {"value": 13.25, "level": "calm", "risk_pct": 0.5})
+
+    def test_the_intraday_notes(self):
+        notes = brief.today_notes(self.store, datetime(2026, 11, 27).date())
+        self.assertEqual(notes["TCS"], ["results due today"])
+        self.assertEqual(notes["ABC"], ["big deal 26 Nov: BIG FUND LLP bought ₹68 cr"])
+        self.assertFalse({"LATER", "DIV", "XYZ"} & set(notes))  # another day, not results, under ₹1 crore
 
     def test_a_failing_section_leaves_the_rest(self):
         class Broken(FakeUx):
@@ -132,7 +140,7 @@ class BriefTest(unittest.TestCase):
 
     def test_quiet_on_closed_days(self):
         self.assertIn("skipped", brief.run(now=datetime(2026, 11, 28, 8, 40), store=storage.Local(tempfile.mkdtemp()),
-                                           ux=FakeUx(), tg=None, fetch=None))
+                                           ux=FakeUx(), tg=None))
 
 
 if __name__ == "__main__":
