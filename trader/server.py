@@ -61,6 +61,7 @@ def build_list() -> list:
     """Today's opening list (up to 20). Before 09:13 it waits for the pre-open auction to finish, then ranks by the
     gap, pre-open volume and overnight news; from 09:15 also by relative volume, the move from the open, the side of
     VWAP and strength against the sector index. Loss-making companies (P/E at or below 0) are dropped.
+    "notes" on a row: results due today, and the last session's big deals (who bought or sold, ₹ crore).
     Call at the start, after the 09:30 candle, at 10:30 and at 12:30; then set_watchlist."""
     return _safe(_e().build_list)
 
@@ -75,8 +76,8 @@ def set_watchlist(picks: dict) -> dict:
 @mcp.tool()
 def scan_setups() -> list:
     """After each 5-minute close: the core setups (opening range breakout, VWAP reclaim or loss, previous day high
-    or low break, first pullback) on the watchlist's finished bar. Each signal has its stop and the exit rule code
-    will run. Take or veto every signal before the next close."""
+    or low break, first pullback) on the watchlist's finished bar. Each signal has its stop, the exit rule code
+    will run and the stock's notes (results due today, big deals). Take or veto every signal before the next close."""
     return _safe(_e().scan_setups)
 
 

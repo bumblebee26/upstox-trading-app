@@ -36,6 +36,17 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(cal, [{"symbol": "TCS", "purpose": "Financial Results", "day": "2026-11-28"}])
 
 
+class ResultsDueTest(unittest.TestCase):
+    def test_monday_reads_fridays_calendar_and_none_saved_is_empty(self):
+        store = storage.Local(tempfile.mkdtemp())
+        self.assertEqual(nse.results_due(date(2026, 12, 28), store), [])
+        storage.put_json("nse/2026-12-25/calendar.json", [
+            {"symbol": "ABC", "purpose": "Financial Results/Dividend", "day": "2026-12-28"},
+            {"symbol": "ABC", "purpose": "Financial Results", "day": "2026-12-28"},  # NSE lists some twice
+            {"symbol": "XYZ", "purpose": None, "day": "2026-12-28"}], store=store)
+        self.assertEqual(nse.results_due(date(2026, 12, 28), store), ["ABC"])
+
+
 class FilingsTest(unittest.TestCase):
     def test_a_stocks_last_two_days_newest_first(self):
         rows = [{"symbol": "ABC", "desc": "Outcome of Board Meeting", "an_dt": "26-Nov-2026 18:00:00",

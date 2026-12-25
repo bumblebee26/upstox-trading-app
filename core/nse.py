@@ -86,6 +86,17 @@ def parse_calendar(rows):
     return out
 
 
+def results_due(day, store):
+    """The symbols whose board meets on results that day, from the last calendar saved before it. NSE's calendar
+    starts at tomorrow, so one fetched on the day itself never has them (the brief showed none until 25 Dec)."""
+    for back in range(1, 8):
+        rows = storage.get_json(f"nse/{(day - timedelta(days=back)).isoformat()}/calendar.json", store=store)
+        if rows is not None:
+            return list(dict.fromkeys(r["symbol"] for r in rows if r["day"] == day.isoformat()  # NSE lists some twice
+                                      and "result" in (r.get("purpose") or "").lower()))
+    return []
+
+
 def quick_fetch(url):
     """One try, 8 seconds: the intraday session waits on this, so a slow NSE must not stall a decision."""
     return http.request("GET", url, headers=HEADERS, retries=1, timeout=8)

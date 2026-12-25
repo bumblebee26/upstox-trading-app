@@ -4,14 +4,14 @@
              trade for that VIX (trader/risk.py), yesterday's FII and DII cash flows (Upstox)
   Overnight  S&P 500, Nasdaq 100 and Nikkei 225 (Upstox daily closes, each with its day), USD/INR (Coinbase) and
              gold 999 (IBJA), and the five Indian ADRs' last US move (Yahoo; % only, since an ADR is 2 or 3 shares)
-  Today      results due today (NSE calendar) and yesterday's biggest bulk and block deals (the 19:30 NSE job)
+  Today      results due today (NSE's calendar, saved the evening before) and yesterday's biggest bulk and block deals (the 19:30 NSE job)
   Stocks to watch   gold.watchlist's top Nifty 500 names (saved by the 20:05 export, brief/watchlist.json), each
              with its reason and what today adds (results, an ADR move, a big deal)
   Read       one plain line from the facts above
 
 Each section is tried on its own: one failing source leaves the rest of the brief. The brief is also saved as
-brief/<day>.json. The trading agents don't read it before the review on Thursday 24 Dec
-(council, 2 Dec; moved from 18 Dec by the owner on 17 Dec).
+brief/<day>.json. From 28 Dec the intraday AI gets today_notes: the results and big
+deals of the stocks on its list, not the rest (review 2).
 
   python -m trader.brief
 """
@@ -94,6 +94,18 @@ def _deal_text(sym, client, side, value, n):
     return f"{sym}: {client} {'bought' if side == 'BUY' else 'sold'} {_cr(value, sign=False)}" + (f" ({n} deals)" if n > 1 else "")
 
 
+def today_notes(store, today, per_stock=2):
+    """{symbol: [notes]} for the intraday AI: results due today and the last session's biggest deals of ₹1 crore+."""
+    out = {s: ["results due today"] for s in nse.results_due(today, store)}
+    deals, day = _deals(store, today)
+    count = {}
+    for sym, client, side, value, _n in deals:  # biggest first
+        count[sym] = count.get(sym, 0) + 1
+        if count[sym] <= per_stock:
+            out.setdefault(sym, []).append(f"big deal {_dm(day)}: {client} {'bought' if side == 'BUY' else 'sold'} {_cr(value, sign=False)}")
+    return out
+
+
 def _overnight(ux, today):
     out = []
     for name, key in OVERNIGHT.items():
@@ -143,7 +155,7 @@ def last_session(today, holidays):
     return day
 
 
-def run(now=None, store=None, ux=upstox, tg=telegram, fetch=nse.fetch, get=http.request,
+def run(now=None, store=None, ux=upstox, tg=telegram, get=http.request,
         yahoo=lambda sym: markets.yahoo_closes(sym, rng="5d")):
     now = now or datetime.now(nse.IST).replace(tzinfo=None)
     today = now.date()
@@ -196,12 +208,7 @@ def run(now=None, store=None, ux=upstox, tg=telegram, fetch=nse.fetch, get=http.
     if over:
         lines += ["", "Overnight"] + over
 
-    try:
-        results = [r["symbol"] for r in nse.parse_calendar(json.loads(fetch(nse.CALENDAR_URL)))
-                   if r["day"] == today.isoformat() and "result" in (r.get("purpose") or "").lower()]
-    except (http.NotFound, RuntimeError, ValueError) as err:
-        log.warning("results calendar unavailable: %s", err)
-        results = []
+    results = nse.results_due(today, store)
     deals, deals_day = _deals(store, today)
     saved.update(results=results, deals=[dict(zip(("symbol", "client", "side", "value_rs", "deals"), d)) for d in deals])
     todays = []
