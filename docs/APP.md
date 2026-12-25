@@ -109,6 +109,7 @@ A card whose data does not exist yet stays hidden (no empty boxes), except Time 
 | Card | From |
 |---|---|
 | Market this morning | The latest brief message in the Telegram feed |
+| Holiday card (Desk) | Shown only on an NSE holiday, with the next opening day; × hides it for the day. The list comes from Upstox with each export (`holidays` in `desk.json`); the phone checks its own date, so the card needs no job that day |
 | Today's read (Markets, and Desk's Market at a glance) | One line worked out from the day's NSE prices (breadth, best and worst sector) |
 | Today's list (from 14 Dec) | The live file in market hours: the AI's watchlist with its reason and code's reasons; open positions show their setup and exit rule; a vetoed signal shows its fact |
 | P&L: real vs shadows | On each pool page (‹ Real / Shadows / Both ›): Intraday shows Real and the top 9 shadows by net to date; Swing and Long show Real, NIFTYBEES (dashed) and the top 8 by % gain (from 17 Dec; before, the best 5 and worst 2) |

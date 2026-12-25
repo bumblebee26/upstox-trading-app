@@ -89,9 +89,25 @@ class BuildTest(unittest.TestCase):
         self.home_args = (book, previous)
         return {"days": ["2026-11-27"], "series": {"USD/INR": [90.0]}, "failed": ["Accenture"]}
 
+    def holidays(self):
+        return [{"date": "2026-12-25", "description": "Christmas", "holiday_type": "TRADING_HOLIDAY", "closed_exchanges": ["NSE", "BSE"]},
+                {"date": "2026-11-08", "description": "Muhurat", "holiday_type": "SPECIAL_TIMING", "closed_exchanges": []},
+                {"date": "2026-12-26", "description": "MCX only", "holiday_type": "TRADING_HOLIDAY", "closed_exchanges": ["MCX"]}]
+
+    def test_the_holiday_list_and_its_last_good_copy(self):
+        self.run_once(date(2026, 11, 28))
+        want = [{"day": "2026-12-25", "name": "Christmas"}]
+        self.assertEqual(storage.get_json("app/data/desk.json", store=self.app)["holidays"], want)
+
+        def down():
+            raise OSError("Upstox is down")
+        self.holidays = down
+        self.assertIn("holidays", self.run_once(date(2026, 11, 28))["failed"])
+        self.assertEqual(storage.get_json("app/data/desk.json", store=self.app)["holidays"], want)
+
     def run_once(self, day):
         return export.build(day, self.app, query=self.query, fetch=self.fetch, trader=self.app,
-                            candles=lambda s, d: [], world=lambda day: self.world, home=self.home,
+                            candles=lambda s, d: [], world=lambda day: self.world, home=self.home, holidays=self.holidays,
                             market_values=lambda: ({"petrol": {"value": 111.21, "as_of": day.isoformat(), "source": "Upstox"}}, ["cng"]))
 
     def test_writes_the_data_file_the_stock_list_and_the_market_book(self):

@@ -428,15 +428,29 @@ function sinceTotals(intraday, values, from) {  // {shadow: {net ₹, trades}} c
 }
 
 // ---- Stocks › Desk -------------------------------------------------------------------------------------------
+// The holiday card (from the old app, 25 Dec): only on an NSE holiday; × hides it for the day.
+function holidayText(today, list) {
+  const h = list.find(x => x.day === today);
+  if (!h) return null;
+  const closed = new Set(list.map(x => x.day)), next = new Date(today + "T00:00:00Z"), iso = () => next.toISOString().slice(0, 10);
+  do next.setUTCDate(next.getUTCDate() + 1); while (next.getUTCDay() % 6 === 0 || closed.has(iso()));
+  const plain = /good friday|muharram|election|bank/i.test(h.name);  // the rest are festivals and national days
+  return {title: plain ? `Market holiday: ${h.name}` : `Happy ${h.name}!`, name: h.name, opens: iso()};
+}
+function holidayCard() {
+  const t = P.holidayHidden === istDay() ? null : holidayText(istDay(), (S.data && S.data.holidays) || []);
+  return t ? card(esc(t.title), note(`Markets are closed on ${dm(istDay())} on account of ${esc(t.name)} and will open at 9:15 AM on ${dm(t.opens)}.`), `<button class="icon" data-hide-holiday="1" aria-label="Hide for today">×</button>`) : "";
+}
+
 function desk() {
   const pools = Object.keys(POOL).map(p => [p, poolNow(p)]).filter(x => x[1]);  // (shadows the pools() helper here)
-  if (!pools.length) return card("", note("No trading data yet. It appears after the first trading day."));
+  if (!pools.length) return holidayCard() + card("", note("No trading data yet. It appears after the first trading day."));
   const bal = pools.reduce((t, [, p]) => t + p.balance, 0), prev = pools.reduce((t, [, p]) => t + p.prev, 0);
   const start = pools.reduce((t, [, p]) => t + p.start, 0), day = lastTradeDay();
   const ev = events(null, day), placed = ev.filter(e => e.event === "placed").length, closed = ev.filter(e => e.event === "exit").length;
   const open = pools.reduce((t, [, p]) => t + p.open, 0), skipped = ev.filter(e => e.event === "skipped" || e.event === "not_approved").length;
   const lost = charts().filter(c => c.skipped && c.would_have === "stop").length;
-  let h = hero(`Today's desk · ${dm(pools[0][1].day)}`, rs(bal), bal - prev, prev ? (bal / prev - 1) * 100 : 0,
+  let h = holidayCard() + hero(`Today's desk · ${dm(pools[0][1].day)}`, rs(bal), bal - prev, prev ? (bal / prev - 1) * 100 : 0,
                `${placed} placed, ${closed} closed, ${open} open${skipped ? `; ${skipped} skipped, ${lost} of them would have lost` : ""}`);
   // Portfolio vs NIFTYBEES (% since the start)
   const byDay = {}; ds("pool_days").forEach(r => { (byDay[r.day] = byDay[r.day] || {b: 0, s: 0}); byDay[r.day].b += worth(r); byDay[r.day].s += r.starting_capital; });
@@ -1079,6 +1093,7 @@ document.addEventListener("click", e => {
   if (d.pill) { S.pill = S.pill === d.pill ? null : d.pill; return render(); }
   if (S.pill) { S.pill = null; if (!t) return render(); document.getElementById("hdr").innerHTML = header(); }  // a tap elsewhere closes it
   if (!t) { if (S.q) { S.q = ""; render(); } return; }
+  if (d.hideHoliday) { P.holidayHidden = istDay(); save(); return render(); }
   if (t.matches("svg[data-chart]")) return readChart(d.chart, e);
   if (d.clearrecent) { P.recent = []; save(); return render(); }
   if (d.viewed) { P.recent = [d.viewed].concat((P.recent || []).filter(s => s !== d.viewed)).slice(0, 10); save(); return; }

@@ -83,7 +83,7 @@ def stock_file(day, app, fetch):
 
 
 def build(day, app, query=sql.query, fetch=http.request, market_values=markets.fetch_all, trader=None,
-          candles=state.upstox_candles, world=markets.world, home=markets.close_to_home):
+          candles=state.upstox_candles, world=markets.world, home=markets.close_to_home, holidays=upstox.holidays):
     previous = storage.get_json(DESK, store=app)
     gstore = trader or storage.backend()  # the guard lives in the state bucket
     datasets, failed = run_queries(previous, query=query, store=gstore, day=day.isoformat())
@@ -129,13 +129,20 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
         print(f"today's feed failed: {err}")
         failed.append("feed today")
         feed = []
+    try:  # NSE's trading holidays, for the Desk's holiday card: the phone checks today against the list
+        closed = [{"day": h["date"], "name": h.get("description") or "NSE holiday"} for h in holidays()
+                  if h.get("holiday_type") == "TRADING_HOLIDAY" and "NSE" in (h.get("closed_exchanges") or [])]
+    except Exception as err:  # noqa: BLE001 - keep the last good list
+        print(f"holidays failed: {err}")
+        failed.append("holidays")
+        closed = (previous or {}).get("holidays") or []
     near = home(book, previous=(previous or {}).get("home"))  # Close to home chart; failed series keep their last copy
     failed += [f"markets: {m}" for m in missing] + [f"index: {i}" for i in index_failed]
     failed += [f"close to home: {n}" for n in near["failed"]]
     payload = {"updated_at": datetime.now(IST).isoformat(timespec="seconds"), "datasets": datasets,
                "markets": markets.rows(book), "pools": pools, "charts": charts,
                "world": {"days": globe.get("days", []), "series": globe.get("series", {})},
-               "home": {"days": near["days"], "series": near["series"]}, "feed_today": feed, "failed": failed,
+               "home": {"days": near["days"], "series": near["series"]}, "feed_today": feed, "holidays": closed, "failed": failed,
                "rehearsal": storage.showing_rehearsal(), "rules": rules.all_rules()}
     storage.put_json(DESK, payload, store=app)
     return {"datasets": len(datasets), "markets": len(payload["markets"]), "failed": failed}

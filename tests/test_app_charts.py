@@ -1,5 +1,5 @@
 """app/index.html: which shadows the real-vs-shadows chart shows, and which line the chart pointer reads (22 Dec),
-run in Node. Skipped where Node isn't installed."""
+and the holiday card's words (25 Dec), run in Node. Skipped where Node isn't installed."""
 import json
 import os
 import re
@@ -34,6 +34,24 @@ class PickTest(unittest.TestCase):
         self.assertEqual(run("togglePick", ["S01"], "S05", 9), {"list": ["S01", "S05"], "full": False})
         nine = self.ranked[:9]
         self.assertEqual(run("togglePick", nine, "S12", 9), {"list": nine, "full": True})
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class HolidayTest(unittest.TestCase):
+    days = [{"day": "2026-03-31", "name": "Mahavir Jayanti"}, {"day": "2026-04-01", "name": "Bank holiday"},
+            {"day": "2026-04-03", "name": "Good Friday"}, {"day": "2026-12-25", "name": "Christmas"}]
+
+    def test_a_festival_before_a_weekend(self):
+        self.assertEqual(run("holidayText", "2026-12-25", self.days), {
+            "title": "Happy Christmas!", "name": "Christmas", "opens": "2026-12-28"})
+
+    def test_a_plain_title_and_back_to_back_holidays(self):
+        self.assertEqual(run("holidayText", "2026-04-03", self.days)["title"], "Market holiday: Good Friday")
+        self.assertEqual(run("holidayText", "2026-03-31", self.days)["opens"], "2026-04-02")
+
+    def test_any_other_day_has_no_card(self):
+        self.assertIsNone(run("holidayText", "2026-12-24", self.days))
+        self.assertIsNone(run("holidayText", "2026-12-25", []))
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node")
