@@ -55,7 +55,7 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
   opened.
 - **GitHub:** public repo (free minutes, rulesets); scheduled workflows can run hours late, so time-critical runs
   start from the AWS kicker.
-- **Claude:** the owner's subscription and its 5-hour limit, shared by the trader, councils and stories; heavy
+- **Claude:** the owner's subscription and its 5-hour limit, shared by the trader, the pools and the stories; heavy
   Claude work stays out of 09:00–15:30.
 
 ## 5. How work is done

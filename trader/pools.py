@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 from core import costs, journal, storage, upstox
 from trader import facts, ledger, lessons, messages, rank, risk, telegram, universe
-from trader.council import run_claude
+from trader.claude import run_claude
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from core import journal, storage
 from lambdas import guardian, responder
-from tests.test_engine import DAY, FakeTg, FakeUx, council_fn, fake_filings
+from tests.test_engine import DAY, FakeTg, FakeUx, fake_filings, take
 from trader import engine
 
 
@@ -14,12 +14,10 @@ class Base(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.store, self.ux, self.tg = storage.Local(self.dir), FakeUx(), FakeTg()
         e = engine.Engine(store=self.store, data_dir=self.dir, now=lambda: datetime(2026, 12, 14, 10, 0), ux=self.ux,
-                          tg=self.tg, council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None,
+                          tg=self.tg, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None,
                           members={"ABC": {"industry": "Information Technology", "isin": "INEABC"}})
         e.start_day()  # writes the state and a 10:00 heartbeat
-        r = e.review_trade(symbol="ABC", side="BUY", setup="ORB long", entry=500.0, stop=495.0, target=510.0,
-                           pros="-", cons="-", agent_yes_pct=60, invalid_if="-")
-        e.place_trade(r["review_id"], why="-")
+        take(e)
         self.local = tempfile.mkdtemp()  # the Lambda's own empty /tmp: the journal comes from the bucket
         self.store.put(f"claims/{DAY}-morning", b"")
 
@@ -82,7 +80,7 @@ class GuardianTest(Base):
         exits = [e for e in journal.read(DAY, base_dir=self.local) if e["event"] == "exit"]
         self.assertEqual(exits[0]["reason"], "guardian_square_off")
         mirrored = self.store.get(f"journal/{DAY}.jsonl").decode()
-        self.assertIn('"review"', mirrored)  # the earlier events survived the guardian's write
+        self.assertIn('"fill"', mirrored)  # the earlier events survived the guardian's write
 
     def test_leaves_a_live_session_alone_and_skips_closed_days(self):
         storage.put_json(engine.HEARTBEAT_KEY, {"at": "2026-12-14T15:15:00"}, store=self.store)

@@ -66,10 +66,10 @@ Market holidays: every trading job asks Upstox's holiday list and stops at once 
 
 ## 4. Claude's usage
 
-The trading session, the quick council (replays), the pools' plan, and the stories all use the owner's Claude
+The trading session, the pools' plan, the lessons and the stories all use the owner's Claude
 subscription (no API key; the workflows remove any). They share its 5-hour limit, so:
 
-- No councils, repo maps or other heavy Claude work between 09:00 and 15:30.
+- No repo maps or other heavy Claude work between 09:00 and 15:30.
 - The stories use Sonnet and run at 08:45 (before the session) and 17:10 (after the pools).
 - If a session fails on the limit, the Telegram alert says when it resets; the guardian closes any
   position a dead session left open.

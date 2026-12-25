@@ -2,10 +2,9 @@
 
 Flow from 14 Dec (owner, 12 Dec): build_list (after the pre-open auction, then 09:30, 10:30 and 12:30) -> the AI
 picks a watchlist with a reason each -> scan_setups on every 5-minute close (the shadows' core entries E02, E04,
-E05, E09) -> the AI takes a signal (risk gate, no council) or vetoes it naming a fact. Exits: the rule the shadows
+E05, E09) -> the AI takes a signal (through the risk gate) or vetoes it naming a fact. Exits: the rule the shadows
 chose for the setup (trader/exits.py), run by code every minute; the AI may tighten or exit early, never widen.
 Everything squares off at 15:15. Every decision is journaled with its facts packet, so it can be replayed.
-review_trade and place_trade remain for scripts/replay.py.
 """
 import logging
 import time
@@ -13,30 +12,19 @@ from datetime import date, datetime, timedelta, timezone
 
 from core import costs, journal, nse, storage, upstox
 from shadows import intraday as si
-from trader import council, exits, facts, ledger, lessons, messages, rank, risk, screen, telegram, universe
+from trader import exits, facts, ledger, lessons, messages, rank, risk, screen, telegram, universe
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
 POOL = "intraday"
 STATE_KEY = "state/intraday.json"
-TRACK_KEY = "state/track.json"
 HEARTBEAT_KEY = "state/heartbeat-intraday.json"  # the session's "still alive" mark, read by the AWS guardian
 HEARTBEAT_EVERY_MIN = 4
 ENTRY_TOLERANCE_PCT = 0.3
-REVIEW_EXPIRY_MIN = 10  # a review older than this must be done again before placing
 STALE_MIN = 15          # no new entry when the stock's last 1-minute candle is older than this
 BREAKER_PCT = 12.0      # no new entry once the pool is this far below its best balance (until /resume)
-# The win rate a trade needs to pay off after costs: a target hit pays rr - cost_r, a stop costs 1 + cost_r, so
-# break-even is (1 + cost_r) / (1 + rr). For the bar, rr counts at most BAR_RR_CAP (a far target is no easier to
-# reach, so it may not lower the bar), and the AI takes a trade only from TAKE_MARGIN_PTS above it.
-BAR_RR_CAP, TAKE_MARGIN_PTS = 2.5, 5
 LOW_COST_SHARE_PCT = 20  # the playbook's aim for costs as a share of the risk (the gate's hard limit stays 30%)
 SQUARE_OFF = (15, 15)  # 5 minutes before Upstox's intraday auto square-off (15:20 from 7 Dec 2026)
-# The playbook's setups (.claude/skills/intraday-playbook/SKILL.md). review_trade takes only these names, so the
-# results "by setup" and the council's base rate group trades instead of giving each its own line.
-SETUPS = ("Opening range breakout", "VWAP reclaim", "VWAP loss", "Previous day high break", "Previous day low break",
-          "Gap and go", "Gap fade", "First pullback", "Inside bar breakout", "NR7 breakout", "Level reaction",
-          "Mean reversion")
 APPROVAL_WAIT_SEC = 180
 LIST_SIZE = 20
 VOTE_HOURS = 24  # a 👍/👎 counts for this long after the trade's message, then voting closes
@@ -46,12 +34,12 @@ CORE_ENTRIES = ("E02", "E04", "E05", "E09")
 
 
 class Engine:
-    def __init__(self, store=None, data_dir=None, now=None, ux=upstox, tg=telegram, council_fn=council.review,
-                 charges=costs.order, sleep=time.sleep, members=None, filings=nse.filings):
+    def __init__(self, store=None, data_dir=None, now=None, ux=upstox, tg=telegram, charges=costs.order,
+                 sleep=time.sleep, members=None, filings=nse.filings):
         self.store = store or storage.backend()
         self.data_dir = data_dir
         self.now = now or (lambda: datetime.now(IST).replace(tzinfo=None))
-        self.ux, self.tg, self.council_fn, self.charges, self.sleep = ux, tg, council_fn, charges, sleep
+        self.ux, self.tg, self.charges, self.sleep = ux, tg, charges, sleep
         self.members, self.filings = members, filings
         self._daily, self._market, self._answers = {}, {}, {}
         self._beat = None
@@ -59,7 +47,6 @@ class Engine:
         self._fund = {}    # symbol -> passes the fundamentals floor
         self.exit_choice = {}
         self.lessons = []  # the fortnightly lessons in force (trader/lessons.py), read at start_day
-        self._looked = {}  # symbol -> when the AI first looked today, when its last facts were ready, how long they took
 
     # ---- state ---------------------------------------------------------------------------------------------
     def _day(self):
@@ -76,14 +63,13 @@ class Engine:
         return journal.append(self._day(), event, base_dir=self.data_dir, mirror=self.store, pool=POOL, **fields)
 
     def load(self):
-        """The pool's saved state, today's journal and the track record; no market calls (the AWS responder
+        """The pool's saved state and today's journal; no market calls (the AWS responder
         and guardian use this too). The journal must be restored before anything is appended to it."""
         self.state = storage.get_json(STATE_KEY, store=self.store) or ledger.new_pool(POOL)
         for k, v in (("auto", True), ("reviews", {}), ("msg_index", {}), ("tg_offset", 0), ("list", {}),
                      ("watchlist", {}), ("signals", {}), ("signalled", []), ("traded", []), ("reasons", {})):
             self.state.setdefault(k, v)
         journal.restore(self._day(), base_dir=self.data_dir, mirror=self.store)
-        self.track = storage.get_json(TRACK_KEY, [], store=self.store)
 
     def start_day(self):
         """Load the pool (or start it), restore today's journal, set today's risk from India VIX.
@@ -159,7 +145,6 @@ class Engine:
         return self._market[slot]
 
     def get_facts(self, symbol, quote=None):
-        t0 = self.now()
         key = self._key(symbol)
         quote = quote or self.ux.quotes([key])[key]
         daily = self._daily_candles(symbol)
@@ -176,9 +161,6 @@ class Engine:
         packet["costs"] = {"max_cost_share_pct": LOW_COST_SHARE_PCT, "min_stop_pct": risk.min_stop_pct(
             self.state, entry=price, side="BUY", max_share_pct=LOW_COST_SHARE_PCT, charges_for=est, now=self.now(),
             half_spread=_half_spread(quote)) if price else None}
-        t1 = self.now()
-        seen = self._looked.setdefault(symbol, {"start": t0})
-        seen.update(end=t1, facts_s=round((t1 - t0).total_seconds(), 1))
         return packet
 
     def screen(self, top=20):
@@ -294,7 +276,7 @@ class Engine:
                 # A "review" event, so a vetoed signal is replayed at 16:10 and shows in the review log like any
                 # skipped trade; a taken one fills under the same review_id.
                 self._journal("review", review_id=sid, key=key, target=round(s["entry"] + 2 * (s["entry"] - s["stop"]), 2),
-                              council=None, source="signal", **{k: v for k, v in s.items() if k != "signal_id"})
+                              source="signal", **{k: v for k, v in s.items() if k != "signal_id"})
                 out.append(s)
         self._save()
         return out
@@ -327,11 +309,11 @@ class Engine:
         rid = signal_id
         self.state["reviews"][rid] = dict(symbol=sym, side=side, setup=s["setup"], entry=entry, stop=stop,
                                           target=gate_target, key=key, sector=self._sector(sym), qty=g.qty,
-                                          risk_rs=g.risk_rs, rr=g.rr, at=self.now().isoformat(timespec="seconds"),
+                                          risk_rs=g.risk_rs, rr=g.rr,
                                           facts=packet, pros=f"{s['entry_rule']} signal; watchlist: {s['watch_reason']}",
-                                          cons="", agent_yes_pct=None,
+                                          cons="",
                                           invalid_if=f"exit rule {s['exit_rule']}: {exits.NAMES[s['exit_rule']]}",
-                                          council=None, exit_rule=s["exit_rule"],
+                                          exit_rule=s["exit_rule"],
                                           timeline={"reviewed_at": self.now().isoformat(timespec="seconds")})
         out = self.place_trade(rid, why)
         if out.get("status") == "placed":
@@ -387,62 +369,23 @@ class Engine:
                          round_trip_charges=lambda q: self._round_trip(key, q, side, entry, target),
                          tradable=tradable, breaker_on=breaker, data_stale=stale, half_spread=_half_spread(quote))
 
-    def review_trade(self, symbol, side, setup, entry, stop, target, pros, cons, agent_yes_pct, invalid_if):
-        key, side = self._key(symbol), side.upper()
-        started = self.now()
-        seen = dict(self._looked.get(symbol) or {})  # the AI's own look, before the facts are fetched again here
-        sector = self._sector(symbol)
-        quote = self.ux.quotes([key])[key]
-        packet = self.get_facts(symbol, quote=quote)
-        now = self.now()
-        last = packet["time"]
-        stale = last is None or (now.hour * 60 + now.minute) - (int(last[:2]) * 60 + int(last[3:])) > STALE_MIN
-        g = self._gate(symbol, side, entry, stop, target, quote, stale)
-        if not g.allowed:
-            self._journal("blocked_by_risk_gate", symbol=symbol, side=side, setup=setup, reason=g.reason)
-            return {"allowed": False, "reason": g.reason}
-        case = {"symbol": symbol, "side": side, "setup": setup, "entry": entry, "stop": stop, "target": target,
-                "gate": {"qty": g.qty, "risk_rs": g.risk_rs, "rr": g.rr}, "facts": packet}
-        break_even = round(100 * (1 + g.cost_r) / (1 + min(g.rr, BAR_RR_CAP)), 1)
-        bar = {"cost_r": g.cost_r, "break_even_pct": break_even, "take_from_pct": round(break_even + TAKE_MARGIN_PTS, 1)}
-        c0 = self.now()
-        verdict = self.council_fn(case, self.track)  # members see facts and numbers only, not the AI's reasons
-        council_s = verdict.get("seconds") if isinstance(verdict, dict) else None
-        timeline = {"first_look": (seen.get("start") or started).isoformat(timespec="seconds"),
-                    "facts_s": seen.get("facts_s"),
-                    "ai_decide_s": _secs(seen["end"], started) if seen.get("end") else None,
-                    "council_s": council_s if council_s is not None else _secs(c0, self.now()),
-                    "reviewed_at": self.now().isoformat(timespec="seconds")}
-        rid = f"{symbol}-{self.now():%H%M%S}"
-        self.state["reviews"][rid] = dict(case, key=key, sector=sector, qty=g.qty, risk_rs=g.risk_rs, rr=g.rr,
-                                          at=now.isoformat(timespec="seconds"),
-                                          pros=pros, cons=cons, agent_yes_pct=agent_yes_pct, invalid_if=invalid_if,
-                                          council=verdict, timeline=timeline, **bar)
-        self._journal("review", review_id=rid, **{k: v for k, v in self.state["reviews"][rid].items()})
-        self._save()
-        return {"allowed": True, "review_id": rid, "qty": g.qty, "risk_rs": g.risk_rs, "rr": g.rr, "council": verdict,
-                **bar}
-
-    def _await_owner(self, rid, wait_sec):
+    def _await_owner(self, rid):
         """Human mode: YES/NO buttons; no answer in time means no trade."""
-        deadline = time.monotonic() + wait_sec
+        deadline = time.monotonic() + APPROVAL_WAIT_SEC
         while time.monotonic() < deadline:
             self.handle_updates(wait=min(5, max(0, int(deadline - time.monotonic()))))
             if rid in self._answers:
                 return self._answers.pop(rid)
         return None
 
-    def place_trade(self, review_id, why, approval_wait_sec=APPROVAL_WAIT_SEC):
+    def place_trade(self, review_id, why):
         r = self.state["reviews"].pop(review_id, None)  # a review can be placed once
         if not r:
             return {"status": "unknown review"}
         self._save()
-        if (self.now() - datetime.fromisoformat(r["at"])).total_seconds() > REVIEW_EXPIRY_MIN * 60:
-            self._journal("expired", review_id=review_id)
-            return {"status": "expired", "reason": f"reviewed more than {REVIEW_EXPIRY_MIN} minutes ago; review again"}
         args = dict(side=r["side"], symbol=r["symbol"], setup=r["setup"], qty=r["qty"], entry=r["entry"],
                     target=r["target"], stop=r["stop"], risk_rs=r["risk_rs"], rr=r["rr"], pros=r["pros"],
-                    cons=r["cons"], council=r["council"], link=self._link(r["symbol"]))
+                    cons=r["cons"], link=self._link(r["symbol"]))
         timeline = dict(r.get("timeline") or {})
         placed_at = self.now()
         if timeline.get("reviewed_at"):
@@ -452,7 +395,7 @@ class Engine:
         if not self.state["auto"]:
             mid = self.tg.send(messages.proposal(decision="waiting for your YES (3 min)", **args),
                                buttons=[[("✅ YES", f"yes:{review_id}"), ("❌ NO", f"no:{review_id}")]])
-            answer = self._await_owner(review_id, approval_wait_sec)
+            answer = self._await_owner(review_id)
             timeline.update(approval=answer or "expired", approval_s=_secs(placed_at, self.now()))
             if answer != "yes":
                 self.tg.edit(mid, messages.proposal(decision="not placed (no YES)", **args))
@@ -496,7 +439,7 @@ class Engine:
             msg.update(target=plan["target"], risk_rs=round(plan["first_risk"] * r["qty"], 2),
                        rr=exits.TARGET_R.get(r["exit_rule"]), exit_note=exits.NAMES[r["exit_rule"]])
         # The review is used up; keep its reasons for the "Full reasons" button (before 13 Dec it found nothing).
-        self.state["reasons"][review_id] = {k: r.get(k) for k in ("symbol", "setup", "pros", "cons", "invalid_if", "council")}
+        self.state["reasons"][review_id] = {k: r.get(k) for k in ("symbol", "setup", "pros", "cons", "invalid_if")}
         mid = self.tg.send(messages.proposal(decision=decision, **msg),
                            buttons=[[("👍", f"rate:{review_id}:up"), ("👎", f"rate:{review_id}:down")],
                                     [("EXIT", f"exit:{r['symbol']}"), ("ℹ️ Full reasons", f"info:{review_id}")]])
@@ -512,8 +455,8 @@ class Engine:
                       at=self.now().isoformat(timespec="seconds"),
                       decided_at=decided_at.replace(tzinfo=IST).isoformat(timespec="seconds"), decided_price=live,
                       fill_basis=basis, half_spread=half,
-                      charges_rs=charges, why=why, facts=r["facts"], council=r["council"], pros=r["pros"],
-                      cons=r["cons"], agent_yes_pct=r["agent_yes_pct"], timeline=timeline)
+                      charges_rs=charges, why=why, facts=r["facts"], pros=r["pros"],
+                      cons=r["cons"], timeline=timeline)
         self._save()
         return {"status": "placed", "fill": fill, "qty": r["qty"], "charges_rs": charges}
 
@@ -530,22 +473,6 @@ class Engine:
                 if c["ts"][11:16] == f"{bar:%H:%M}":
                     return c["open"], "next 1-minute bar's open"
         return self.ux.quotes([key])[key]["last_price"], "live quote (the next bar wasn't out yet)"
-
-    def note_pass(self, symbol, reason):
-        """The AI studied a stock and chose not to propose it: one journal line with its reason and time spent."""
-        symbol, reason = symbol.upper(), (reason or "").strip()
-        if not reason:
-            return {"status": "refused", "reason": "say why you passed"}
-        seen = self._looked.get(symbol) or {}
-        self._journal("pass", symbol=symbol, reason=reason[:300], at=self.now().isoformat(timespec="seconds"),
-                      ai_spent_s=_secs(seen["start"], self.now()) if seen.get("start") else None)
-        return {"status": "noted"}
-
-    def skip_trade(self, review_id, why):
-        r = self.state["reviews"].pop(review_id, None)
-        self._journal("skipped", review_id=review_id, symbol=(r or {}).get("symbol"), why=why)
-        self._save()
-        return {"status": "skipped"}
 
     def adjust_stop(self, symbol, new_stop, why):
         self.monitor_once()  # finished minutes are judged against the stop that was in force then
@@ -574,15 +501,10 @@ class Engine:
         charges = self.charges(key, p["qty"], POOL, side, fill)  # an exit is never blocked by missing charges
         net = ledger.close_position(self.state, symbol, fill, charges=charges or 0.0, now=self.now(), reason=reason)
         self.state["peak_balance"] = max(self.state.get("peak_balance", self.state["balance"]), self.state["balance"])
-        reached = p.get("target") is not None and ((fill >= p["target"]) if p["side"] == "BUY" else (fill <= p["target"]))
-        self.track.append({"setup": p.get("setup"), "won": net > 0, "target": reached, "day": self._day()})
-        storage.put_json(TRACK_KEY, self.track, store=self.store)
         timeline = dict(p.get("timeline") or {})
         now = self.now()
         if timeline.get("filled_at"):
             timeline["hold_min"] = round(_secs(datetime.fromisoformat(timeline["filled_at"]), now) / 60, 1)
-        if timeline.get("first_look"):
-            timeline["total_min"] = round(_secs(datetime.fromisoformat(timeline["first_look"]), now) / 60, 1)
         self._journal("exit", symbol=symbol, qty=p["qty"], price=fill, net_rs=net, reason=reason, why=why,
                       at=now.isoformat(timespec="seconds"),
                       charges_rs=charges, charges_pending=charges is None, review_id=p.get("review_id"),
@@ -703,12 +625,9 @@ class Engine:
         elif kind == "info":
             r = self.state["reviews"].get(rest) or self.state["reasons"].get(rest)
             if r:
-                members = (r.get("council") or {}).get("members") or {}
                 self.tg.send("\n".join([f"ℹ️ {r['symbol']} {r['setup']}", f"➕ {r['pros']}"] +
                                        ([f"➖ {r['cons']}"] if r.get("cons") else []) +
-                                       [f"Exit: {r['invalid_if']}" if not members else f"Exit early if: {r['invalid_if']}"] +
-                                       [f"{n}: {m.get('yes_pct', '-')} {m.get('why', m.get('error', ''))}"
-                                        for n, m in members.items()]))
+                                       [f"Exit: {r['invalid_if']}"]))
 
     def wait_for_next_candle(self):
         """Until 3 s after the next 5-minute candle closes: answer Telegram, check stops every minute."""
@@ -754,11 +673,6 @@ def _half_spread(quote):
 
 def _secs(a, b):
     return round((b - a).total_seconds(), 1)
-
-
-def setup_name(text):
-    """The playbook's name for a setup, matched ignoring case and spaces at the ends; None if it isn't one."""
-    return next((n for n in SETUPS if n.lower() == (text or "").strip().lower()), None)
 
 
 def heartbeat_age_min(store, now):

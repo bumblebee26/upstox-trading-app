@@ -1,6 +1,7 @@
-"""trader.engine end to end with fake Upstox, Telegram and council (no network, no Claude)."""
+"""trader.engine end to end with fake Upstox and Telegram (no network, no Claude)."""
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta
 
 from core import journal, storage
@@ -88,13 +89,13 @@ def fake_filings(symbol):
     return [{"when": "14 Dec 09:05", "what": "Press Release", "detail": "New order"}] if symbol == "ABC" else []
 
 
-def council_fn(case, track):
-    council_fn.cases.append(case)
-    return {"yes_pct": 60.0, "members": {"skeptic": {"yes_pct": 50, "why": "-"}, "tape": {"yes_pct": 70, "why": "-"},
-                                          "base_rate": {"yes_pct": 50.0, "n": 0}}, "for": 1, "against": 0, "seconds": 2.0}
-
-
-council_fn.cases = []
+def take(e, symbol="ABC", stop=490.0, entry=500.0, side="BUY", why="-"):
+    """A setup's signal (as scan_setups leaves it), taken by the AI. The stop is wider than the cost floor (about 1.4%)."""
+    sid = f"{symbol}-E05-{e.now():%H%M%S}"
+    e.state["signals"][sid] = {"signal_id": sid, "symbol": symbol, "side": side, "entry_rule": "E05",
+                               "setup": "Previous day high break", "entry": entry, "stop": stop, "exit_rule": "X4",
+                               "at": e.now().isoformat(timespec="seconds"), "watch_reason": "order win"}
+    return e.take_signal(sid, why)
 
 
 class EngineTest(unittest.TestCase):
@@ -103,55 +104,42 @@ class EngineTest(unittest.TestCase):
         self.store = storage.Local(self.dir)
         self.clock = Clock()
         self.ux, self.tg = FakeUx(), FakeTg()
-        council_fn.cases.clear()
         self.e = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                               council_fn=council_fn, filings=fake_filings, charges=lambda key, qty, pool, side, price: 5.0,
+                               filings=fake_filings, charges=lambda key, qty, pool, side, price: 5.0,
                                sleep=lambda s: None, members={"ABC": {"industry": "Information Technology",
                                                                       "isin": "INEABC"}})
         self.e.start_day()
 
-    def review(self, **kw):
-        args = dict(symbol="ABC", side="BUY", setup="ORB long", entry=500.0, stop=495.0, target=510.0,
-                    pros="broke the 15-minute high", cons="Nifty flat", agent_yes_pct=65, invalid_if="back under 497")
-        args.update(kw)
-        return self.e.review_trade(**args)
-
     def events(self, name):
         return [e for e in journal.read(DAY, base_dir=self.dir) if e["event"] == name]
 
-    def test_blocked_by_the_gate_is_journaled_and_not_sent(self):
-        r = self.review(stop=505.0)
-        self.assertFalse(r["allowed"])
+    def test_a_paused_pool_blocks_and_journals_a_signal_and_sends_nothing(self):
+        self.e.state["paused"] = True
+        self.assertEqual(take(self.e)["status"], "blocked")
         self.assertEqual(len(self.events("blocked_by_risk_gate")), 1)
         self.assertEqual(self.tg.sent[1:], [])  # only the start-of-day message
 
-    def test_review_then_place_fills_at_live_price_with_slippage(self):
-        r = self.review()
-        self.assertTrue(r["allowed"])
-        self.assertNotIn("broke the 15-minute high", str(council_fn.cases[0].get("facts")))
-        self.assertEqual(council_fn.cases[0]["facts"]["filings"][0]["what"], "Press Release")  # NSE filings, 2 days
+    def test_a_taken_signal_fills_at_the_live_price_with_slippage(self):
+        self.assertEqual(take(self.e)["status"], "placed")
         minutes = [c for c in self.ux.hist_calls if c[1] == "minutes"]       # yesterday's 1m: indicators warm at 09:15
         self.assertEqual(minutes[0][2], minutes[0][3])
         self.assertEqual(minutes[0][2].isoformat(), "2026-11-28")             # the last daily candle's day
-        self.assertIsNotNone(council_fn.cases[0]["facts"]["tf"]["5m"]["ema20"])
-        placed = self.e.place_trade(r["review_id"], why="council and tape agree")
-        self.assertEqual(placed["status"], "placed")
         pos = self.e.state["positions"]["ABC"]
         # no 10:01 bar yet in the fake: the live ₹500 + half the ₹0.10 spread, then 0.05% slippage
-        self.assertEqual((pos["fill_price"], pos["entry_charges"], pos["setup"]), (500.3, 5.0, "ORB long"))
-        self.assertIn("🟢 BUY ABC · ORB long · council 60%", self.tg.sent[-1]["text"])
+        self.assertEqual((pos["fill_price"], pos["entry_charges"], pos["setup"]), (500.3, 5.0, "Previous day high break"))
+        self.assertIn("🟢 BUY ABC · Previous day high break", self.tg.sent[-1]["text"])
         fill = self.events("fill")[0]
-        self.assertIn("facts", fill)
+        self.assertEqual(fill["facts"]["filings"][0]["what"], "Press Release")  # NSE filings, 2 days
+        self.assertIsNotNone(fill["facts"]["tf"]["5m"]["ema20"])
         self.assertEqual(fill["pool"], "intraday")
         self.assertIn("at", fill)  # IST fill time, replayed by the A01/A02 shadows
 
     def test_fills_at_the_next_1_minute_bars_open_plus_half_the_spread(self):
         # LinkedIn review (Dvir, Tushar): never fill at the price that triggered the decision
-        r = self.review()
         self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:00", 499.9, 500.2, 499.8, 500.0), candle("10:01", 500.4, 500.6, 500.3, 500.5)]
         slept = []
         self.e.sleep = slept.append
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "placed")
+        self.assertEqual(take(self.e)["status"], "placed")
         self.assertEqual(slept, [62.0])  # until 2 s after the 10:01 bar starts
         self.assertEqual(self.e.state["positions"]["ABC"]["fill_price"], 500.7)  # (500.40 + 0.05) x 1.0005
         fill = self.events("fill")[0]
@@ -161,85 +149,52 @@ class EngineTest(unittest.TestCase):
 
     def test_a_late_bar_is_read_after_it_finishes(self):
         # 3 Dec 2026: Upstox hadn't published the 10:31 bar 2 s into it, so the fill fell back to the live quote
-        r = self.review()
         bars = [[candle("10:00", 499.9, 500.2, 499.8, 500.0)],
                 [candle("10:00", 499.9, 500.2, 499.8, 500.0), candle("10:01", 500.4, 500.6, 500.3, 500.5)]]
-        self.ux.intraday_candles = lambda key, minutes=5: bars.pop(0) if len(bars) > 1 else bars[0]
         slept = []
+        self.ux.intraday_candles = lambda key, minutes=5: bars[len(slept) > 1]  # the bar shows only after a second wait
         self.e.sleep = slept.append
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "placed")
+        self.assertEqual(take(self.e)["status"], "placed")
         self.assertEqual(slept, [62.0, 60.0])  # once into the bar, then once more after it has finished
         self.assertEqual(self.events("fill")[0]["fill_basis"], "next 1-minute bar's open")
 
     def test_a_next_bar_that_opens_too_far_from_the_entry_is_missed(self):
-        r = self.review()
         self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 502.0, 502.5, 501.8, 502.2)]  # 0.4% above the entry
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "missed")
+        self.assertEqual(take(self.e)["status"], "missed")
         self.assertNotIn("ABC", self.e.state["positions"])
 
     def test_place_refused_if_price_ran_away(self):
-        r = self.review()
         self.ux.price["NSE_EQ|ABC"] = 502.0  # 0.4% above the proposed entry
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "missed")
+        self.assertEqual(take(self.e)["status"], "missed")
         self.assertNotIn("ABC", self.e.state["positions"])
 
-    def test_skip_is_recorded(self):
-        r = self.review()
-        self.e.skip_trade(r["review_id"], why="council against")
-        self.assertEqual(self.events("skipped")[0]["why"], "council against")
-
     def test_stop_can_tighten_never_widen(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         self.assertTrue(self.e.adjust_stop("ABC", 497.0, why="trail")["ok"])
-        self.assertFalse(self.e.adjust_stop("ABC", 490.0, why="hope")["ok"])
+        self.assertFalse(self.e.adjust_stop("ABC", 485.0, why="hope")["ok"])
         self.assertEqual(self.e.state["positions"]["ABC"]["stop"], 497.0)
 
     def test_monitor_fires_the_stop_and_the_ledger_reconciles(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
-        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 498, 498.5, 494.0, 494.5)]
+        take(self.e)
+        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 493, 493.5, 489.0, 489.5)]
         self.e.monitor_once()
         self.assertNotIn("ABC", self.e.state["positions"])
         ex = self.events("exit")[0]
         self.assertEqual(ex["reason"], "stop")
         self.assertEqual(ex["at"], "2026-12-14T10:00:00")  # the trading time, like a fill's
-        self.assertAlmostEqual(ex["net_rs"], round((494.75 - 500.3) * ex["qty"] - 10.0, 2))
+        self.assertAlmostEqual(ex["net_rs"], round((489.76 - 500.3) * ex["qty"] - 10.0, 2))
         self.clock.t = self.clock.t.replace(hour=15, minute=16)  # the report waits for 15:15
         self.assertTrue(self.e.report()["reconciled"])
 
-    def test_each_trade_records_who_took_how_long(self):
-        self.clock.t = datetime(2026, 12, 14, 10, 0)
-        self.e.get_facts("ABC")                          # the AI looks
-        self.clock.t = datetime(2026, 12, 14, 10, 2)
-        r = self.review()                                # ...decides after 2 minutes; the council answers in 2 s
-        self.clock.t = datetime(2026, 12, 14, 10, 3)
-        self.e.place_trade(r["review_id"], why="-")      # ...places a minute later (auto mode: no wait for you)
+    def test_each_trade_records_how_long_each_step_took(self):
+        take(self.e)
         self.clock.t = datetime(2026, 12, 14, 10, 40)
         self.e.exit_position("ABC", why="target reached")
         t = self.events("exit")[-1]["timeline"]
-        self.assertEqual((t["ai_decide_s"], t["council_s"], t["approval"], t["approval_s"], t["placing_s"]),
-                         (120, 2.0, "auto", 0, 60))
-        self.assertEqual((t["hold_min"], t["total_min"]), (37, 40))
-        self.assertIn("facts_s", t)
-        self.assertEqual(self.events("fill")[-1]["timeline"]["placing_s"], 60)
-        fill = self.events("fill")[-1]["price"]          # what entering late cost, as a share of the reviewed risk
-        self.assertAlmostEqual(t["fill_cost_r"], round((fill - 500.0) / (500.0 - 495.0), 3))
+        self.assertEqual((t["approval"], t["approval_s"], t["placing_s"], t["hold_min"]), ("auto", 0, 0, 40))
+        fill = self.events("fill")[-1]["price"]          # what entering late cost, as a share of the signal's risk
+        self.assertAlmostEqual(t["fill_cost_r"], round((fill - 500.0) / (500.0 - 490.0), 3))
         self.assertGreater(t["fill_cost_r"], 0)
-
-    def test_a_pass_records_how_long_the_ai_spent_on_the_stock(self):
-        self.clock.t = datetime(2026, 12, 14, 10, 0)
-        self.e.get_facts("ABC")
-        self.clock.t = datetime(2026, 12, 14, 10, 4)
-        self.e.note_pass("ABC", "extended from the open")
-        self.assertEqual(self.events("pass")[-1]["ai_spent_s"], 240)
-
-    def test_a_pass_is_recorded_with_its_reason(self):
-        out = self.e.note_pass("mazdock", "daily trend still down " + "x" * 400)
-        self.assertEqual(out, {"status": "noted"})
-        p = [e for e in journal.read(DAY, base_dir=self.dir) if e["event"] == "pass"][-1]
-        self.assertEqual((p["symbol"], p["pool"]), ("MAZDOCK", "intraday"))
-        self.assertLessEqual(len(p["reason"]), 300)
-        self.assertIn("at", p)
-        self.assertEqual(self.e.note_pass("ABC", " ")["status"], "refused")  # a pass needs a reason
 
     def test_heartbeat_every_few_minutes_while_guarding(self):
         self.e.monitor_once()
@@ -253,7 +208,7 @@ class EngineTest(unittest.TestCase):
         self.assertIsNone(engine.heartbeat_age_min(storage.Local(tempfile.mkdtemp()), self.clock()))
 
     def test_square_off_at_1515(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         self.clock.t = self.clock.t.replace(hour=15, minute=14)
         self.e.monitor_once()
         self.assertEqual(self.events("exit"), [])  # NSE trades to 15:30; Upstox squares off intraday at 15:20
@@ -262,7 +217,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.events("exit")[0]["reason"], "square_off")
 
     def test_owner_commands_exit_pause_and_ratings(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         msg_id = self.e.state["positions"]["ABC"]["msg_id"]
         self.tg.updates = [{"kind": "reaction", "message_id": msg_id, "emoji": "👍"},
                            {"kind": "command", "text": "/pause"},
@@ -273,7 +228,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.events("rating")[0]["rating"], "up")
 
     def test_a_reaction_counts_the_next_day_within_24_hours(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         msg_id = self.e.state["positions"]["ABC"]["msg_id"]
         self.clock.t += timedelta(hours=20)
         self.e.start_day()  # a new day used to clear the message list
@@ -285,36 +240,16 @@ class EngineTest(unittest.TestCase):
         votes = [e["rating"] for d in (DAY, self.clock.t.date()) for e in journal.read(d, base_dir=self.dir) if e["event"] == "rating"]
         self.assertEqual(votes, ["down"])
 
-    def test_the_track_record_notes_whether_the_target_was_reached(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
-        self.e.exit_position("ABC", why="-", price=511.0)  # target 510
-        self.e.place_trade(self.review(symbol="ABC")["review_id"], why="-")
-        self.e.exit_position("ABC", why="-", price=503.0)  # in profit, short of the target
-        self.assertEqual([t["target"] for t in self.e.track], [True, False])
-        self.assertEqual([t["won"] for t in self.e.track], [True, True])
-
     def test_facts_give_the_tightest_stop_with_low_costs(self):
         f = self.e.get_facts("ABC")
         self.assertIn("min_stop_pct", f["costs"])
         self.assertEqual(f["costs"]["max_cost_share_pct"], 20)
 
-    def test_review_gives_the_win_rate_needed_to_break_even(self):
-        r = self.review()  # 2R target
-        self.assertGreater(r["cost_r"], 0)
-        self.assertEqual(r["break_even_pct"], round(100 * (1 + r["cost_r"]) / (1 + 2.0), 1))
-        self.assertEqual(r["take_from_pct"], round(r["break_even_pct"] + 5, 1))
-        far = self.review(target=540.0)  # 8R: the bar counts at most 2.5R, so a far target can't lower it
-        self.assertEqual(far["break_even_pct"], round(100 * (1 + far["cost_r"]) / (1 + 2.5), 1))
-
-    def test_setup_names_come_from_the_playbook(self):
-        self.assertEqual(engine.setup_name("  vwap RECLAIM "), "VWAP reclaim")
-        self.assertEqual(engine.setup_name("Opening range breakout"), "Opening range breakout")
-        self.assertIsNone(engine.setup_name("Breakout above 30-min range high (524.6) with volume"))
+    def test_the_setup_names_signals_carry_are_in_the_playbook(self):
         playbook = open(".claude/skills/intraday-playbook/SKILL.md").read()
         from shadows import intraday as si
-        for name in {n for pair in si.SETUP_NAMES.values() for n in pair}:  # the names signals carry
+        for name in {n for pair in si.SETUP_NAMES.values() for n in pair}:
             self.assertIn(name, playbook)
-            self.assertIn(name, engine.SETUPS)
 
     def test_help_lists_every_command_in_the_menu(self):
         for text in ("/help", "/start", "/nonsense"):
@@ -325,52 +260,48 @@ class EngineTest(unittest.TestCase):
 
     def test_human_mode_waits_for_yes(self):
         self.e.state["auto"] = False
-        r = self.review()
-        self.tg.updates = [{"kind": "button", "id": "b", "data": f"yes:{r['review_id']}"}]
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "placed")
-        r2 = self.review(symbol="ABC")  # already held: blocked
-        self.assertFalse(r2["allowed"])
+        self.tg.updates = [{"kind": "button", "id": "b", "data": "yes:ABC-E05-100000"}]
+        self.assertEqual(take(self.e)["status"], "placed")
+        self.assertEqual(take(self.e)["status"], "blocked")  # already held
 
     def test_human_mode_no_answer_means_no_trade(self):
         self.e.state["auto"] = False
-        r = self.review()
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-", approval_wait_sec=0)["status"], "not approved")
+        with mock.patch.object(engine, "APPROVAL_WAIT_SEC", 0):
+            self.assertEqual(take(self.e)["status"], "not approved")
 
-    def test_a_review_is_placed_at_most_once(self):
-        r = self.review()
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "placed")
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "unknown review")
+    def test_a_signal_is_placed_at_most_once(self):
+        self.assertEqual(take(self.e)["status"], "placed")
+        self.assertEqual(self.e.take_signal("ABC-E05-100000", why="-")["status"], "unknown signal")
         self.assertEqual(self.e.state["trades_today"], 1)
 
-    def test_the_gate_runs_again_at_placing(self):
+    def test_one_position_per_sector(self):
         self.e.members["XYZ"] = {"industry": "Information Technology", "isin": "INEXYZ"}
-        first, second = self.review(), self.review(symbol="XYZ")  # same sector: each passes alone, not both
-        self.assertEqual(self.e.place_trade(first["review_id"], why="-")["status"], "placed")
-        out = self.e.place_trade(second["review_id"], why="-")
+        self.assertEqual(take(self.e)["status"], "placed")
+        out = take(self.e, symbol="XYZ")
         self.assertEqual(out["status"], "blocked")
         self.assertIn("per sector", out["reason"])
 
-    def test_pause_between_review_and_place_blocks(self):
-        r = self.review()
-        self.e.state["paused"] = True
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "blocked")
+    def test_the_gate_runs_again_at_placing(self):
+        self.e.state["auto"] = False  # you pause the pool while a trade waits for your YES
+        self.tg.updates = [{"kind": "command", "text": "/pause"}, {"kind": "button", "id": "b", "data": "yes:ABC-E05-100000"}]
+        self.assertEqual(take(self.e)["status"], "blocked")
+        self.assertEqual(self.events("blocked_by_risk_gate")[0]["at"], "place")
 
-    def test_an_old_review_expires(self):
-        r = self.review()
-        self.clock.t = self.clock.t.replace(minute=11)
-        self.assertEqual(self.e.place_trade(r["review_id"], why="-")["status"], "expired")
+    def test_an_old_signal_expires(self):
+        self.e.state["signals"]["S1"] = {"symbol": "ABC", "at": "2026-12-14T09:54:00"}
+        self.assertEqual(self.e.take_signal("S1", why="-")["status"], "expired")
 
     def test_a_stop_touched_between_checks_still_fires(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
-        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:00", 500, 500.5, 499, 500), candle("10:01", 498, 498.5, 494.0, 497),
-                                         candle("10:02", 497, 499, 496.5, 498.5)]  # touched at 10:01, recovered
+        take(self.e)
+        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:00", 500, 500.5, 499, 500), candle("10:01", 493, 493.5, 489.0, 492),
+                                         candle("10:02", 492, 494, 491.5, 493.5)]  # touched at 10:01, recovered
         self.clock.t = self.clock.t.replace(minute=3)
         self.e.monitor_once()
         self.assertEqual(self.events("exit")[0]["reason"], "stop")
 
     def test_a_tightened_stop_never_judges_minutes_before_the_move(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
-        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 503, 506, 502, 505)]  # low 502: fine under the old stop 495
+        take(self.e)
+        self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 503, 506, 502, 505)]  # low 502: fine under the old stop 490
         self.clock.t = self.clock.t.replace(minute=2)
         self.assertTrue(self.e.adjust_stop("ABC", 503.0, why="breakeven plus costs")["ok"])
         self.ux.last_1m["NSE_EQ|ABC"] = [candle("10:01", 503, 506, 502, 505), candle("10:02", 505, 511, 504, 510),
@@ -380,64 +311,65 @@ class EngineTest(unittest.TestCase):
         self.assertIn("ABC", self.e.state["positions"])
 
     def test_report_squares_off_anything_still_open(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         self.clock.t = self.clock.t.replace(hour=15, minute=16)
         out = self.e.report()
         self.assertEqual(self.e.state["positions"], {})
         self.assertTrue(out["reconciled"])
 
     def test_a_position_left_from_an_earlier_day_is_closed_at_the_next_start(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         self.clock.t = datetime(2026, 12, 15, 9, 0)  # the afternoon session never ran
         again = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                              council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
+                              filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
         again.start_day()
         self.assertEqual(again.state["positions"], {})
         self.assertIn("carried", self.tg.sent[-2]["text"] + self.tg.sent[-1]["text"])
 
     def test_stale_prices_block_new_entries(self):
-        self.clock.t = self.clock.t.replace(hour=10, minute=30)  # the last 1-minute candle is from 09:15
-        r = self.review()
-        self.assertFalse(r["allowed"])
-        self.assertIn("stale", r["reason"])
+        old, quotes = datetime(2026, 12, 14, 9, 40, tzinfo=engine.IST), self.ux.quotes  # the last trade: 20 minutes ago
+        self.ux.quotes = lambda keys: {k: dict(q, last_trade_time=str(int(old.timestamp() * 1000))) for k, q in quotes(keys).items()}
+        out = take(self.e)
+        self.assertEqual(out["status"], "blocked")
+        self.assertIn("stale", out["reason"])
 
     def test_circuit_breaker_at_12pct_below_the_peak(self):
         self.e.state["peak_balance"] = 50_000.0  # balance ₹40,000 is 20% below
-        r = self.review()
-        self.assertFalse(r["allowed"])
-        self.assertIn("circuit breaker", r["reason"])
+        out = take(self.e)
+        self.assertEqual(out["status"], "blocked")
+        self.assertIn("circuit breaker", out["reason"])
 
     def test_a_stock_failing_the_guardrails_is_not_tradable(self):
         self.ux.price["NSE_EQ|ABC"] = 40.0
-        r = self.review(entry=40.0, stop=39.0, target=42.0)
-        self.assertFalse(r["allowed"])
-        self.assertIn("tradable", r["reason"])
+        out = take(self.e, entry=40.0, stop=39.0)
+        self.assertEqual(out["status"], "blocked")
+        self.assertIn("tradable", out["reason"])
 
     def test_started_after_the_close_means_no_session(self):
         self.clock.t = self.clock.t.replace(hour=21, minute=45)
         e = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                          council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
+                          filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
         self.assertIn("closed", e.start_day()["holiday"])
 
     def test_nse_holiday_means_no_session(self):
         self.ux.holiday_list = [{"date": DAY, "description": "Some festival", "holiday_type": "TRADING_HOLIDAY",
                                  "closed_exchanges": ["NSE", "BSE"]}]
         e = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                          council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
+                          filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
         self.assertEqual(e.start_day()["holiday"], "Some festival")
         self.assertIn("No session today: Some festival", self.tg.sent[-1]["text"])
 
     def test_restart_same_day_keeps_the_ledger(self):
-        self.e.place_trade(self.review()["review_id"], why="-")
+        take(self.e)
         again = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                              council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
+                              filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
         again.start_day()
         self.assertIn("ABC", again.state["positions"])
         self.assertEqual(again.state["trades_today"], 1)
 
     def test_the_morning_line_is_sent_once_a_day(self):
         again = engine.Engine(store=self.store, data_dir=self.dir, now=self.clock, ux=self.ux, tg=self.tg,
-                              council_fn=council_fn, filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
+                              filings=fake_filings, charges=lambda *a: 5.0, sleep=lambda s: None, members={})
         again.start_day()  # the afternoon session
         self.assertEqual(sum(m["text"].startswith("☀️") for m in self.tg.sent), 1)
 

@@ -91,19 +91,16 @@ class FormatTest(unittest.TestCase):
         text = messages.proposal(
             side="BUY", symbol="ABC", setup="ORB long", qty=40, entry=712.5, target=725.0, stop=706.25,
             risk_rs=250, rr=2.0, pros="broke 15-min high, 2.1x volume", cons="Nifty flat",
-            council={"yes_pct": 62.0, "members": {"skeptic": {"yes_pct": 40, "why": "late"},
-                                                    "tape": {"yes_pct": 70, "why": "clean"},
-                                                    "base_rate": {"yes_pct": 50.0, "n": 0}}},
             decision="placed")
         lines = text.splitlines()
-        self.assertEqual(lines[0], "🟢 BUY ABC · ORB long · council 62%")
+        self.assertEqual(lines[0], "🟢 BUY ABC · ORB long")
         self.assertIn("40 @ ₹712.50 · 🎯 ₹725 · 🛑 ₹706.25 · risk ₹250 · 2.0R", lines[1])
         self.assertNotIn("MOCK", text)
         self.assertLessEqual(len(lines), 7)
 
     def test_short_shows_red(self):
         text = messages.proposal(side="SELL", symbol="XYZ", setup="VWAP loss", qty=10, entry=500, target=490,
-                                 stop=505, risk_rs=50, rr=2.0, pros="", cons="", council=None, decision="placed")
+                                 stop=505, risk_rs=50, rr=2.0, pros="", cons="", decision="placed")
         self.assertTrue(text.startswith("🔴 SHORT XYZ"))
 
 

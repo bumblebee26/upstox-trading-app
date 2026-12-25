@@ -118,10 +118,10 @@ class SkippedReviewsTest(unittest.TestCase):
         events = [
             {"event": "review", "review_id": "AAA-1", "symbol": "AAA", "key": "K|AAA", "side": "BUY",
              "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0,
-             "council": {"yes_pct": 43.0}, "take_from_pct": 44.0, "setup": "Opening range breakout"},
+             "setup": "Opening range breakout"},
             {"event": "skip", "review_id": "AAA-1"},
             {"event": "review", "review_id": "BBB-1", "symbol": "BBB", "key": "K|BBB", "side": "BUY",
-             "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0, "council": {"yes_pct": 60}},
+             "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0},
             {"event": "fill", "review_id": "BBB-1", "at": "2026-12-14T10:01:00"},
         ]
         candles = {"K|AAA": [m("10:01", 100, 100.2, 99.9, 100.1), m("10:02", 100.1, 102.5, 100, 102.4)]
@@ -130,14 +130,13 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertEqual([o["symbol"] for o in out], ["AAA"])
         self.assertEqual(out[0]["exit_reason"], "target")
         self.assertTrue(out[0]["reached_target"])
-        self.assertEqual(out[0]["council_yes_pct"], 43.0)
         self.assertGreater(out[0]["r"], 1.5)
 
     def test_a_vetoed_signal_is_replayed_with_its_own_exit_rule(self):
         from tests.test_shadow_sim import m, flat_after
         events = [{"event": "review", "review_id": "AAA-1", "symbol": "AAA", "key": "K|AAA", "side": "BUY",
                    "at": "2026-12-14T10:00:30", "entry": 100.0, "stop": 99.0, "target": 102.0, "setup": "VWAP reclaim",
-                   "exit_rule": "X3", "council": None},
+                   "exit_rule": "X3"},
                   {"event": "skipped", "review_id": "AAA-1", "why": "results at 14:00 today", "veto": True}]
         candles = {"K|AAA": [m("10:01", 100, 100.2, 99.9, 100.1)] + flat_after("10:02", 102.4)}  # no target with X3
         o = run.skipped_outcomes(events, candles)[0]
@@ -151,7 +150,7 @@ class SkippedReviewsTest(unittest.TestCase):
         from shadows import sim
         from tests.test_shadow_sim import m, flat_after
         def review(rid):
-            return {"event": "review", "review_id": rid, "symbol": "AAA", "key": "K|AAA", "side": "BUY", "council": None,
+            return {"event": "review", "review_id": rid, "symbol": "AAA", "key": "K|AAA", "side": "BUY",
                     "at": "2026-12-14T10:00:30", "entry": 500.0, "stop": 499.0, "setup": "First pullback", "exit_rule": "X4"}
         events = [review("T"), {"event": "fill", "review_id": "T", "price": 502.0, "qty": 20, "at": "2026-12-14T10:02:00"},
                   {"event": "exit", "review_id": "T", "net_rs": -60.0, "reason": "owner_exit"},
@@ -194,9 +193,9 @@ class SkippedReviewsTest(unittest.TestCase):
         self.assertAlmostEqual(o["r_before_costs"], round((sim._slip(505.0, "SELL") - sim._slip(500.0, "BUY")) / risk, 2), places=2)
 
     def test_outcome_lines_read_plainly(self):
-        line = run.outcome_line({"symbol": "SWIGGY", "setup": "Opening range breakout", "council_yes_pct": 40.0,
-                                 "take_from_pct": 48.8, "exit_reason": "stop", "r": -1.0})
-        self.assertEqual(line, "SWIGGY (Opening range breakout): council 40.0% vs 48.8% needed; "
+        line = run.outcome_line({"symbol": "SWIGGY", "setup": "Opening range breakout", "exit_rule": "X4",
+                                 "vetoed": True, "why": "weak tape", "exit_reason": "stop", "r": -1.0})
+        self.assertEqual(line, "SWIGGY (Opening range breakout, exit X4): vetoed (weak tape); "
                                "had it been taken: stop, -1.00R")
 
 

@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from core import journal, storage
 from trader import telegram
-from trader.council import run_claude
+from trader.claude import run_claude
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
