@@ -47,7 +47,7 @@ def _jsonl(rows):
 
 def landing_files(store, today, back_days=3):
     """{landing path: JSON-lines body} for today and the `back_days` days before."""
-    out, trading = {}, storage.trading(store)  # the rehearsals' journals and ledgers until go-live
+    out, trading = {}, storage.trading(store)  # the rehearsals' journals and ledgers while they are shown
     for back in range(back_days + 1):
         day = (today - timedelta(days=back)).isoformat()
         for key in trading.list(f"journal/{day}"):
@@ -128,7 +128,7 @@ def due(pending, wanted, force=False):
 
 
 def start_pipeline(short, sleep=time.sleep, every=20, limit=90, full_refresh=False):
-    """Start an update (full_refresh: rebuild every table from the landing files, for the fresh start)."""
+    """Start an update (full_refresh: rebuild every table from the landing files)."""
     name = f"upx-{short}"
     query = urllib.parse.urlencode({"filter": f"name LIKE '{name}'"})
     found = json.loads(http.request("GET", f"{_host()}/api/2.0/pipelines?{query}", headers=_auth(),

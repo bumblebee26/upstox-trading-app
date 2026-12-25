@@ -43,7 +43,6 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
 - Shadows still missing data: S25 (futures open interest), L11–L14 (10 years of statements), A03 (AI exits
   matched to rule trades), S19 and S23 (chart patterns).
 - The gold and silver Close to home chart on IBJA's own daily rates (skipped 3 Dec).
-- Clean-up after go-live: the fresh-start workflow, the `probe-*` and other old branches (owner deletes them).
 
 ## 4. Limits we work within
 

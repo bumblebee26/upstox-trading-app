@@ -38,7 +38,7 @@ jobs:
       WINDOW: ${{ github.event_name == 'schedule' && (github.event.schedule == '45 4 * * 6' && '10:00-14:00' || '20:40-23:30') || '' }}
       UPX_STATE_BUCKET: upx-state-538498973473
       UPX_DATA_DIR: data
-      # Live paper trading from Mon 7 Dec. For a rehearsal (live data, every write under rehearsal/, Telegram kept
+      # Live paper trading. For a rehearsal (live data, every write under rehearsal/, Telegram kept
       # in a log; core/storage.py), add UPX_REHEARSAL: "1" here.
       AWS_REGION: ap-southeast-2
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}

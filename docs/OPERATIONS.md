@@ -81,11 +81,6 @@ subscription (no API key; the workflows remove any). They share its 5-hour limit
 `infra/aws/kicker.tf` (13:05 and 16:55 lakehouse loads on) and turned the guardian on in `infra/aws/lambdas.tf`.
 Watch the first 3 live sessions closely. (The old system was wound down on 1 Dec, so there is no parallel run.)
 
-**Fresh start (the weekend before Mon 7 Dec, after the go-live merge).** Actions › Fresh start (one-off): run with "list" first (changes
-nothing), then with "yes" (`scripts/fresh_start.py`). It archives the test state (journals, ledgers, session
-records, shadows, claims, rehearsals) to `archive/<day>/`, removes those files from the lakehouse landing volume,
-empties the forecasts and fully refreshes `upx-trading` and `upx-shadows`. The feed, NSE and history data stay.
-
 **Start a pool's decision by hand.** Actions › Pools › Run workflow, tick "decide now". It skips the once-a-day
 claim; use it outside market hours.
 

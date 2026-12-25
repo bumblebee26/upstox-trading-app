@@ -520,7 +520,7 @@ code{overflow-wrap:anywhere}
       <tr><td><code>pipeline/</code>, <code>lakehouse/</code></td><td>Databricks bronze, silver and gold pipelines and the sync that starts them</td><td><code>lakehouse/sync.py</code></td></tr>
       <tr><td><code>appdata/</code></td><td>The app's data files, forecasts, the Databricks dashboard, the stories, 21 SQL queries</td><td><code>export.py</code>, <code>live.py</code></td></tr>
       <tr><td><code>app/</code>, <code>lambdas/</code></td><td>The one-file phone app; the kicker, app server, Telegram responder and guardian Lambdas</td><td><code>app/index.html</code>, <code>kicker.py</code></td></tr>
-      <tr><td><code>scripts/</code></td><td>Isolation check, session claim, transcripts, replay, rehearsal report, fresh start</td><td><code>check_isolation.py</code></td></tr>
+      <tr><td><code>scripts/</code></td><td>Isolation check, session claim, transcripts, replay, rehearsal report</td><td><code>check_isolation.py</code></td></tr>
       <tr><td><code>infra/</code>, <code>.github/</code></td><td>Terraform for AWS and Databricks; 13 GitHub workflows</td><td><code>infra/aws/kicker.tf</code></td></tr>
     </tbody>
   </table></div>
@@ -536,7 +536,6 @@ code{overflow-wrap:anywhere}
     <li><b>Failure alerts:</b> a stopped session or pool sends a Telegram line with the reason, for example Claude's usage limit and when it resets in IST.</li>
     <li><b>Claude's usage:</b> the trader, the pools' council and the stories share your subscription's 5-hour limit. Keep heavy Claude work out of 09:00–15:30.</li>
     <li><b>Go-live (merged 5 Dec, live Mon 7 Dec):</b> the rehearsal switches are off; the 13:05 and 16:55 lakehouse loads and the guardian are on.</li>
-    <li><b>Fresh start (the weekend before 7 Dec):</b> Actions › Fresh start, first "list", then "yes". It archives rehearsal and test state to <code>archive/&lt;day&gt;/</code> and resets every ledger.</li>
     <li><b>Reviews</b> (mid-Dec, Thursday 24 Dec, then monthly): clean-up list, docs, this field guide. Code limits change only at a review.</li>
   </ol>
 </section>

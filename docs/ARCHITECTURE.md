@@ -52,7 +52,7 @@ Arrows point from a layer to what it imports. `trader/` imports only `core/`; no
 | Lakehouse `pipeline/`, `lakehouse/` | 12 | Bronze, silver and gold pipelines for trading, shadows and market data; the sync that copies the state bucket and starts them | `lakehouse/sync.py` |
 | App data and queries `appdata/` | 31 | The app's nightly and live files, markets, stock list, forecasts, the Databricks dashboard, the stories, 21 SQL queries | `export.py`, `live.py` |
 | Phone app and Lambdas `app/`, `lambdas/` | 7 | The one-file app; the kicker, app server, Telegram responder and guardian | `app/index.html`, `kicker.py` |
-| Operations scripts `scripts/` | 8 | Isolation check, once-a-day claim, transcripts, replay, rehearsal report, fresh start, Upstox smoke test | `check_isolation.py` |
+| Operations scripts `scripts/` | 6 | Isolation check, once-a-day claim, transcripts, replay, rehearsal report | `check_isolation.py` |
 | Infrastructure and CI `infra/`, `.github/` | 29 | Terraform for AWS (buckets, Lambdas, schedules, OIDC bootstrap, secure bucket module) and Databricks; 13 workflows | `infra/aws/kicker.tf`, `terraform.yml` |
 | Documentation | 6 | Goal, plan, this page and the others | `README.md` |
 
@@ -73,8 +73,6 @@ One weak cycle: `trader/` imports `appdata/` twice and `appdata/` imports `trade
 | `backtest.yml` | `backtest/run.py` | `history/`, `shadows/intraday/` | `backtest/` |
 | `terraform.yml` | Terraform | `infra/` | AWS and Databricks |
 | `ci.yml` | tests, isolation check | the repo | – |
-| `fresh-start.yml` | `scripts/fresh_start.py` (one-off) | state bucket | `archive/`, landing volume |
-| `upstox-check.yml` | `scripts/upstox_smoke.py` (manual) | Upstox | – |
 
 ## 4. Design rules the code follows
 

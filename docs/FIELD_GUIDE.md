@@ -134,7 +134,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
 | `pipeline/`, `lakehouse/` (12) | Databricks bronze, silver and gold pipelines, and the sync that starts them | `lakehouse/sync.py` |
 | `appdata/` (31) | The app's data files, forecasts, the Databricks dashboard, the stories, 21 SQL queries | `export.py`, `live.py` |
 | `app/`, `lambdas/` (7) | The one-file phone app; the kicker, app server, Telegram responder and guardian Lambdas | `app/index.html`, `kicker.py` |
-| `scripts/` (8) | Isolation check, session claim, transcripts, replay, rehearsal report, fresh start | `check_isolation.py` |
+| `scripts/` (6) | Isolation check, session claim, transcripts, replay, rehearsal report | `check_isolation.py` |
 | `infra/`, `.github/` (29) | Terraform for AWS and Databricks; 13 GitHub workflows | `infra/aws/kicker.tf` |
 | `docs/`, root (6) | This guide, the plan, the strategy catalog, the app guide, Claude's rules | `README.md` |
 
@@ -152,9 +152,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
    limit. Keep heavy Claude work (councils, repo maps) out of 09:00–15:30.
 6. **Go-live (merged 5 Dec, live Mon 7 Dec).** The rehearsal switches are off; the 13:05 and 16:55 lakehouse loads
    and the guardian are on.
-7. **Fresh start (the weekend before 7 Dec).** Actions › Fresh start (one-off): first "list", then "yes". It
-   archives rehearsal and test state to `archive/<day>/` and resets every ledger.
-8. **Reviews** (mid-Dec, Thursday 24 Dec, then monthly): a clean-up list, the docs, and this field guide.
+7. **Reviews** (mid-Dec, Thursday 24 Dec, then monthly): a clean-up list, the docs, and this field guide.
 
 ## 9. Safety rails
 

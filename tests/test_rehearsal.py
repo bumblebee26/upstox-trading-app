@@ -95,18 +95,12 @@ class SummaryTest(unittest.TestCase):
                          "2 Telegram messages kept in the log.")
 
 
-class UntilGoLiveTest(unittest.TestCase):
-    def test_both_trading_workflows_rehearse(self):  # remove at go-live (fresh start, Mon 7 Dec)
-        for wf in ("trading-session.yml", "pools.yml"):
-            self.assertIn('UPX_REHEARSAL: "1"', (ROOT / ".github/workflows" / wf).read_text(), wf)
-
-
 if __name__ == "__main__":
     unittest.main()
 
 
 class ShowRehearsalTest(unittest.TestCase):
-    """Until go-live the app, the live file, the forecasts and the lakehouse show the rehearsals (owner, 2 Dec)."""
+    """With UPX_SHOW_REHEARSAL on, the app, the live file, the forecasts and the lakehouse show the rehearsals."""
 
     def setUp(self):
         self.base = storage.Local(tempfile.mkdtemp())

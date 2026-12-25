@@ -84,7 +84,7 @@ def run(now, state_store, app_store, ux=upstox):
     if not in_market(now):
         return {"skipped": f"{now:%a %H:%M} is outside market hours"}
     day = now.date()
-    trading = storage.trading(state_store)  # the rehearsal's ledger and journal until go-live
+    trading = storage.trading(state_store)  # the rehearsal's ledger and journal while one is shown
     events = _journal(trading, day)
     state = storage.get_json("state/intraday.json", store=trading) or {}
     previous = storage.get_json(LIVE, store=app_store)
