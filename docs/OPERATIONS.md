@@ -1,6 +1,6 @@
 # Operations
 
-*How the platform runs day to day, and what the owner does. As of 4 Dec 2026. Dummy money only.*
+*How the platform runs day to day, and what the owner does. As of 25 Dec 2026. Dummy money only.*
 
 ## 1. What runs on its own (India time)
 
@@ -92,7 +92,7 @@ claim; use it outside market hours.
 
 ## 6. Reviews
 
-Mid-Dec, Thursday 24 Dec at 21:30 (moved from 18 Dec on 17 Dec, then from 26–27 Dec on 21 Dec), then monthly. At each review:
+Monthly; the next is in January (date to be set). Review 2 was on 24–25 Dec. At each review:
 
 1. List one-off jobs, dry runs and retired code to clean up; remove only what the owner picks.
 2. Update the docs, including the Field Guide (`docs/FIELD_GUIDE.md`, `docs/field-guide.src.html`).

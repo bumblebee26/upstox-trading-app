@@ -1,6 +1,6 @@
 # Setup
 
-*How the platform is put together from nothing, and where each setting and secret lives. As of 4 Dec 2026.
+*How the platform is put together from nothing, and where each setting and secret lives. As of 25 Dec 2026.
 Dummy money only. Secrets are added by the owner; never paste a token into chat, code or a commit.*
 
 ## What you need
@@ -60,7 +60,7 @@ Merge to `main` → `terraform.yml` plans `infra/aws` and `infra/databricks`, th
 
 - `infra/aws`: the state and app buckets (`infra/modules/secure_bucket`: private, encrypted, versioned,
   HTTPS-only), the trader IAM user, the app pages and the `app_web` Lambda with its public URL, the kicker Lambda
-  and its 18 schedules, the responder and guardian Lambdas.
+  and its 17 schedules, the responder and guardian Lambdas.
 - `infra/databricks`: schemas bronze, silver and gold; the landing and history volumes; the workspace files; the
   three pipelines; the app dashboard (then published).
 
