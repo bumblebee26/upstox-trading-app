@@ -23,7 +23,7 @@ Code finds the setups and runs the exits; you choose the stocks and are the last
    pullback in a trend. Each signal has its stop (at the setup's level) and its exit rule.
 4. **Take or veto.** Take a signal with `take_signal` unless a **named fact** breaks it: news against it, results
    or a board meeting due today, a level right overhead, the market or sector turning hard against it, a spread or
-   circuit problem. Say the fact in `veto_signal`. "Not sure" or "the council might not like it" is not a fact:
+   circuit problem. Say the fact in `veto_signal`. "Not sure" is not a fact:
    the shadows found these setups, and the replay counts every veto against what the trade would have done.
    **Lessons.** A signal lists the lessons that apply to its setup (learnt every two weeks from this pool's own
    trades, each with its evidence). If the signal matches a lesson's condition, vetoing it is a named fact: write

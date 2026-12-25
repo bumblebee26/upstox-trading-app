@@ -4,18 +4,18 @@
                                                tests/fixtures/replay-<day>.json.gz
   python scripts/replay.py run 2026-11-27      the replay and its report; no network, nothing real touched
 
-The stand-in for the AI replays that day's real AI reviews (their time, side and stop; target 2R), or, on a day
-without them, the day's best intraday shadow's first trades. They go through review_trade and place_trade. When the
-risk gate blocks a stop as too tight for the costs, the stand-in tries once more with the stop 1% away, as the AI
-would; both tries are in the report. Around the engine, everything is a stand-in:
+The stand-in for the AI takes that day's real reviews as signals (their time, side and stop; exit rule X4), or, on a
+day without them, the day's best intraday shadow's first trades. They go through take_signal, which moves a stop that
+is too tight for the costs out to the floor. As in scan_setups, a stock trades once a day. Around the engine,
+everything is a stand-in:
 recorded 1-minute prices (a quote is the last finished minute), a clock that moves only when the engine waits,
-Telegram kept in a list, a council that says 60% yes, and Upstox's intraday charge formula worked out here
+Telegram kept in a list, and Upstox's intraday charge formula worked out here
 (shortcut: the real charges come from Upstox's API, which needs the network; upgrade if the replay starts checking
 rupee charges exactly).
 
 Checks, each pass or fail in the report (tests/test_replay.py runs them in CI):
   trades       at least one trade was filled and closed (so the other checks are not passing on nothing)
-  proposals    every proposal went through the risk gate and was journaled
+  proposals    every signal taken ended as one journaled result: filled, blocked by the risk gate or missed
   stops        every stop exit happened in a minute whose price touched the stop, at the stop or worse
   square_off   nothing was open after 15:15, and every exit was by 15:16
   ledger       the ledger and the journal agree to the rupee
@@ -196,22 +196,18 @@ class ListTg:
         return [], offset
 
 
-def _council(case, track):
-    return {"yes_pct": 60.0, "members": {}, "for": 1, "against": 0, "seconds": 0.0}
-
-
 def _engine(data, clock, folder):
     store = storage.Local(folder)
     ux, tg = ReplayUx(data, clock), ListTg()
     members = {s: {"industry": v["industry"], "isin": v.get("isin")} for s, v in data["stocks"].items()}
-    e = engine.Engine(store=store, data_dir=folder, now=clock, ux=ux, tg=tg, council_fn=_council,
+    e = engine.Engine(store=store, data_dir=folder, now=clock, ux=ux, tg=tg,
                       charges=charges, sleep=clock.sleep, members=members,
                       filings=lambda symbol: [])
     return e, store, ux, tg
 
 
 def _plan(data, day):
-    """The stand-in AI's orders: the shadow's trades at their entry minute, stop at 1R, target at 2R."""
+    """The stand-in's signals: the recorded trades at their entry minute, with their own stop."""
     out = []
     for t in data["trades"]:
         at = datetime.fromisoformat(f"{day}T{t['entry_time'][11:16]}")
@@ -234,19 +230,15 @@ def _session(data, day, folder, die_at=None):
         if o["at"] > clock():
             e.wait_until(o["at"])
         q = ux.quotes([e._key(o["symbol"])]).get(e._key(o["symbol"]))
-        if not q:
+        if not q or o["symbol"] in e.state["positions"] or o["symbol"] in e.state["traded"]:
             continue
         price, sign = q["last_price"], 1 if o["side"] == "BUY" else -1
-        tries = []
-        for risk in (o["risk"], max(o["risk"], round(price * 0.01, 2))):
-            r = e.review_trade(o["symbol"], o["side"], f"{data['variant']} (replay)", price,
-                               round(price - sign * risk, 2), round(price + sign * 2 * risk, 2),
-                               "the signal", "a replay", 60, "the stop")
-            tries.append(r)
-            if r.get("allowed") or "cost" not in str(r.get("reason")) or risk == o["risk"] and len(tries) == 2:
-                break
-        placed = e.place_trade(r["review_id"], "replay") if r.get("allowed") else {"status": "blocked", "reason": r.get("reason")}
-        done.append(dict(o, review=r, placed=placed, tries=len(tries), first=tries[0]))
+        sid = f"{o['symbol']}-{clock():%H%M%S}"
+        s = {"signal_id": sid, "symbol": o["symbol"], "side": o["side"], "entry_rule": "replay", "exit_rule": "X4",
+             "setup": f"{data['variant']} (replay)", "entry": price, "stop": round(price - sign * o["risk"], 2),
+             "at": clock().isoformat(timespec="seconds"), "watch_reason": "a replay"}
+        e.state["signals"][sid] = s
+        done.append(dict(o, signal=s, placed=e.take_signal(sid, "replay")))
     if die_at:
         if die_at > clock():
             e.wait_until(die_at)
@@ -265,12 +257,13 @@ def run(day):
         by = lambda name: [x for x in events if x["event"] == name]  # noqa: E731
         fills, exits = by("fill"), by("exit")
         checks["trades"] = bool(fills) and bool(exits)
-        attempts = sum(o["tries"] for o in done)
-        checks["proposals"] = len(by("review")) + len([x for x in by("blocked_by_risk_gate") if x.get("at") != "place"]) == attempts > 0
+        results = [x.get("review_id") or x.get("signal_id") for n in ("fill", "blocked_by_risk_gate", "missed") for x in by(n)]
+        checks["proposals"] = sorted(results) == sorted(o["signal"]["signal_id"] for o in done) != []
         bad = []
         for x in (x for x in exits if x.get("reason") == "stop"):
             p = next(f for f in fills if f["symbol"] == x["symbol"])
-            stop = next(r for r in by("review") if r["review_id"] == p["review_id"])["stop"]
+            floor = [f["stop"] for f in by("stop_floor") if f["review_id"] == p["review_id"]]
+            stop = floor[0] if floor else next(o["signal"]["stop"] for o in done if o["signal"]["signal_id"] == p["review_id"])
             # a stop is judged on finished minutes, so the touching bar is the exit's minute or the one before it
             t = datetime.strptime(x["at"][11:16], "%H:%M")
             minutes = {x["at"][11:16], (t - timedelta(minutes=1)).strftime("%H:%M")}
@@ -284,11 +277,10 @@ def run(day):
         checks["ledger"] = bool(by("report")) and by("report")[-1]["reconciled"]
         lines += [f"Replay of {day}: " + ("the real AI's" if data["variant"] == "AI" else f"the {data['variant']} shadow's")
                   + f" first {len(done)} trades, through the real engine.",
-                  f"{len(by('review'))} reviewed, {len(by('blocked_by_risk_gate'))} blocked by the risk gate, "
+                  f"{len(done)} signals taken, {len(by('blocked_by_risk_gate'))} blocked by the risk gate, "
                   f"{len(fills)} filled, {len(by('missed'))} missed, {len(exits)} closed "
                   f"(net ₹{sum(x.get('net_rs') or 0 for x in exits):,.2f}); {len(tg.sent)} Telegram messages."]
         lines += [f"  {o['at']:%H:%M} {o['side']} {o['symbol']}: "
-                  + (f"its own stop blocked ({o['first'].get('reason')}); with a 1% stop: " if o["tries"] > 1 else "")
                   + (o['placed'].get('status') or '') + (f" ({o['placed'].get('reason')})" if o['placed'].get('reason') else "")
                   for o in done]
         lines += [f"  exit {x['symbol']} {x['at'][11:16]} {x.get('reason')} at ₹{x['price']:,.2f}, net ₹{x.get('net_rs', 0):,.2f}"

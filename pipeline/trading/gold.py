@@ -30,7 +30,7 @@ def trading_daily():
 
 
 @dp.materialized_view(name="gold.track_record",
-                      comment="Last 90 days by pool and setup: trades, win rate and average net (the reviewers' base rate).")
+                      comment="Last 90 days by pool and setup: trades, win rate and average net.")
 def track_record():
     return (table("silver.trades").where(F.col("trade_date") >= F.date_sub(F.current_date(), 90))
             .groupBy("pool", "setup")

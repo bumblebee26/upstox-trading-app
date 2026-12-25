@@ -20,7 +20,7 @@ Start with the **Field Guide**: [docs/FIELD_GUIDE.md](docs/FIELD_GUIDE.md), with
 | [GOAL.md](docs/GOAL.md) | What the platform is for and the bar for real money |
 | [PLAN.md](docs/PLAN.md) | Where things stand, what comes next, the limits it works within |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code and the cloud fit together; every job's inputs and outputs ([architecture.html](docs/architecture.html)) |
-| [TRADING.md](docs/TRADING.md) | The three real pools: who decides, the hard limits, fills, councils, costs |
+| [TRADING.md](docs/TRADING.md) | The three real pools: who decides, the hard limits, fills, costs |
 | [STRATEGIES.md](docs/STRATEGIES.md) | Every shadow strategy and how shadows are judged |
 | [DATA_MODEL.md](docs/DATA_MODEL.md) | Where every piece of data lives: state bucket, lakehouse tables, app files, secrets |
 | [APP.md](docs/APP.md) | The phone app, its data and the stories |

@@ -129,7 +129,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
 | Folder | What it does | Start reading at |
 |---|---|---|
 | `core/` (10 files) | Storage, the Upstox client and its rate limiter, HTTP, secrets, journal, costs, indicators, NSE files | `storage.py`, `upstox.py` |
-| `trader/` (15) | The AI trader: MCP tools, engine, exit rules, risk gate, ledger, council (replays), pools, brief, Telegram | `server.py` → `engine.py` → `risk.py` |
+| `trader/` (15) | The AI trader: MCP tools, engine, exit rules, risk gate, ledger, pools, brief, Telegram | `server.py` → `engine.py` → `risk.py` |
 | `shadows/`, `backtest/` (13) | Rule strategies, their simulator, the minute backfill and the backtest | `rules.py`, `run.py` |
 | `pipeline/`, `lakehouse/` (12) | Databricks bronze, silver and gold pipelines, and the sync that starts them | `lakehouse/sync.py` |
 | `appdata/` (31) | The app's data files, forecasts, the Databricks dashboard, the stories, 21 SQL queries | `export.py`, `live.py` |
@@ -149,7 +149,7 @@ shadows and backtests sit on the trader; the app data, Lambdas and scripts sit o
 4. **Failure alerts.** A stopped session or pool sends a Telegram line with the reason, for example Claude's usage
    limit and when it resets (IST).
 5. **Claude's usage.** The trader, the pools' plan and the stories share the owner's subscription and its 5-hour
-   limit. Keep heavy Claude work (councils, repo maps) out of 09:00–15:30.
+   limit. Keep heavy Claude work (such as repo maps) out of 09:00–15:30.
 6. **Go-live (merged 5 Dec, live Mon 7 Dec).** The rehearsal switches are off; the 13:05 and 16:55 lakehouse loads
    and the guardian are on.
 7. **Reviews** (mid-Dec, Thursday 24 Dec, then monthly): a clean-up list, the docs, and this field guide.

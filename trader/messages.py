@@ -22,12 +22,11 @@ def inr(x, sign=False):
     return ("-" if neg else "+" if sign and x > 0 else "") + "₹" + body
 
 
-def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros, cons, council, decision,
+def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros, cons, decision,
              exit_note=None, link=None):
     head = "🟢 BUY" if side == "BUY" else "🔴 SHORT"
-    score = f" · council {council['yes_pct']:.0f}%" if council else ""
     aim = f"🎯 {inr(target)}" if target is not None else "🎯 none"
-    lines = [f"{head} {symbol} · {setup}{score}",
+    lines = [f"{head} {symbol} · {setup}",
              f"{qty} @ {inr(entry)} · {aim} · 🛑 {inr(stop)} · risk {inr(risk_rs)}" + (f" · {rr:.1f}R" if rr else "")]
     if exit_note:
         lines.append(f"Exit: {exit_note}")
@@ -35,12 +34,6 @@ def proposal(*, side, symbol, setup, qty, entry, target, stop, risk_rs, rr, pros
         lines.append(f"➕ {pros}")
     if cons:
         lines.append(f"➖ {cons}")
-    if council:
-        m = council["members"]
-        bits = [f"{name} {m[key]['yes_pct']:.0f}" for key, name in (("skeptic", "skeptic"), ("tape", "tape"),
-                                                                    ("base_rate", "base")) if "yes_pct" in m.get(key, {})]
-        n = m.get("base_rate", {}).get("n")
-        lines.append("🤖 " + " · ".join(bits) + (f" ({n} earlier)" if n else ""))
     lines.append(f"Decision: {decision}")
     if link:  # shown as "Upstox ↗" in Telegram (trader/telegram.py) and in TFeed
         lines.append(f"Upstox ↗ {link}")

@@ -22,7 +22,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 
 from core import storage
-from trader.council import run_claude
+from trader.claude import run_claude
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DESK, LIVE, STORIES = "app/data/desk.json", "app/data/live.json", "app/data/stories.json"

@@ -98,7 +98,6 @@ def replay_reviews(events, candles, ids):
         move = sign * (t["exit"] - t["entry"])
         out.append({"symbol": r["symbol"], "review_id": r["review_id"], "setup": r.get("setup"), "exit_rule": rule,
                     "stop": stop,
-                    "council_yes_pct": (r.get("council") or {}).get("yes_pct"), "take_from_pct": r.get("take_from_pct"),
                     "exit_reason": t["exit_reason"], "reached_target": t["exit_reason"] == "target",
                     "r": round((move * qty - paid) / (t["risk_per_share"] * qty), 2),
                     "r_before_costs": round(move / t["risk_per_share"], 2)})
@@ -144,9 +143,6 @@ def taken_outcomes(events, candles):
 
 
 def outcome_line(o):
-    if o.get("council_yes_pct") is not None:  # a council review (before 14 Dec)
-        return (f"{o['symbol']} ({o.get('setup') or 'no setup'}): council {o['council_yes_pct']}% vs "
-                f"{o.get('take_from_pct')}% needed; had it been taken: {o['exit_reason']}, {o['r']:+.2f}R")
     head = f"vetoed ({o['why']})" if o.get("vetoed") else "not taken"
     return (f"{o['symbol']} ({o.get('setup') or 'no setup'}, exit {o.get('exit_rule')}): {head}; "
             f"had it been taken: {o['exit_reason']}, {o['r']:+.2f}R")

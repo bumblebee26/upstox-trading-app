@@ -472,7 +472,6 @@ function decisionRow(e, summary) {
       placed: "Order placed", fill: "Filled", exit: "Closed"}[e.event] || e.event], ["Setup", v("setup")], ["Side", v("side") === "SELL" ? "Sell (short)" : v("side") ? "Buy" : ""],
     ["Quantity", v("qty") != null ? num(v("qty")) + " shares" : ""], ["Price", e.price != null ? rs(e.price, 2) : ""],
     ["Entry, stop, target", v("entry") != null ? `${rs(v("entry"), 2)}, ${rs(v("stop"), 2)}, ${rs(v("target"), 2)}` : ""], ["Reward ÷ risk", v("rr") != null ? num(v("rr"), 2) : ""],
-    ["AI YES", v("ai_yes_pct") != null ? num(v("ai_yes_pct")) + "%" : ""], ["Council YES", v("council_yes_pct") != null ? num(v("council_yes_pct")) + "%" : ""],
     ["Decided → filled", f.decided_price != null && f.price != null ? `${hmz(f.decided_at)} at ${rs(f.decided_price, 2)} → ${hmz(f.at_ist || f.written_at)} at ${rs(f.price, 2)} (${pct((f.price / f.decided_price - 1) * 100)})` : ""],
     ["Fill price", f.fill_basis ? `${f.fill_basis}, plus half the spread and 0.05% slippage` : ""],
     ["Result", e.event === "exit" ? srs(e.net_rs, 2) + " after charges" : ""]].filter(x => x[1]);

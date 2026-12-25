@@ -55,44 +55,34 @@ with a different stop just to get past a limit.
    been chosen on the setups' narrow stops; live, it reached 1 target in 27 trades). Claude may tighten a stop
    or exit early; never widen.
 
-The steps below describe the council flow used until 11 Dec; `review_trade` and `place_trade` remain for replays.
+How each step works:
 
-1. **Screen.** `screen` once per 5-minute candle; the AI picks at most three names (`trader/screen.py`).
-2. **Facts.** `get_facts` builds a packet: candles at 1, 5 and 15 minutes and daily, every indicator and pattern
-   in the catalog, levels, volume, sector and index, news and filings, flows, costs, and the pool's own record
-   (`trader/facts.py`).
-3. **Review.** `review_trade` with the setup's name (one of the playbook's 12, `engine.SETUPS`; anything else is
-   refused, so results and the base rate group by setup), entry, stop, target and reasons. The risk gate checks every limit and the costs,
-   including half the bid/ask spread seen now. The quick council then scores it: a skeptic and a tape reader
-   (Claude Sonnet, who see only the facts, never the AI's reasons) give their chance that the target is hit
-   before the stop or 15:15; a base rate worked out by code (how often the setup reached its target here)
-   counts once the setup has 10 real trades (`trader/council.py`). The review also returns the trade's own bar:
-   `break_even_pct` = (1 + costs ÷ risk) ÷ (1 + reward:risk, counted at most 2.5) and `take_from_pct`, 5 points
-   above it. The playbook says to take the trade when the council reaches `take_from_pct`, not 50%, unless a
-   member names a fact that breaks the setup. The AI makes the call; every score is logged.
-   At 16:10 the shadow job replays each reviewed-but-skipped trade with its own stop and target and reports
-   what it would have done, so the council's percentages can be checked against outcomes.
-   It also writes them to the journal (`skip_outcome`) and its run log; `gold.review_log` joins every review with
+- **Facts.** `get_facts` builds a packet: candles at 1, 5 and 15 minutes and daily, every indicator and pattern
+   in the catalog, levels, volume, sector and index, news and filings, flows and costs (`trader/facts.py`).
+- **Replays of the AI's choices.**
+   At 16:10 the shadow job replays each signal that wasn't taken, with its own exit rule, and reports what it
+   would have done.
+   It also writes them to the journal (`skip_outcome`) and its run log; `gold.review_log` joins every signal with
    its decision and result, shown on the Scorecard as "Reviewed trades". From 28 Dec (review 2) a skipped signal
    is replayed on the stop the live trade would have had (the cost floor) and its `r` is after Upstox's charges,
    sized like a live trade (₹200 risk); `r_before_costs` keeps the old measure.
    Trades the AI took are replayed the same way (`taken_outcome`), beside their real result (`real_r`), so January's
    review can compare its choices with its vetoes; a signal the risk gate blocked says so (`blocked`),
    and so does a veto that only names a gate limit (`gate_veto`); neither is the AI's judgement of the trade.
-   **Stops and costs (10 Dec):** costs are about 0.25% of the position for a round trip, and risk is fixed, so a
+- **Stops and costs (10 Dec).** Costs are about 0.25% of the position for a round trip, and risk is fixed, so a
    tight stop buys more shares and loses a large share of the risk to costs (a 0.5% stop: about 43%, needing ~57%
    wins). The playbook asks for stops at real levels, targets of 2R or more reachable today, and costs at most
    20% of the risk; `get_facts` gives `costs.min_stop_pct`, the tightest stop that meets it (the gate's hard limit
    stays 30%).
-4. **Approval.** In auto mode (the default) the trade goes ahead. With `/auto off`, Telegram asks YES/NO and no
+- **Approval.** In auto mode (the default) the trade goes ahead. With `/auto off`, Telegram asks YES/NO and no
    answer within 3 minutes means no trade.
-5. **Fill.** `place_trade` fills at the next 1-minute bar's open after the decision, never at the price that
+- **Fill.** The order fills at the next 1-minute bar's open after the decision, never at the price that
    triggered it, plus half the spread and 0.05% slippage. If Upstox hasn't published that bar yet, the engine
    looks again after it ends, then falls back to the live quote. The order is missed if that open is more than
    0.3% from the planned entry or past the stop. The decision's time and price are saved beside the fill.
-6. **Manage.** `adjust_stop` may only tighten or trail; `exit_position` closes at the live price. Code fires stops on
+- **Manage.** `adjust_stop` may only tighten or trail; `exit_position` closes at the live price. Code fires stops on
    the latest finished 1-minute candle.
-7. **Close.** Code squares off everything at 15:15. `end_of_day_report` writes the day's summary.
+- **Close.** Code squares off everything at 15:15. `end_of_day_report` writes the day's summary.
 
 Every step is written to the journal with its facts, so any day can be replayed (`scripts/replay.py`).
 The session runs in two phases, 08:58–12:25 and 12:27–15:20, so neither run hits GitHub's job limit.

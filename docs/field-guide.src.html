@@ -190,7 +190,7 @@ code{overflow-wrap:anywhere}
     <thead><tr><th>Folder</th><th>What it does</th><th>Start reading at</th></tr></thead>
     <tbody>
       <tr><td><code>core/</code></td><td>Storage, the Upstox client and its rate limiter, HTTP, secrets, journal, costs, indicators, NSE files</td><td><code>storage.py</code>, <code>upstox.py</code></td></tr>
-      <tr><td><code>trader/</code></td><td>The AI trader: MCP tools, engine, risk gate, ledger, council, pools, brief, Telegram</td><td><code>server.py</code> → <code>engine.py</code> → <code>risk.py</code></td></tr>
+      <tr><td><code>trader/</code></td><td>The AI trader: MCP tools, engine, risk gate, ledger, pools, brief, Telegram</td><td><code>server.py</code> → <code>engine.py</code> → <code>risk.py</code></td></tr>
       <tr><td><code>shadows/</code>, <code>backtest/</code></td><td>Rule strategies, their simulator, the minute backfill and the backtest</td><td><code>rules.py</code>, <code>run.py</code></td></tr>
       <tr><td><code>pipeline/</code>, <code>lakehouse/</code></td><td>Databricks bronze, silver and gold pipelines and the sync that starts them</td><td><code>lakehouse/sync.py</code></td></tr>
       <tr><td><code>appdata/</code></td><td>The app's data files, forecasts, the Databricks dashboard, the stories, 21 SQL queries</td><td><code>export.py</code>, <code>live.py</code></td></tr>
@@ -209,7 +209,7 @@ code{overflow-wrap:anywhere}
     <li><b>Terraform:</b> after a merge, the Terraform workflow waits for your approval on the <code>infra</code> environment, then applies.</li>
     <li><b>Telegram:</b> YES/NO on proposals, 👍/👎 to rate them, EXIT to close, ℹ️ for full reasons; <code>/ledger</code>, <code>/exit</code>, <code>/pause</code>, <code>/stop</code>, <code>/resume</code>, <code>/auto</code> and <code>/help</code> work at any time; the menu shows on "/" (docs/TELEGRAM.md).</li>
     <li><b>Failure alerts:</b> a stopped session or pool sends a Telegram line with the reason, for example Claude's usage limit and when it resets in IST.</li>
-    <li><b>Claude's usage:</b> the trader, the pools' council and the stories share your subscription's 5-hour limit. Keep heavy Claude work out of 09:00–15:30.</li>
+    <li><b>Claude's usage:</b> the trader, the pools' plan and the stories share your subscription's 5-hour limit. Keep heavy Claude work out of 09:00–15:30.</li>
     <li><b>Go-live (merged 5 Dec, live Mon 7 Dec):</b> the rehearsal switches are off; the 13:05 and 16:55 lakehouse loads and the guardian are on.</li>
     <li><b>Reviews</b> (mid-Dec, Thursday 24 Dec, then monthly): clean-up list, docs, this field guide. Code limits change only at a review.</li>
   </ol>
