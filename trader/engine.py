@@ -575,7 +575,11 @@ class Engine:
         updates, self.state["tg_offset"] = self.tg.poll(self.state["tg_offset"], wait=wait)
         for u in updates:
             if u["kind"] == "command":
-                self._command(u["text"])
+                try:
+                    self._command(u["text"])
+                except Exception as err:  # noqa: BLE001 - say so and go on: a crash here would repeat it every minute
+                    log.exception("command failed")
+                    self.tg.send(f"⚠️ {u['text'][:60]} didn't work ({type(err).__name__}). Nothing else is held up by it.")
             elif u["kind"] == "button":
                 self._button(u)
             elif u["kind"] == "reaction" and u.get("emoji") in ("👍", "👎"):

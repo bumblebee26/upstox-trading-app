@@ -1,4 +1,5 @@
 """lambdas.responder and lambdas.guardian: Telegram while no session runs, and the safety net for a dead session."""
+import re
 import shutil
 import subprocess
 import sys
@@ -6,6 +7,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from core import journal, storage
 from lambdas import guardian, responder
@@ -68,6 +70,23 @@ class ResponderTest(Base):
         self.assertEqual(self.state()["tg_offset"], before + 1)
         self.assertIn("No new entries", self.tg.sent[-1]["text"])
         self.assertEqual(len(journal.read(DAY, base_dir=self.local)), len(journal.read(DAY, base_dir=self.dir)))
+
+    def test_one_failing_command_is_reported_and_never_blocks_the_next(self):
+        # 26 Dec: /drop had no right to write the lessons file; the crash lost the offset, so every later command
+        # waited behind it and the ones before it were answered again each minute.
+        self.tg.updates = [{"kind": "command", "text": "/drop I2"}, {"kind": "command", "text": "/pause"}]
+        before = self.state()["tg_offset"]
+        with mock.patch.object(engine.lessons, "drop", side_effect=RuntimeError("AccessDenied")):
+            self.assertEqual(self.run_at(20, 0)["updates"], 2)
+        self.assertIn("/drop I2 didn't work", self.tg.sent[-2]["text"])
+        self.assertTrue(self.state()["paused"])
+        self.assertGreater(self.state()["tg_offset"], before)
+
+    def test_the_bot_may_write_every_folder_its_commands_change(self):
+        rights = (Path(__file__).resolve().parent.parent / "infra/aws/lambdas.tf").read_text()
+        writable = re.search(r"for k in (\[.*?\])", rights)[1]
+        for key in (engine.lessons.key("intraday"), engine.STATE_KEY):
+            self.assertIn(f'"{key.split("/")[0]}"', writable)
 
 
 class GuardianTest(Base):

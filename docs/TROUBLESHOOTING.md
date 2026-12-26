@@ -4,6 +4,7 @@
 
 | Symptom | Cause | Fix (where) |
 |---|---|---|
+| `/drop` did nothing, and later commands went unanswered (26 Dec) | The bot could read the lessons file but not write it; the crash made it try the same message again every minute | The bot may now write `lessons/` (`infra/aws/lambdas.tf`), and a failing command is reported and passed over (`trader/engine.py`) |
 | The first lessons run stopped with "Argument list too long" (26 Dec) | Two weeks of cases went to Claude as one command argument, which Linux caps at 128 KB | The prompt goes in on standard input (`trader/claude.py`), and a failed run now sends a Telegram alert |
 | The brief never showed "Results today" | NSE's live calendar starts at tomorrow | It reads the calendar saved the evening before (`core/nse.py` `results_due`, PR #134) |
 | One trade read as +47R in the review log | R was measured on the setup's narrow stop, not the wider stop the trade really had | The review log and the lessons use the cost-floor stop (`pipeline/trading/gold.py`, `trader/lessons.py`, PR #131) |
