@@ -50,4 +50,10 @@ jobs:
           FORCE: ${{ inputs.force && '--force' || '' }}
         run: |
           unset ANTHROPIC_API_KEY  # bill the subscription, never an API key
-          python -m trader.lessons $FORCE
+          python -m trader.lessons $FORCE 2> >(tee -a "$RUNNER_TEMP/lessons.err" >&2)
+
+      - name: Tell Telegram if the lessons failed
+        if: failure()
+        run: |
+          why=$(python scripts/save_transcript.py --reason-log "$RUNNER_TEMP/lessons.err" || echo "reason unknown")
+          python -c "import sys; from trader import telegram; telegram.notify(f'⚠️ The lessons job stopped: {sys.argv[1]}. Trading goes on with the lessons already saved; details in the Actions log.')" "$why"

@@ -83,6 +83,18 @@ class LessonsTest(unittest.TestCase):
         self.assertEqual(got["W"]["r"], -0.25)
         self.assertIsNone(got["V"]["would_have_r"])
 
+    def test_only_cases_with_a_result_are_shown_or_count_as_evidence(self):
+        intraday_day(self.store, self.base, "2026-12-22", 1)
+        for i in range(5):  # vetoes with no replay on the live stop
+            rid = f"U{i}"
+            journal.append("2026-12-22", "review", review_id=rid, symbol="U", base_dir=self.base, mirror=self.store)
+            journal.append("2026-12-22", "skipped", review_id=rid, symbol="U", why="late", veto=True, base_dir=self.base, mirror=self.store)
+        out = self.run_with([{"setup": None, "when": "late", "do": "veto", "trades": [f"U{i}" for i in range(5)]}])
+        self.assertEqual(out["intraday"]["lessons"], [])
+        self.assertIn("ABC0-2026-12-22", self.prompt)
+        self.assertNotIn('"U0"', self.prompt)
+        self.assertIn("intraday: 6 cases, 1 with a result", self.tg.sent[-1])
+
     def test_a_lesson_whose_vetoes_keep_stopping_winners_is_dropped(self):
         intraday_day(self.store, self.base, "2026-12-22", 5)
         ids = [f"ABC{i}-2026-12-22" for i in range(5)]
