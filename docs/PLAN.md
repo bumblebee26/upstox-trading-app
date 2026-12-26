@@ -17,7 +17,7 @@ on 1 Dec and are archived (their docs: `SHUTDOWN.md` in each). Nothing here uses
 | Minute history | 495 stocks and 21 indices, Jan 2022 – Nov 2026; the backfill is run by hand before a backtest |
 | Backtest | 3 Dec: no intraday rule holds up. 25 Dec, on the live stop floor: **0 of 82 rules hold up, and none passes the bar on any of 8 day types** |
 | Lakehouse, dashboard, phone app, stories, guardian | Running |
-| Lessons | First run Sat 26 Dec 11:30, then every 14 days |
+| Lessons | The first run on Sat 26 Dec failed (fixed the same day); started by hand after the fix, then every 14 days |
 | Real money | **Off.** The bar (`docs/GOAL.md`) is unchanged and not met |
 
 **Real intraday trades, 14–24 Dec:** 59 trades, +₹955 after charges, 39% winners. Charges took ₹1,194 of the ₹2,150
@@ -28,7 +28,7 @@ made before them. That is too few trades to tell skill from luck.
 | When | Step | Who |
 |---|---|---|
 | Sat 26 Dec, 10:15 | First long-term decision with the 200-day trend check and no event-only buys | automatic |
-| Sat 26 Dec, 11:30 | First two-weekly lessons | automatic |
+| Sun 27 Dec | First two-weekly lessons, started by hand; then Sat 9 Jan, 11:30 | Claude, then automatic |
 | Mon 28 Dec | First session where the AI sees results due today and big deals; first shadow day on the live cost floor (from 16:10: mornings-only O4 shadows, day types, taken trades replayed like vetoed ones) | automatic |
 | Early Jan, if a backtest is wanted | Run the backfill by hand (Actions › Backfill) to add December, then the backtest; its paper check gets its first shared days | owner |
 | From 12 Jan | Results season: check that "results due today" shows in the brief and that the AI uses it | Claude |

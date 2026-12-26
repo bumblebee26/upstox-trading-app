@@ -94,6 +94,11 @@ def cases(pool, store, base_dir, days):
     return out
 
 
+def with_result(case_list):
+    """Closed trades, and vetoed or skipped signals whose replay is known: the others prove nothing."""
+    return [c for c in case_list if c["kind"] == "trade" or c.get("would_have_r") is not None]
+
+
 _ASK = """You review a PAPER {pool} stock pool on NSE (dummy money). Below are its last two weeks: closed trades
 (r = result in multiples of the risk) and, for intraday, signals it vetoed or skipped with what they would have done
 (would_have_r). Find repeated mistakes: losses that share a condition, or vetoes that kept stopping winners.
@@ -122,7 +127,7 @@ def score(lesson, case_list):
 
 def update(state, proposed, case_list, today):
     """Merge Claude's lessons into the saved ones. Returns (state, notes)."""
-    ids = {c["id"] for c in case_list}
+    ids = {c["id"] for c in with_result(case_list)}
     notes, keep = [], []
     for x in state["lessons"]:
         x["score"] = score(x, case_list)
@@ -198,11 +203,12 @@ def run(store=None, base_dir=None, today=None, runner=run_claude, tg=telegram, f
     for pool in POOLS:
         st = load(pool, store)
         cs = cases(pool, store, base_dir, days)
-        proposed = ask(pool, cs, active(pool, store, today), runner=runner) if cs else []
+        known = with_result(cs)
+        proposed = ask(pool, known, active(pool, store, today), runner=runner) if known else []
         st, notes = update(st, proposed, cs, today)
         storage.put_json(key(pool), st, store=store)
         out[pool] = {"cases": len(cs), "lessons": [x["id"] for x in st["lessons"]], "notes": notes}
-        msg += [f"{pool}: {len(cs)} cases"] + [f"  {x['id']}: when {x['when']} → {x['do']}" for x in st["lessons"]] + \
+        msg += [f"{pool}: {len(cs)} cases, {len(known)} with a result"] + [f"  {x['id']}: when {x['when']} → {x['do']}" for x in st["lessons"]] + \
                [f"  ({n})" for n in notes]
     tg.send("\n".join(msg + ["/lessons lists them; /drop I2 removes one."]))
     return out
