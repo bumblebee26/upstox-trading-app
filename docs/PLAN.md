@@ -28,7 +28,7 @@ made before them. That is too few trades to tell skill from luck.
 | When | Step | Who |
 |---|---|---|
 | Sat 26 Dec, 10:15 | First long-term decision with the 200-day trend check and no event-only buys | automatic |
-| Sun 27 Dec | First two-weekly lessons, started by hand; then Sat 9 Jan, 11:30 | Claude, then automatic |
+| Sat 26 or Sun 27 Dec | First two-weekly lessons, started by hand after the fix; then Sat 9 Jan, 11:30 | Claude, then automatic |
 | Mon 28 Dec | First session where the AI sees results due today and big deals; first shadow day on the live cost floor (from 16:10: mornings-only O4 shadows, day types, taken trades replayed like vetoed ones) | automatic |
 | Early Jan, if a backtest is wanted | Run the backfill by hand (Actions › Backfill) to add December, then the backtest; its paper check gets its first shared days | owner |
 | From 12 Jan | Results season: check that "results due today" shows in the brief and that the AI uses it | Claude |
