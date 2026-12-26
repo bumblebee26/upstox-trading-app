@@ -31,7 +31,7 @@ COMMANDS = [
     ("resume", "Allow new intraday entries again"),
     ("auto", "/auto on: the AI places trades itself; /auto off: each trade waits for your YES"),
     ("lessons", "The lessons the trader learnt from its last trades (every 2 weeks)"),
-    ("drop", "Remove a lesson, e.g. /drop I2"),
+    ("drop", "Remove a lesson: tap the link beside it"),
     ("help", "All commands"),
 ]
 

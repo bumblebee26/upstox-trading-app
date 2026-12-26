@@ -2,6 +2,7 @@
 
   app/data/desk.json    the datasets (one per appdata/queries/*.sql file), the market values, the pools' holdings
                         and limits (from the trader's state bucket) and the last day's per-trade candle charts
+  app/data/<name>.json  the three big lists (LATER), which the app loads when their page opens
   app/data/stocks.json  every NSE stock for search and Explore (rebuilt once a day), with the index lists
   history/markets/      the market values book (today and the previous saved day) and a copy for each day
   history/indices/      the index lists (refreshed once a month)
@@ -22,10 +23,13 @@ from appdata import live, markets, sql, state, stocks
 from core import http, storage, upstox
 from lakehouse import guard
 from shadows import rules
+from trader import telegram
 
 IST = timezone(timedelta(hours=5, minutes=30))
 QUERIES = Path(__file__).parent / "queries"
 DESK, STOCKS = "app/data/desk.json", "app/data/stocks.json"
+LATER = ("forecast_lines", "shadow_trades", "deals")  # big lists in files of their own, loaded when their page opens
+WARN_BYTES = 4_000_000  # a phone can keep a saved copy of about 5 MB; past that it silently keeps an old one (26 Dec)
 BOOK, INDICES = "history/markets/book.json", "history/indices/book.json"
 WATCHLIST = "brief/watchlist.json"  # in the state bucket, read by the 08:40 brief (trader/brief.py)
 POOL_INPUTS = "brief/pools.json"     # in the state bucket, read by the 20:45 pools job (trader/pools.py)
@@ -139,13 +143,25 @@ def build(day, app, query=sql.query, fetch=http.request, market_values=markets.f
     near = home(book, previous=(previous or {}).get("home"))  # Close to home chart; failed series keep their last copy
     failed += [f"markets: {m}" for m in missing] + [f"index: {i}" for i in index_failed]
     failed += [f"close to home: {n}" for n in near["failed"]]
+    count = len(datasets)
+    for name in LATER:  # a failed one is not in datasets, so its last file stays
+        rows = datasets.pop(name, None)
+        if rows:
+            storage.put_json(f"app/data/{name}.json", rows, store=app)
     payload = {"updated_at": datetime.now(IST).isoformat(timespec="seconds"), "datasets": datasets,
                "markets": markets.rows(book), "pools": pools, "charts": charts,
                "world": {"days": globe.get("days", []), "series": globe.get("series", {})},
                "home": {"days": near["days"], "series": near["series"]}, "feed_today": feed, "holidays": closed, "failed": failed,
                "rehearsal": storage.showing_rehearsal(), "rules": rules.all_rules()}
     storage.put_json(DESK, payload, store=app)
-    return {"datasets": len(datasets), "markets": len(payload["markets"]), "failed": failed}
+    size, before = (len(json.dumps(x, ensure_ascii=False).encode()) for x in (payload, previous))
+    if size > WARN_BYTES >= before:
+        try:
+            telegram.notify(f"⚠️ The app's data file has grown to {size / 1e6:.1f} MB. Past about 5 MB, phones stop saving a copy for "
+                            "when the network fails. Ask Claude to trim it.")
+        except Exception as err:  # noqa: BLE001 - the data is already saved
+            print(f"telegram failed: {err}")
+    return {"mb": round(size / 1e6, 2), "datasets": count, "markets": len(payload["markets"]), "failed": failed}
 
 
 if __name__ == "__main__":

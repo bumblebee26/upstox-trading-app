@@ -129,7 +129,9 @@ done. It writes up to 5 lessons a pool, saved in `lessons/<pool>.json` and sent 
 - intraday signals list the lessons for their setup, and a veto may cite one by id; swing and long-term plans see
   them, and a buy that matches one must say how it differs;
 - a lesson cited in 3 or more vetoes whose trades would have made money overall is dropped;
-- lessons never change code limits, stops or sizes; the owner can drop one with `/drop`.
+- a veto on a clock time alone is not kept (from 26 Dec): the O4 shadows test entry times;
+- lessons never change code limits, stops or sizes; the owner can drop one by tapping the link beside it in `/lessons`;
+- the app's data is updated after each run, so it shows the new lessons the same day.
 
 ## 4. Costs
 

@@ -524,8 +524,12 @@ class LessonsInSessionTest(unittest.TestCase):
     def test_the_owner_lists_and_drops_lessons(self):
         self.e._command("/lessons")
         self.assertIn("I2 (intraday, VWAP loss): when short in an up market", self.tg.sent[-1]["text"])
-        self.e._command("/drop I2")
+        self.e._command("/drop")  # alone: the list, with a link beside each
+        self.assertIn("/drop_I2", self.tg.sent[-1]["text"])
+        self.e._command("/drop_I2")
         self.assertIn("Dropped I2", self.tg.sent[-1]["text"])
+        self.e._command("/drop l1")
+        self.assertIn("Dropped I1", self.tg.sent[-1]["text"])
 
 
 class StopFloorAndReportTest(unittest.TestCase):

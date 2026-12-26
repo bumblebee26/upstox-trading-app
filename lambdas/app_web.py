@@ -20,6 +20,9 @@ FILES = {
     "data/stocks.json": "application/json",
     "data/live.json": "application/json",
     "data/stories.json": "application/json",
+    "data/forecast_lines.json": "application/json",
+    "data/shadow_trades.json": "application/json",
+    "data/deals.json": "application/json",
 }
 
 SECURITY_HEADERS = {
@@ -64,7 +67,7 @@ def handler(event, context):
     body = obj["Body"].read() if method == "GET" else b""
     extra = {"cache-control": "no-cache" if target.startswith("data/") else "max-age=300",  # data changes each export
              "vary": "accept-encoding"}
-    # Compressed, the 4.3 MB desk.json is about 0.5 MB: a quicker phone download, far from AWS's 6 MB response limit.
+    # Compressed, desk.json (4.3 MB on 21 Dec) is about a ninth of its size: a quicker phone download, far from AWS's 6 MB response limit.
     if "gzip" in (event.get("headers") or {}).get("accept-encoding", ""):
         body, extra["content-encoding"] = gzip.compress(body, 6), "gzip"
     return _response(200, body, FILES[target], extra)

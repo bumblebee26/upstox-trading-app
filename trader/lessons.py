@@ -21,7 +21,7 @@ from trader.claude import run_claude
 
 log = logging.getLogger("upx")
 IST = timezone(timedelta(hours=5, minutes=30))
-POOLS = {"intraday": "I", "swing": "S", "long_term": "L"}
+POOLS = {"intraday": "I", "swing": "S", "long_term": "T"}  # not L: on a phone it looks like I (26 Dec)
 FIRST_RUN = date(2026, 12, 26)  # two weeks after the 12 Dec reset, so it learns only from the new rules
 EVERY_DAYS, WINDOW_DAYS, KEEP_DAYS = 14, 14, 42
 MIN_TRADES, MAX_LESSONS = 5, 5
@@ -105,7 +105,8 @@ _ASK = """You review a PAPER {pool} stock pool on NSE (dummy money). Below are i
 Give at most {n} lessons as one JSON object and nothing else:
 {{"lessons": [{{"setup": "<a setup name, or null for all>", "when": "<the condition, in terms the tools return>",
 "do": "<veto, demand more, size nothing different, or exit earlier: one sentence>", "trades": ["<case id>", ...]}}]}}
-Each lesson must list at least {m} case ids that show it. No lesson is better than a weak one.
+Each lesson must list at least {m} case ids that show it. A clock time alone is never a reason to veto (entry times are
+tested separately): name what the market or the stock was doing. No lesson is better than a weak one.
 CASES: {cases}
 LESSONS IN FORCE (keep one only if the cases still show it; same wording keeps its id): {old}"""
 
@@ -123,6 +124,16 @@ def score(lesson, case_list):
     cited = [c for c in case_list if c.get("kind") == "veto" and re.search(rf"\b{lesson['id']}\b", c.get("fact") or "")]
     rs = [c["would_have_r"] for c in cited if c.get("would_have_r") is not None]
     return {"vetoes": len(cited), "would_have_r": round(sum(rs), 2)}
+
+
+_CLOCK_WORDS = set("a after am and at before between buy either entry from in is ist later long or sell short side signal than "
+                   "the time to until when".split())
+
+
+def clock_only(when):
+    """True when a condition names only a clock time (and perhaps a side), nothing about the market or the stock."""
+    text, times = re.subn(r"\d{1,2}:\d{2}", " ", when.lower())
+    return times > 0 and not set(re.findall(r"[a-z0-9]+", text)) - _CLOCK_WORDS
 
 
 def update(state, proposed, case_list, today):
@@ -143,6 +154,9 @@ def update(state, proposed, case_list, today):
         when, do = str(p.get("when") or "").strip(), str(p.get("do") or "").strip()
         if len(set(trades)) < MIN_TRADES or not when or not do:
             notes.append(f"not kept (fewer than {MIN_TRADES} trades): {when[:60]}")
+            continue
+        if do.lower().startswith("veto") and clock_only(when):
+            notes.append(f"not kept (a veto on clock time alone): {when[:60]}")
             continue
         rs = [c["r"] for c in case_list if c["id"] in trades and c.get("r") is not None]
         evidence = {"trades": sorted(set(trades)), "n": len(set(trades)),
@@ -170,7 +184,7 @@ def due(today, last_run):
 
 def drop(pool_or_id, store):
     """/drop I2 from Telegram: the owner removes a lesson."""
-    lid = pool_or_id.upper()
+    lid = re.sub(r"^L", "I", pool_or_id.upper())  # a small L typed for a capital I
     pool = next((p for p, letter in POOLS.items() if lid.startswith(letter)), None)
     if not pool:
         return f"No lesson {lid}."
@@ -189,7 +203,7 @@ def listing(store, today):
     for pool in POOLS:
         for x in active(pool, store, today):
             lines.append(f"{x['id']} ({pool}{', ' + x['setup'] if x.get('setup') else ''}): when {x['when']} → "
-                         f"{x['do']} ({x['evidence']['n']} trades, avg {x['evidence']['avg_r']}R)")
+                         f"{x['do']} ({x['evidence']['n']} trades, avg {x['evidence']['avg_r']}R). Remove: /drop_{x['id']}")
     return "\n".join(["📚 Lessons in force"] + lines) if lines else "📚 No lessons in force."
 
 
@@ -210,7 +224,7 @@ def run(store=None, base_dir=None, today=None, runner=run_claude, tg=telegram, f
         out[pool] = {"cases": len(cs), "lessons": [x["id"] for x in st["lessons"]], "notes": notes}
         msg += [f"{pool}: {len(cs)} cases, {len(known)} with a result"] + [f"  {x['id']}: when {x['when']} → {x['do']}" for x in st["lessons"]] + \
                [f"  ({n})" for n in notes]
-    tg.send("\n".join(msg + ["/lessons lists them; /drop I2 removes one."]))
+    tg.send("\n".join(msg + ["/lessons lists them, each with a link that removes it."]))
     return out
 
 

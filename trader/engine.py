@@ -590,6 +590,8 @@ class Engine:
     def _command(self, text):
         cmd, *rest = text.split()
         cmd = cmd.lower().split("@")[0]
+        if cmd.startswith("/drop_"):  # the link beside each lesson: /drop_I2
+            cmd, rest = "/drop", [cmd[6:]]
         if cmd in ("/pause", "/stop"):
             self.state["paused" if cmd == "/pause" else "stopped"] = True
             self.tg.send("⏸ No new entries until /resume. Open positions are still managed.")
@@ -604,9 +606,9 @@ class Engine:
             self.tg.send(messages.ledger(self.state))
         elif cmd == "/exit" and rest:
             self.exit_position(rest[0].upper(), why="you asked", reason="owner_exit")
-        elif cmd == "/lessons":
+        elif cmd == "/lessons" or cmd == "/drop" and not rest:
             self.tg.send(lessons.listing(self.store, self.now().date()))
-        elif cmd == "/drop" and rest:
+        elif cmd == "/drop":
             self.tg.send(lessons.drop(rest[0], self.store))
         else:  # /help, /start, or anything unknown
             self.tg.send(telegram.help_text())

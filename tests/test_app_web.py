@@ -1,11 +1,13 @@
 """lambdas/app_web.py: the app is served only at /<secret path>/<known file>; everything else is 404."""
 import base64
 import gzip
+import json
 import os
 import re
 import unittest
 from unittest import mock
 
+from appdata import export
 from lambdas import app_web
 
 SECRET = "0f3c2a9e-secret"
@@ -25,6 +27,13 @@ class RouteTest(unittest.TestCase):
         self.assertIn("data/stories.json", wanted)
         for name in wanted:
             self.assertEqual(app_web.route(f"/{SECRET}/{name}", SECRET), (200, name), name)
+
+    def test_the_lists_loaded_on_their_own_pages_are_exported_and_served(self):
+        page = open(os.path.join(os.path.dirname(__file__), "..", "app", "index.html")).read()
+        later = json.loads(re.search(r"const LATER = (\[.*?\]);", page)[1])
+        self.assertEqual(tuple(later), export.LATER)
+        for name in later:
+            self.assertEqual(app_web.route(f"/{SECRET}/data/{name}.json", SECRET)[0], 200, name)
 
     def test_the_data_download_gives_up_and_falls_back_to_the_saved_copy(self):
         # 21 Dec: a stalled download kept the opening screen up for good; a time limit makes it an error,
