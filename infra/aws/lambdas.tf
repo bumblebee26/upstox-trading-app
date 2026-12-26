@@ -42,7 +42,7 @@ resource "aws_iam_role" "ops" {
   permissions_boundary = local.boundary
 }
 
-# The responder and guardian read and write the intraday state, journal, feed and their own notes, read the
+# The responder and guardian read and write the intraday state, journal, feed, lessons (/drop) and their own notes, read the
 # session claims, and read the Upstox and Telegram secrets. Nothing else.
 data "aws_iam_policy_document" "ops" {
   statement {
@@ -58,7 +58,7 @@ data "aws_iam_policy_document" "ops" {
   statement {
     sid       = "WriteStateJournalFeedNotes"
     actions   = ["s3:PutObject"]
-    resources = [for k in ["state", "journal", "feed", "guardian"] : "${module.state_bucket.arn}/${k}/*"]
+    resources = [for k in ["state", "journal", "feed", "guardian", "lessons"] : "${module.state_bucket.arn}/${k}/*"]
   }
   statement {
     sid     = "ReadOwnSecrets"
