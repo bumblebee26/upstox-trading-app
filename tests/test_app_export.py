@@ -4,6 +4,7 @@ import json
 import re
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date
 from pathlib import Path
 
@@ -126,6 +127,27 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(listed["stocks"][0]["lot"], 750)
         self.assertEqual(listed["indices"]["Nifty 50"], ["SBIN"])
         self.assertIsNotNone(storage.get_json("history/markets/2026-11-28.json", store=self.app))
+
+    def test_the_big_lists_get_their_own_files_and_a_failed_one_keeps_its_last(self):
+        self.run_once(date(2026, 11, 27))
+        desk = storage.get_json("app/data/desk.json", store=self.app)
+        self.assertFalse(set(export.LATER) & set(desk["datasets"]))
+        self.assertEqual(storage.get_json("app/data/deals.json", store=self.app)["rows"][0]["client"], "A FUND")
+        good = self.query
+
+        def query(text):
+            if "gold.deals_board" in text:
+                raise RuntimeError("warehouse hiccup")
+            return good(text)
+        self.query = query
+        self.assertIn("deals", self.run_once(date(2026, 11, 28))["failed"])
+        self.assertEqual(storage.get_json("app/data/deals.json", store=self.app)["rows"][0]["client"], "A FUND")
+
+    def test_one_alert_when_the_main_file_grows_past_the_limit(self):
+        with mock.patch.object(export, "WARN_BYTES", 10), mock.patch.object(export.telegram, "notify") as tell:
+            self.run_once(date(2026, 11, 27))
+            self.run_once(date(2026, 11, 28))  # still over: told once, not five times a day
+        self.assertEqual(tell.call_count, 1)
 
     def test_the_brief_watchlist_keeps_nifty_500_members_for_the_morning(self):
         self.run_once(date(2026, 11, 28))

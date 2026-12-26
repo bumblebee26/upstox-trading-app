@@ -30,8 +30,11 @@ shows "Not found".
 
 Each export writes:
 
-- `app/data/desk.json`: every dataset's rows, the market values with their day change, and a list of anything
+- `app/data/desk.json`: every other dataset's rows, the market values with their day change, and a list of anything
   that failed. A dataset that fails keeps its previous rows.
+- `app/data/forecast_lines.json`, `shadow_trades.json`, `deals.json`: the three biggest lists, loaded when a page
+  first needs them (from 26 Dec). With them inside, `desk.json` outgrew the 5 MB a phone can save for when the network
+  fails. A Telegram alert says when `desk.json` grows past 4 MB; the job's log line gives its size (`mb`).
 - `app/data/stocks.json`: every NSE stock (symbol, name, industry, indices, F&O lot, Upstox link), rebuilt once a
   day. Index lists come from NSE's index files and refresh once a month.
 - `history/markets/`: the market values book (today and the previous saved day) and a copy for each day.

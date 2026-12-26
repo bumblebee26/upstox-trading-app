@@ -70,6 +70,7 @@ The history volume `/Volumes/upx/bronze/history/` holds the old lakehouse's NSE 
 |---|---|---|---|
 | `app/index.html` (+ icon, manifest) | The whole phone app | each Terraform apply | `infra/aws/app.tf` |
 | `app/data/desk.json` | Every dataset the app shows (one per `appdata/queries/*.sql`), market values, pools, Close to home, World vs India, today's feed | 08:50 (Mon–Sat), 13:05, 16:55, 20:05 and 21:15 | `appdata/export.py` |
+| `app/data/forecast_lines.json`, `shadow_trades.json`, `deals.json` | The three biggest lists, loaded when their page opens | with `desk.json` | `appdata/export.py` |
 | `app/data/live.json` | Index values, the intraday pool, today's events and feed | every 10 min, 09:05–15:55 | `appdata/live.py` |
 | `app/data/stocks.json` | Every NSE stock for Explore and search | once a day | `appdata/export.py` |
 | `app/data/stories.json` | Today's stories and the latest reviews | 08:45, 17:10, Saturday 11:00 | `appdata/stories.py` |

@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: write  # starts the app's update after the lessons
 
 concurrency:
   group: lessons
@@ -46,11 +47,22 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Learn from the last two weeks
+        id: learn
         env:
           FORCE: ${{ inputs.force && '--force' || '' }}
         run: |
           unset ANTHROPIC_API_KEY  # bill the subscription, never an API key
-          python -m trader.lessons $FORCE 2> >(tee -a "$RUNNER_TEMP/lessons.err" >&2)
+          python -m trader.lessons $FORCE > "$RUNNER_TEMP/lessons.out" 2> >(tee -a "$RUNNER_TEMP/lessons.err" >&2)
+          cat "$RUNNER_TEMP/lessons.out"
+          grep -q '"skipped": "not due"' "$RUNNER_TEMP/lessons.out" || echo "ran=true" >> "$GITHUB_OUTPUT"
+
+      # Lessons are saved after the morning's app update; without this the app would show them only on Monday.
+      - name: Update the app's data, so it shows the lessons
+        if: steps.learn.outputs.ran == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run lakehouse.yml --repo "$GITHUB_REPOSITORY" --ref main
 
       - name: Tell Telegram if the lessons failed
         if: failure()

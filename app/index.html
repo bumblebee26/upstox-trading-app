@@ -179,7 +179,7 @@ try { if (sessionStorage.getItem("upx-opened")) document.getElementById("splash"
 // ---- State and preferences (kept on this phone only) -------------------------------------------------------
 const P = (() => { try { return JSON.parse(localStorage.getItem("upx-prefs") || "{}"); } catch (e) { return {}; } })();
 function save() { try { localStorage.setItem("upx-prefs", JSON.stringify(P)); } catch (e) { /* private mode */ } }
-const S = {tab: P.tab || "stocks", sub: P.sub || "desk", q: "", open: {}, sector: null, page: null,
+const S = {tab: P.tab || "stocks", sub: P.sub || "desk", q: "", open: {}, later: {}, sector: null, page: null,
            list: 0, feed: "All", data: null, stocks: null, error: null};
 if (P.theme) document.documentElement.dataset.theme = P.theme;
 
@@ -228,7 +228,21 @@ const liveOn = () => !!(S.live && S.live.day === istDay() && Date.now() - new Da
 const LIVE_DS = {  // today's intraday events, newer than the last full update
   decisions: rows => S.live.events.slice().reverse().concat(rows.filter(r => !(r.pool === "intraday" && r.trade_date === S.live.day))),
 };
-const ds = name => { const rows = ((S.data && S.data.datasets && S.data.datasets[name]) || {}).rows || [];
+// The three biggest lists have their own files (appdata/export.py LATER), loaded when a page first needs them: with them,
+// desk.json outgrew the 5 MB a phone can save (26 Dec). Loaded again after each new export; the last rows stay meanwhile.
+const LATER = ["forecast_lines", "shadow_trades", "deals"];
+function later(name) {
+  const l = S.later[name] = S.later[name] || {rows: null};
+  if (S.data && l.at !== S.data.updated_at) {
+    l.at = S.data.updated_at; l.failed = false;
+    fetch(`data/${name}.json`, {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(d => { l.rows = d.rows || []; }).catch(() => { l.failed = true; }).then(render);
+  }
+  return l.rows || [];
+}
+const laterNote = name => (S.later[name] || {}).rows ? "" : note((S.later[name] || {}).failed ? "This list needs a connection. Pull down to try again." : "Loading…");
+const ds = name => { if (LATER.includes(name) && !(S.data && S.data.datasets && S.data.datasets[name])) return later(name);
+  const rows = ((S.data && S.data.datasets && S.data.datasets[name]) || {}).rows || [];
   if (name === "feed") return feedNow(rows);
   return liveOn() && LIVE_DS[name] ? LIVE_DS[name](rows) : rows; };
 function feedNow(rows) {  // today's Telegram messages (08:50 update, then the live file every 10 min) before the lakehouse copy
@@ -634,7 +648,7 @@ const EXIT_WHY = {stop: "stop", target: "target", square_off: "15:15 close", tra
   candle_stop: "candle close past the stop", vwap: "back through VWAP", weak: "two weak closes"};
 function shadowTrades(v) {  // a shadow's trades of the last 10 days (intraday shadows only), newest first
   const t = ds("shadow_trades").filter(r => r.variant === v);
-  if (!t.length) return "";
+  if (!t.length) return /^[AE]\d/.test(v) ? laterNote("shadow_trades") : "";
   return `<span class="lbl" style="margin-top:8px">Trades, last 10 days</span>` + topN("sht" + v, t.map(r => row(`${esc(r.symbol)} ${link(r.symbol)}`,
     `${dm(r.day)}, ${r.side === "SELL" ? "short" : "long"} ${r.entry_at}–${r.exit_at}, ${EXIT_WHY[r.exit_reason] || esc(r.exit_reason || "")}`,
     two(srs(r.net_rs), r.r == null ? "" : `${r.r > 0 ? "+" : ""}${num(r.r, 2)}R`), cls(r.net_rs))));
@@ -877,7 +891,7 @@ function explorePage() {  // one selected index, sector or list on its own page
     rows = sec ? sec.rows.slice().sort((a, b) => b.change_pct - a.change_pct).map(r => srow(r.symbol)) : [];
   } else rows = lists[name] ? lists[name]() : [];
   const back = `<button class="more" data-back="1" style="font-size:14px">‹ Explore</button>`;
-  return back + card(esc(name), (extra ? `<span>${extra}</span>` : "") + (rows.length ? rows.join("") : note("Nothing here today.")), `<span class="lbl">${rows.length}</span>`);
+  return back + card(esc(name), (extra ? `<span>${extra}</span>` : "") + (rows.length ? rows.join("") : (name === "Bulk and block deals" && laterNote("deals")) || note("Nothing here today.")), `<span class="lbl">${rows.length}</span>`);
 }
 function exploreTab() {
   if (!S.stocks) { loadStocks(); return card("", note("The stock list hasn't loaded yet.")); }
@@ -923,7 +937,7 @@ function forecastChart(id, it) {
 }
 function forecastCard(pool) {
   const items = forecastItems(pool);
-  if (!items.length) return "";
+  if (!items.length) { const n = laterNote("forecast_lines"); return n ? card("Forecasts", n) : ""; }
   const rows = items.map((it, i) => {
     const m = it.meta, last = (it.latest.length ? it.latest : it.first).slice(-1)[0] || {}, id = `fc-${pool}-${m.source}-${m.ref}`.replace(/[^\w-]/g, "_");
     const when = m.unit === "day" ? `by ${dm(last.x)}` : `by ${hmz(last.x)}`;
@@ -1121,6 +1135,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && S.q) { S.q
 
 // ---- Load: the latest data, or the copy saved on this phone ---------------------------------------------------
 async function fetchDesk() {
+  for (const l of Object.values(S.later)) if (l.failed) l.at = null;  // a refresh tries a failed list again
   try {
     const r = await fetch("data/desk.json", {cache: "no-cache", signal: localStorage.getItem("upx-desk") ? AbortSignal.timeout(20000) : undefined});  // a stalled download falls back to the saved copy; with none, wait
     if (!r.ok) throw new Error("HTTP " + r.status);

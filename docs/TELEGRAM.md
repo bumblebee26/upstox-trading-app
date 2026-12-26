@@ -22,7 +22,7 @@ also Sat 10:15) and have no commands; their messages carry 👍/👎 buttons for
 | `/auto on` | The AI places each trade itself once the risk gate allows it (the default) |
 | `/auto off` | Each trade the risk gate allows waits up to 3 minutes for your ✅ YES; no answer means no trade |
 | `/lessons` | The lessons in force for each pool (learnt every two weeks from its own trades), with their evidence |
-| `/drop I2` | Removes that lesson at once |
+| `/drop_I2` | The link beside each lesson: a tap removes it at once. Typing `/drop I2` works too (a small L counts as a capital I); `/drop` alone lists the lessons |
 | `/help` | The list above. `/start` and any unknown command give the same list |
 
 `/balance` and `/status` are other names for `/ledger`. `/pause` and `/stop` stay on across days until `/resume`.

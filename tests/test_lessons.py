@@ -114,10 +114,21 @@ class LessonsTest(unittest.TestCase):
         intraday_day(self.store, self.base, "2026-12-22", 5)
         self.run_with([{"setup": None, "when": "late entries", "do": "veto",
                         "trades": [f"ABC{i}-2026-12-22" for i in range(5)]}])
-        self.assertIn("Dropped I1", lessons.drop("i1", self.store))
+        self.assertIn("/drop_I1", lessons.listing(self.store, SAT))  # a tap sends it: no typing
+        self.assertIn("Dropped I1", lessons.drop("l1", self.store))   # 26 Dec: a small L looks like a capital I
         self.assertEqual(lessons.active("intraday", self.store, SAT), [])
         self.assertEqual(lessons.drop("S9", self.store), "No lesson S9.")
         self.assertEqual(lessons.listing(self.store, SAT), "📚 No lessons in force.")
+
+    def test_a_veto_on_the_clock_alone_is_not_kept(self):
+        # 26 Dec: "veto 11:10 to 11:14" came from 8 trades; entry times are tested by the O4 shadows instead
+        intraday_day(self.store, self.base, "2026-12-22", 5)
+        ids = [f"ABC{i}-2026-12-22" for i in range(5)]
+        out = self.run_with([{"setup": None, "when": "side is BUY and the signal time is from 12:00 to 12:59", "do": "Veto: all lost", "trades": ids},
+                             {"setup": None, "when": "after 12:30 with price more than 2 ATR from VWAP", "do": "veto", "trades": ids},
+                             {"setup": None, "when": "signal time 12:30 or later", "do": "Demand more than VWAP", "trades": ids}])
+        self.assertEqual([x["when"][:5] for x in lessons.load("intraday", self.store)["lessons"]], ["after", "signa"])
+        self.assertIn("clock time alone", out["intraday"]["notes"][0])
 
     def test_pool_trades_carry_their_facts_and_result(self):
         common = dict(base_dir=self.base, mirror=self.store, name="swing")
