@@ -92,7 +92,9 @@ def review_log():
         F.max(F.coalesce(F.expr("raw:veto::boolean"), F.lit(False))).alias("veto"))
     taken = ev.where("event = 'exit'").groupBy("review_id").agg(
         F.round(F.sum("net_rs"), 2).alias("net_rs"), F.max_by("reason", "written_at").alias("exit_reason"))
-    replay = ev.where("event = 'skip_outcome'").groupBy("review_id").agg(
+    # Only replays on the stop a real trade would get and after charges (from 28 Dec; they carry r_before_costs). The
+    # older ones used the setup's narrow stop: down to -22R, and "vetoes saved 272R" on the Scorecard.
+    replay = ev.where("event = 'skip_outcome' AND raw:r_before_costs IS NOT NULL").groupBy("review_id").agg(
         F.max_by(F.expr("raw:r::double"), "written_at").alias("replay_r"),
         F.max_by(F.expr("raw:exit_reason::string"), "written_at").alias("replay_exit"))
     return (rev.join(placed, "review_id", "left").join(floors, "review_id", "left").join(skipped, "review_id", "left")

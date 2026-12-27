@@ -123,14 +123,31 @@ def filings(symbol, now=None, days=2, fetch=quick_fetch, top=5):
     return [f for _, f in sorted(out, key=lambda x: x[0], reverse=True)][:top]
 
 
+def _of_day(day, days, rows):
+    """The rows, if the file is that day's own (or empty). On a holiday NSE serves the last session's file again."""
+    if days and day.isoformat() not in days:
+        raise ValueError(f"the file is for {max(d or '?' for d in days)}")
+    return rows
+
+
+def _bhav_of(day, text):
+    lines = csv.DictReader(io.StringIO(text), skipinitialspace=True)
+    return _of_day(day, {_day(r.get("DATE1") or "", "%d-%b-%Y") for r in lines}, parse_bhav(text))
+
+
+def _deals_of(day, text):
+    rows = parse_deals(text)
+    return _of_day(day, {r["day"] for r in rows}, rows)
+
+
 def save_day(day, store=None, fetch=fetch):
     """Fetch and save the day's files; one missing or refused file doesn't stop the others.
     Returns how many rows each file had (None: not available)."""
     store = store or storage.backend()
     jobs = {
-        "bhav": (BHAV_URL.format(ddmmyyyy=day.strftime("%d%m%Y")), lambda b: parse_bhav(b.decode("utf-8", "replace"))),
-        "bulk": (BULK_URL, lambda b: parse_deals(b.decode("utf-8", "replace"))),
-        "block": (BLOCK_URL, lambda b: parse_deals(b.decode("utf-8", "replace"))),
+        "bhav": (BHAV_URL.format(ddmmyyyy=day.strftime("%d%m%Y")), lambda b: _bhav_of(day, b.decode("utf-8", "replace"))),
+        "bulk": (BULK_URL, lambda b: _deals_of(day, b.decode("utf-8", "replace"))),
+        "block": (BLOCK_URL, lambda b: _deals_of(day, b.decode("utf-8", "replace"))),
         "filings": (FILINGS_URL, json.loads),
         "calendar": (CALENDAR_URL, lambda b: parse_calendar(json.loads(b))),
     }

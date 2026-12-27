@@ -45,6 +45,8 @@ def nse_eq_daily():
         "v:prev_close::double AS prev_close", "v:volume::bigint AS volume",
         "v:turnover_lacs::double * 1e5 AS turnover_rs", "v:deliv_qty::bigint AS deliv_qty",
         "v:deliv_pct::double AS deliv_pct", "'nse_daily' AS source", "_file_modified_at"), "day", "symbol")
+    # Christmas 2026 was saved with 24 Dec's prices (core/nse.py now refuses another day's file).
+    daily = daily.where("day <> DATE'2026-12-25'")
     both = daily.withColumn("_priority", F.lit(1)).unionByName(_history_eq())
     w = Window.partitionBy("day", "symbol", "series").orderBy("_priority")
     return both.withColumn("_rn", F.row_number().over(w)).where("_rn = 1").drop("_rn", "_priority")
