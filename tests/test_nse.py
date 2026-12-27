@@ -89,6 +89,18 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(storage.get_json("nse/2026-11-26/filings.json", store=store)[0]["desc"], "Outcome of Board Meeting")
         self.assertIsNone(storage.get_json("nse/2026-11-26/bhav.json", store=store))
 
+    def test_another_days_prices_and_deals_are_never_saved_as_todays(self):
+        # Christmas 2026: NSE served 24 Dec's files again and they were saved as a trading day of their own.
+        store = storage.Local(tempfile.mkdtemp())
+
+        def fetch(url):
+            return BHAV.encode() if "bhavdata" in url else DEALS.encode() if url.endswith(".csv") else b"[]"
+
+        out = nse.save_day(date(2026, 11, 27), store=store, fetch=fetch)
+        self.assertEqual(out, {"bhav": None, "bulk": None, "block": None, "filings": 0, "calendar": 0})
+        self.assertIsNone(storage.get_json("nse/2026-11-27/bulk.json", store=store))  # not [], or the brief would stop there
+        self.assertEqual(nse.save_day(date(2026, 11, 26), store=store, fetch=fetch)["bhav"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

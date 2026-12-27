@@ -4,6 +4,8 @@
 
 | Symptom | Cause | Fix (where) |
 |---|---|---|
+| Markets showed 25 Dec, a holiday, with 24 Dec's prices | NSE served the last session's files again and the evening job saved them as the day's own | A file for another day is refused (`core/nse.py`); the extra day is left out in `pipeline/market/silver.py` |
+| The Scorecard said the vetoes saved 272R | The replays of 14–24 Dec used the setup's narrow stop | Only replays on the real stop count, from 28 Dec (`pipeline/trading/gold.py` `review_log`) |
 | `/drop` did nothing, and later commands went unanswered (26 Dec) | The bot could read the lessons file but not write it; the crash made it try the same message again every minute | The bot may now write `lessons/` (`infra/aws/lambdas.tf`), and a failing command is reported and passed over (`trader/engine.py`) |
 | The first lessons run stopped with "Argument list too long" (26 Dec) | Two weeks of cases went to Claude as one command argument, which Linux caps at 128 KB | The prompt goes in on standard input (`trader/claude.py`), and a failed run now sends a Telegram alert |
 | The brief never showed "Results today" | NSE's live calendar starts at tomorrow | It reads the calendar saved the evening before (`core/nse.py` `results_due`, PR #134) |
