@@ -4,6 +4,7 @@
 
 | Symptom | Cause | Fix (where) |
 |---|---|---|
+| No job started all morning; the kicker's log said "Bad credentials" (28 Dec) | The GitHub token that starts the jobs had expired | Regenerate it and save it in Parameter Store; a Telegram line now warns from 7 days before (`scripts/check_tokens.py`) |
 | Markets showed 25 Dec, a holiday, with 24 Dec's prices | NSE served the last session's files again and the evening job saved them as the day's own | A file for another day is refused (`core/nse.py`); the extra day is left out in `pipeline/market/silver.py` |
 | The Scorecard said the vetoes saved 272R | The replays of 14–24 Dec used the setup's narrow stop | Only replays on the real stop count, from 28 Dec (`pipeline/trading/gold.py` `review_log`) |
 | `/drop` did nothing, and later commands went unanswered (26 Dec) | The bot could read the lessons file but not write it; the crash made it try the same message again every minute | The bot may now write `lessons/` (`infra/aws/lambdas.tf`), and a failing command is reported and passed over (`trader/engine.py`) |
