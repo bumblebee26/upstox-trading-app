@@ -31,6 +31,16 @@ Start with the **Field Guide**: [docs/FIELD_GUIDE.md](docs/FIELD_GUIDE.md), with
 | [DECISIONS.md](docs/DECISIONS.md) | Every owner decision, its date and where the code applies it |
 | [CLAUDE.md](CLAUDE.md) | Working rules for Claude |
 
+## The skill
+
+[skills/paper-trading-platform](skills/paper-trading-platform/SKILL.md) teaches Claude to build and run a platform like
+this one: dummy money only, not investment advice. Install it in Claude Code:
+
+```
+claude plugin marketplace add bumblebee26/upstox-trading-app
+claude plugin install paper-trading-platform@upstox-trading-app
+```
+
 ## Checks
 
 - Tests: `python -m unittest discover -s tests -t .`

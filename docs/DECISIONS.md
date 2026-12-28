@@ -5,6 +5,7 @@ only at reviews. As of 25 Dec 2026. Dummy money only; nothing here is investment
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 28 Dec | The platform is published as a skill anyone can install from this repo (owner). It sits in `skills/`, not `.claude/skills/`, so the live trader never loads it; it links to the code and docs, and a test keeps the links working and personal details out | `skills/paper-trading-platform/`, `.claude-plugin/marketplace.json` |
 | 26 Dec | The app's three biggest lists (forecast lines, shadow trades, bulk and block deals) get their own files, loaded when a page first needs them: `desk.json` had outgrown the 5 MB a phone can save. Not done: trimming history or changing the format | `appdata/export.py`, `app/index.html` |
 | 26 Dec | A lesson can't veto on a clock time alone: the first run proposed "veto 11:10 to 11:14" from 8 trades. Entry times are tested by the O4 shadows. Long-term lessons are numbered T1, T2 (not L), and each lesson has a link that removes it: I and l look the same on a phone | `trader/lessons.py`, `trader/engine.py` |
 | 25 Dec | The old app's holiday card is back on the Desk (owner), with Upstox's holiday list instead of NSE's website, which often blocked the old job. No Databricks tables or dashboard banner this time | `app/index.html`, `appdata/export.py` |
