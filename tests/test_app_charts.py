@@ -10,9 +10,9 @@ import unittest
 PAGE = os.path.join(os.path.dirname(__file__), "..", "app", "index.html")
 
 
-def run(name, *args):
+def run(name, *args, uses=()):
     src = open(PAGE).read()
-    fn = re.search(rf"function {name}\(.*?\n}}\n", src, re.S).group(0)
+    fn = "".join(re.search(rf"function {n}\(.*?\n}}\n", src, re.S).group(0) for n in (*uses, name))
     js = f"{fn}\nconsole.log(JSON.stringify({name}(...{json.dumps(list(args))})));"
     return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
 
@@ -63,6 +63,25 @@ class VetoTest(unittest.TestCase):
                 row("2026-12-28", "13:00", "ABC", "SELL"), row("2026-12-28", "12:40", "ABC", r=-1.0),
                 row("2026-12-28", "12:35", "ABC", r=None), row("2026-12-28", "12:30", "XYZ", decision="taken")]
         self.assertEqual([r["result_r"] for r in run("firstVetoes", rows)], [-1.0, 1.0, 3.0])
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class AiCallsTest(unittest.TestCase):
+    def test_each_call_lands_in_its_box(self):
+        def row(symbol, decision, r, why=None, day="2026-12-29"):
+            return {"day": day, "time": "10:00", "symbol": symbol, "side": "BUY", "decision": decision, "result_r": r, "skip_why": why}
+        got = run("aiCalls", [
+            row("A", "taken", 1.0), row("B", "taken", -0.5), row("C", "vetoed", 2.0, "chasing"), row("D", "vetoed", -1.0, "chasing"),
+            row("D", "vetoed", -1.0, "chasing again"), row("E", "vetoed", 0, "flat"),   # a repeat; break-even isn't a win
+            row("F", "vetoed", 3.0, "the gate allows one per sector"), row("G", "skipped", 3.0), row("H", "taken", None),
+            row("I", "taken", 5.0, day="2026-12-24")], uses=["firstVetoes"])
+        self.assertEqual({k: [r["symbol"] for r in got[k]] for k in ("tw", "tl", "vw", "vl")},
+                         {"tw": ["A"], "tl": ["B"], "vw": ["C"], "vl": ["E", "D"]})
+        self.assertEqual((got["n"], got["took"], got["tookAvg"]), (5, 2, 0.25))
+        self.assertAlmostEqual(got["vetAvg"], 1 / 3)
+
+    def test_no_calls_yet(self):
+        self.assertEqual(run("aiCalls", [], uses=["firstVetoes"])["n"], 0)
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node")

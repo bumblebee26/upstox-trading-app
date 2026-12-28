@@ -162,6 +162,14 @@ html,body{overscroll-behavior-y:contain}
 @keyframes rise{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.splash i::after,.splash img,.splash b,.splash span{animation:none;width:auto}.splash i::after{width:100%}}
+.mxg{display:grid;grid-template-columns:82px 1fr 1fr;gap:8px;padding:6px 0 12px;align-items:stretch}
+.mxg em{font-style:normal;font-size:12px;color:var(--mute);text-align:center}.mxs{display:flex;flex-direction:column;justify-content:center}
+.mxs b{font-weight:600}.mxs span{font-size:12px;color:var(--mute);line-height:1.25}
+.mx{border:1px solid var(--line);border-radius:12px;background:var(--tile);padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer}
+.mx b{font-size:22px;line-height:1.15}.mx span{font-size:12px;font-weight:600}.mx small{font-size:12px;color:var(--mute)}
+.mx.ok{background:color-mix(in srgb,var(--up) 12%,var(--card));border-color:color-mix(in srgb,var(--up) 35%,var(--card))}.mx.ok span{color:var(--up)}
+.mx.no{background:color-mix(in srgb,var(--dn) 10%,var(--card));border-color:color-mix(in srgb,var(--dn) 32%,var(--card))}.mx.no span{color:var(--dn)}
+.mx[aria-pressed=true]{outline:2px solid var(--fg)}
 </style>
 </head>
 <body>
@@ -447,6 +455,17 @@ function firstVetoes(rows) {
   return rows.filter(r => r.decision === "vetoed" && r.result_r != null)
     .sort((a, b) => `${a.day} ${a.time}`.localeCompare(`${b.day} ${b.time}`))
     .filter(r => { const k = `${r.day} ${r.symbol} ${r.side}`; return !seen.has(k) && seen.add(k); });
+}
+
+// Did the AI's calls come true? Took = it expected a win, vetoed = a loss. Only from 28 Dec, when vetoes are replayed on the
+// stop a real trade gets. A veto that only names a limit of the risk gate predicts nothing (as GATE_VETO, shadows/run.py).
+function aiCalls(rows) {
+  const gate = /\bgate\b|cool-?off|positions? (already )?open|daily[- ]loss|day limit|per sector|tradable list/i;
+  const from = rows.filter(r => r.day >= "2026-12-28" && r.result_r != null), won = r => r.result_r > 0;
+  const took = from.filter(r => r.decision === "taken"), vet = firstVetoes(from.filter(r => !gate.test(r.skip_why || ""))).reverse();  // newest first, like the rest
+  const avg = l => l.length ? l.reduce((a, r) => a + r.result_r, 0) / l.length : null;
+  return {tw: took.filter(won), tl: took.filter(r => !won(r)), vw: vet.filter(won), vl: vet.filter(r => !won(r)),
+    n: took.length + vet.length, took: took.length, tookAvg: avg(took), vetAvg: avg(vet)};
 }
 
 // ---- Stocks › Desk -------------------------------------------------------------------------------------------
@@ -1027,13 +1046,19 @@ function ratingsTab() {
   const rl = ds("review_log");
   if (rl.length) {
     const r1 = v => v == null ? "–" : `${v > 0 ? "+" : ""}${num(v, 2)}R`;
-    const vet = firstVetoes(rl), vetR = vet.reduce((a, r) => a + r.result_r, 0);
-    h += card("Reviewed trades", (vet.length ? row("Vetoes", `${vet.length} counted, the first per stock and side each day`, vetR > 0 ? `cost ${num(vetR, 2)}R` : `saved ${num(-vetR, 2)}R`, cls(-vetR)) : "")
-      + topN("rlog", rl.map(r => row(
+    const M = aiCalls(rl), mean = l => l.length ? r1(l.reduce((a, r) => a + r.result_r, 0) / l.length) : "–";
+    const cell = (k, ok, t) => `<button class="mx ${ok ? "ok" : "no"}" data-mx="${k}" aria-pressed="${S.mx === k}"><b>${M[k].length}</b><span>${ok ? "✓" : "✗"} ${t}</span><small>avg ${mean(M[k])}</small></button>`;
+    const side = (n, sub) => `<div class="mxs"><b>${n}</b><span>${sub}</span></div>`;
+    const gap = M.tookAvg != null && M.vetAvg != null ? M.tookAvg - M.vetAvg : null, early = M.took < 30;
+    if (M.n) h += card("AI calls: prediction vs actual", `<div class="mxg"><i></i><em>Made money</em><em>Lost money</em>${side("Took", "expected a win")}${cell("tw", 1, "good pick")}${cell("tl", 0, "bad pick")}${side("Vetoed", "expected a loss")}${cell("vw", 0, "missed win")}${cell("vl", 1, "loss avoided")}</div>`
+      + (S.mx ? topN("mx", M[S.mx].map(r => row(`${esc(r.symbol)} · ${esc(r.side || "")}`, `${dm(r.day)} ${r.time || ""} · ${esc(r.skip_why || r.setup || "")}`, r1(r.result_r), cls(r.result_r)))) : "")
+      + row("Average result", `Took ${r1(M.tookAvg)}, vetoed ${r1(M.vetAvg)}`, gap == null ? "–" : two(r1(gap), early ? `too early: ${M.took} of 30 taken` : gap > 0 ? "AI helped" : "AI hurt"), early ? "mute" : cls(gap || 0)), `<span class="lbl">${M.n} calls</span>`);
+    const done = rl.filter(r => r.decision === "taken");
+    if (done.length) h += card("Reviewed trades", topN("rlog", done.map(r => row(
       `${esc(r.symbol)} · ${esc(r.setup || "")}`,
-      `${dm(r.day)} ${r.time || ""}${r.exit_rule ? ` · exit: ${EXIT_RULE[r.exit_rule] || esc(r.exit_rule)}` : ""} · ${r.decision === "vetoed" ? `vetoed: ${esc(r.skip_why || "")}` : esc(r.decision || "")}`,
-      r.result ? two(r1(r.result_r), `${({square_off: "15:15 close"})[r.result] || esc(r.result)}${r.decision === "taken" ? "" : ", if taken"}`) : "–", cls(r.result_r || 0))
-    )), `<span class="lbl">${rl.filter(r => r.decision === "taken").length} taken of ${rl.length}</span>`);
+      `${dm(r.day)} ${r.time || ""}${r.exit_rule ? ` · exit: ${EXIT_RULE[r.exit_rule] || esc(r.exit_rule)}` : ""}`,
+      r.result ? two(r1(r.result_r), ({square_off: "15:15 close"})[r.result] || esc(r.result)) : "–", cls(r.result_r || 0))
+    )), `<span class="lbl">${done.length} taken</span>`);
   }
   const ls = Object.keys(POOL).flatMap(p => ((pools()[p] || {}).lessons || []).map(x => ({...x, pool: p})));
   h += card("Lessons in force", ls.length ? topN("lessons", ls.map(x => row(`${esc(x.id)} · ${POOL[x.pool]}${x.setup ? ", " + esc(x.setup) : ""}`,
@@ -1112,6 +1137,7 @@ document.addEventListener("click", e => {
     if (!t || !(t.tagName === "A" || t.matches("svg[data-chart]"))) render();
     if (!t) return;
   }
+  if (d.mx) { S.mx = S.mx === d.mx ? null : d.mx; S.open.mx = false; return render(); }  // a box of the AI calls matrix
   if (d.pill) { S.pill = S.pill === d.pill ? null : d.pill; return render(); }
   if (S.pill) { S.pill = null; if (!t) return render(); document.getElementById("hdr").innerHTML = header(); }  // a tap elsewhere closes it
   if (!t) { if (S.q) { S.q = ""; render(); } return; }
