@@ -56,7 +56,7 @@ def databricks(today):
 def claude(today, store):
     """shortcut: Claude's token lasts a year but nothing says when it was made, so the year counts from the day this
     job first saw it (a fingerprint is kept, not the token); read the real date if Claude Code ever shows it."""
-    mark = hashlib.sha256(os.environ["CLAUDE_CODE_OAUTH_TOKEN"].encode()).hexdigest()[:16]
+    mark = hashlib.scrypt(os.environ["CLAUDE_CODE_OAUTH_TOKEN"].encode(), salt=b"upx", n=2**14, r=8, p=1).hex()[:16]
     seen = storage.get_json(SEEN_KEY, store=store)
     if not seen or seen["mark"] != mark:
         seen = {"mark": mark, "since": (today if seen else CLAUDE_SINCE).isoformat()}
