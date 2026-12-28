@@ -80,6 +80,14 @@ class AiCallsTest(unittest.TestCase):
         self.assertEqual((got["n"], got["took"], got["tookAvg"]), (5, 2, 0.25))
         self.assertAlmostEqual(got["vetAvg"], 1 / 3)
 
+    def test_what_luck_alone_could_make_of_the_gap(self):
+        def rows(decision, results):
+            return [{"day": "2026-12-29", "time": "10:00", "symbol": f"{decision}{i}", "side": "BUY", "decision": decision,
+                     "result_r": r} for i, r in enumerate(results)]
+        got = run("aiCalls", rows("taken", [1, -1, 1, -1]) + rows("vetoed", [2, 0, 2, 0]), uses=["firstVetoes"])
+        self.assertAlmostEqual(got["luck"], 2 * (4 / 3 / 4 * 2) ** 0.5)  # each side: variance 4/3, over 4 trades
+        self.assertIsNone(run("aiCalls", rows("taken", [1]) + rows("vetoed", [2, 0]), uses=["firstVetoes"])["luck"])
+
     def test_the_last_day_alone(self):
         def row(day, symbol, decision, r):
             return {"day": day, "time": "10:00", "symbol": symbol, "side": "BUY", "decision": decision, "result_r": r}
