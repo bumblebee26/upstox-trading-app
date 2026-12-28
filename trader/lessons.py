@@ -2,7 +2,7 @@
 each real pool and writes up to 5 lessons, each tied to the trades it comes from. The trading session and the pools'
 plan read them; a lesson never changes a code limit, a stop or a size.
 
-Guards (owner agreed 13 Dec): a lesson needs at least 5 trades behind it; it expires after 6 weeks unless found again;
+Guards (owner agreed 13 Dec): a lesson needs at least 5 trades behind it (a stock's repeated vetoes in a day count once); it expires after 6 weeks unless found again;
 each is scored on what the trades it stopped would have made, and one that keeps stopping winners is dropped. The
 owner can drop one on Telegram (/drop I2).
 
@@ -94,9 +94,23 @@ def cases(pool, store, base_dir, days):
     return out
 
 
+def once(case_list):
+    """Only the first veto or skip per stock and side each day: a refused stock signals again every few minutes, but it
+    could have been traded once (28 Dec: 86 vetoes came from 12 stocks). Closed trades all stay."""
+    seen, out = set(), []
+    for c in case_list:
+        mark = (c["day"], c.get("symbol"), c.get("side"))
+        if c["kind"] != "trade":
+            if mark in seen:
+                continue
+            seen.add(mark)
+        out.append(c)
+    return out
+
+
 def with_result(case_list):
-    """Closed trades, and vetoed or skipped signals whose replay is known: the others prove nothing."""
-    return [c for c in case_list if c["kind"] == "trade" or c.get("would_have_r") is not None]
+    """Closed trades, and the first veto or skip of each stock whose replay is known: the others prove nothing."""
+    return once([c for c in case_list if c["kind"] == "trade" or c.get("would_have_r") is not None])
 
 
 _ASK = """You review a PAPER {pool} stock pool on NSE (dummy money). Below are its last two weeks: closed trades
@@ -120,8 +134,8 @@ def ask(pool, case_list, old, runner=run_claude):
 
 
 def score(lesson, case_list):
-    """Vetoes that cite the lesson's id, and what those trades would have made (in R)."""
-    cited = [c for c in case_list if c.get("kind") == "veto" and re.search(rf"\b{lesson['id']}\b", c.get("fact") or "")]
+    """Vetoes that cite the lesson's id (a stock's first each day), and what those trades would have made (in R)."""
+    cited = once([c for c in case_list if c.get("kind") == "veto" and re.search(rf"\b{lesson['id']}\b", c.get("fact") or "")])
     rs = [c["would_have_r"] for c in cited if c.get("would_have_r") is not None]
     return {"vetoes": len(cited), "would_have_r": round(sum(rs), 2)}
 
@@ -222,7 +236,7 @@ def run(store=None, base_dir=None, today=None, runner=run_claude, tg=telegram, f
         st, notes = update(st, proposed, cs, today)
         storage.put_json(key(pool), st, store=store)
         out[pool] = {"cases": len(cs), "lessons": [x["id"] for x in st["lessons"]], "notes": notes}
-        msg += [f"{pool}: {len(cs)} cases, {len(known)} with a result"] + [f"  {x['id']}: when {x['when']} → {x['do']}" for x in st["lessons"]] + \
+        msg += [f"{pool}: {len(cs)} cases, {len(known)} counted"] + [f"  {x['id']}: when {x['when']} → {x['do']}" for x in st["lessons"]] + \
                [f"  ({n})" for n in notes]
     tg.send("\n".join(msg + ["/lessons lists them, each with a link that removes it."]))
     return out

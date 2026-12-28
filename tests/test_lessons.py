@@ -10,7 +10,7 @@ from trader import lessons
 SAT = date(2026, 12, 26)
 
 
-def intraday_day(store, base, day, n_losses, n_vetoes=0, veto_fact="", would_have=1.0):
+def intraday_day(store, base, day, n_losses, n_vetoes=0, veto_fact="", would_have=1.0, spread=True):
     for i in range(n_losses):
         rid = f"ABC{i}-{day}"
         common = dict(base_dir=base, mirror=store)
@@ -20,9 +20,9 @@ def intraday_day(store, base, day, n_losses, n_vetoes=0, veto_fact="", would_hav
         journal.append(day, "exit", review_id=rid, symbol="ABC", net_rs=-100.0, reason="stop", **common)
     for i in range(n_vetoes):
         rid = f"V{i}-{day}"
-        journal.append(day, "review", review_id=rid, symbol="XYZ", side="BUY", setup="VWAP reclaim", entry=50.0,
+        journal.append(day, "review", review_id=rid, symbol=f"XYZ{i if spread else ''}", side="BUY", setup="VWAP reclaim", entry=50.0,
                        stop=49.0, at=f"{day}T11:00:00", base_dir=base, mirror=store)
-        journal.append(day, "skipped", review_id=rid, symbol="XYZ", why=veto_fact, veto=True, base_dir=base, mirror=store)
+        journal.append(day, "skipped", review_id=rid, symbol=f"XYZ{i if spread else ''}", why=veto_fact, veto=True, base_dir=base, mirror=store)
         journal.append(day, "skip_outcome", review_id=rid, r=would_have, r_before_costs=would_have, base_dir=base, mirror=store)
 
 
@@ -45,6 +45,23 @@ class LessonsTest(unittest.TestCase):
             self.prompt = prompt
             return json.dumps({"lessons": proposals})
         return lessons.run(store=self.store, base_dir=self.base, today=today, runner=runner, tg=self.tg, force=force)
+
+    def test_a_stocks_repeated_vetoes_in_a_day_count_once(self):
+        for day in ("2026-12-21", "2026-12-22"):
+            intraday_day(self.store, self.base, day, 0, n_vetoes=6, veto_fact="I1: weak", spread=False)
+        cs = lessons.cases("intraday", self.store, self.base, ["2026-12-21", "2026-12-22"])
+        self.assertEqual(len(cs), 12)
+        self.assertEqual([c["id"] for c in lessons.with_result(cs)], ["V0-2026-12-21", "V0-2026-12-22"])
+        self.assertEqual(lessons.score({"id": "I1"}, cs), {"vetoes": 2, "would_have_r": 2.0})
+        other_side = dict(cs[0], id="S", side="SELL")
+        self.assertEqual(len(lessons.once(cs + [other_side])), 3)
+        self.assertEqual(len(lessons.once([dict(c, kind="trade") for c in cs])), 12)  # real trades all count
+
+    def test_one_stocks_vetoes_cannot_make_a_lesson(self):
+        intraday_day(self.store, self.base, "2026-12-21", 0, n_vetoes=6, spread=False)
+        self.run_with([{"setup": None, "when": "price is weak", "do": "demand more",
+                        "trades": [f"V{i}-2026-12-21" for i in range(6)]}])
+        self.assertEqual(lessons.load("intraday", self.store)["lessons"], [])
 
     def test_runs_every_other_saturday_from_26_dec(self):
         self.assertFalse(lessons.due(date(2026, 12, 19), None))   # before the first run
@@ -93,7 +110,7 @@ class LessonsTest(unittest.TestCase):
         self.assertEqual(out["intraday"]["lessons"], [])
         self.assertIn("ABC0-2026-12-22", self.prompt)
         self.assertNotIn('"U0"', self.prompt)
-        self.assertIn("intraday: 6 cases, 1 with a result", self.tg.sent[-1])
+        self.assertIn("intraday: 6 cases, 1 counted", self.tg.sent[-1])
 
     def test_a_lesson_whose_vetoes_keep_stopping_winners_is_dropped(self):
         intraday_day(self.store, self.base, "2026-12-22", 5)

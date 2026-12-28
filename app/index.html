@@ -441,6 +441,14 @@ function sinceTotals(intraday, values, from) {  // {shadow: {net ₹, trades}} c
   return out;
 }
 
+// A vetoed stock signals again every few minutes but could be traded once: count its first replayed veto a day.
+function firstVetoes(rows) {
+  const seen = new Set();
+  return rows.filter(r => r.decision === "vetoed" && r.result_r != null)
+    .sort((a, b) => `${a.day} ${a.time}`.localeCompare(`${b.day} ${b.time}`))
+    .filter(r => { const k = `${r.day} ${r.symbol} ${r.side}`; return !seen.has(k) && seen.add(k); });
+}
+
 // ---- Stocks › Desk -------------------------------------------------------------------------------------------
 // The holiday card (from the old app, 25 Dec): only on an NSE holiday; × hides it for the day.
 function holidayText(today, list) {
@@ -1019,8 +1027,8 @@ function ratingsTab() {
   const rl = ds("review_log");
   if (rl.length) {
     const r1 = v => v == null ? "–" : `${v > 0 ? "+" : ""}${num(v, 2)}R`;
-    const vet = rl.filter(r => r.decision === "vetoed" && r.result_r != null), vetR = vet.reduce((a, r) => a + r.result_r, 0);
-    h += card("Reviewed trades", (vet.length ? row("Vetoes", `${vet.length} replayed against what the trades would have made`, vetR > 0 ? `cost ${num(vetR, 2)}R` : `saved ${num(-vetR, 2)}R`, cls(-vetR)) : "")
+    const vet = firstVetoes(rl), vetR = vet.reduce((a, r) => a + r.result_r, 0);
+    h += card("Reviewed trades", (vet.length ? row("Vetoes", `${vet.length} counted, the first per stock and side each day`, vetR > 0 ? `cost ${num(vetR, 2)}R` : `saved ${num(-vetR, 2)}R`, cls(-vetR)) : "")
       + topN("rlog", rl.map(r => row(
       `${esc(r.symbol)} · ${esc(r.setup || "")}`,
       `${dm(r.day)} ${r.time || ""}${r.exit_rule ? ` · exit: ${EXIT_RULE[r.exit_rule] || esc(r.exit_rule)}` : ""} · ${r.decision === "vetoed" ? `vetoed: ${esc(r.skip_why || "")}` : esc(r.decision || "")}`,

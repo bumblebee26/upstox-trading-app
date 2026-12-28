@@ -55,6 +55,17 @@ class HolidayTest(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "needs Node")
+class VetoTest(unittest.TestCase):
+    def test_only_a_stocks_first_replayed_veto_of_the_day_counts(self):
+        def row(day, time, symbol, side="BUY", decision="vetoed", r=1.0):
+            return {"day": day, "time": time, "symbol": symbol, "side": side, "decision": decision, "result_r": r}
+        rows = [row("2026-12-29", "09:40", "ABC", r=3.0), row("2026-12-28", "14:00", "ABC", r=2.0),  # newest first
+                row("2026-12-28", "13:00", "ABC", "SELL"), row("2026-12-28", "12:40", "ABC", r=-1.0),
+                row("2026-12-28", "12:35", "ABC", r=None), row("2026-12-28", "12:30", "XYZ", decision="taken")]
+        self.assertEqual([r["result_r"] for r in run("firstVetoes", rows)], [-1.0, 1.0, 3.0])
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
 class PointerTest(unittest.TestCase):
     at = [{"name": "Real", "y": 40}, {"name": "S01", "y": 90}, {"name": "S02", "y": 120}]
 
