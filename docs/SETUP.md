@@ -43,6 +43,8 @@ Its own state stays on the PC (not committed).
   `infra/aws/main.tf`; make the key in the AWS console).
 - Secret `CLAUDE_CODE_OAUTH_TOKEN`: the subscription token (trading session, pools, stories).
 - Variable `DATABRICKS_HOST`, secret `DATABRICKS_TOKEN`: the lakehouse, the 20:05 forecasts.
+- Variable `DATABRICKS_TOKEN_EXPIRES`: that token's expiry date, like `2027-02-24` (or `never`), for the Telegram warning.
+  Change it whenever you renew the token.
 
 **Rulesets:** `main` takes changes only through pull requests with passing checks (Python tests, the isolation
 check, Terraform fmt, validate and plan, Checkov, CodeQL).

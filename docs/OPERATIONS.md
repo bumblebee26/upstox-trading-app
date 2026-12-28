@@ -65,7 +65,7 @@ Market holidays: every trading job asks Upstox's holiday list and stops at once 
 - The guardian alerts when a session goes silent for more than 15 minutes in market hours.
 - From 7 days before the GitHub, Upstox, Databricks or Claude token expires, one 🔑 line each morning except Sunday says
   which one and how to renew it (`scripts/check_tokens.py`, in the 08:50 job). Claude's date is an estimate: a year from
-  when the job first saw the token. The Telegram bot's token, the AWS key and the US prices key have no expiry date.
+  when the job first saw the token. Databricks' date is the one you save in the variable `DATABRICKS_TOKEN_EXPIRES`. The Telegram bot's token, the AWS key and the US prices key have no expiry date.
 
 ## 4. Claude's usage
 
