@@ -4,6 +4,7 @@
 
 | Symptom | Cause | Fix (where) |
 |---|---|---|
+| The Scorecard showed a trade taken on a day it wasn't, and old veto results after they were replayed (28 Dec) | A signal's id had the stock and time but no date, so 8 ids came on two days; and two copies of an event in one file had the same file time | Ids carry the date from 29 Dec; `silver.trade_events` keeps the last written copy per day, and `gold.review_log` joins by day and id |
 | No job started all morning; the kicker's log said "Bad credentials" (28 Dec) | The GitHub token that starts the jobs had expired | Regenerate it and save it in Parameter Store; a Telegram line now warns from 7 days before (`scripts/check_tokens.py`) |
 | Markets showed 25 Dec, a holiday, with 24 Dec's prices | NSE served the last session's files again and the evening job saved them as the day's own | A file for another day is refused (`core/nse.py`); the extra day is left out in `pipeline/market/silver.py` |
 | The Scorecard said the vetoes saved 272R | The replays of 14–24 Dec used the setup's narrow stop | Only replays on the real stop count, from 28 Dec (`pipeline/trading/gold.py` `review_log`) |

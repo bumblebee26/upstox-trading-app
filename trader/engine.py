@@ -277,7 +277,7 @@ class Engine:
                 if not sig or mark in self.state["signalled"]:
                     continue
                 rule = self.exit_choice.get(e) or exits.DEFAULT
-                sid = f"{sym}-{e}-{now:%H%M%S}"
+                sid = f"{sym}-{e}-{now:%Y%m%d-%H%M%S}"  # with the day: the tables join days (28 Dec: 8 ids came twice)
                 s = {"signal_id": sid, "symbol": sym, "side": sig.side, "entry_rule": e,
                      "setup": si.setup_name(e, sig.side), "entry": round(c.close[i], 2), "stop": sig.stop,
                      "exit_rule": rule, "bar_end": c.end[i][11:16], "at": now.isoformat(timespec="seconds"),

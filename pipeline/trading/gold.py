@@ -75,30 +75,32 @@ def trade_timeline():
                               "rule, whether the AI took or vetoed it (with the fact), and what happened: the real "
                               "result if taken, or the 16:10 replay of what it would have done if not.")
 def review_log():
-    ev = table("silver.trade_events").where("pool = 'intraday'")
+    # Every join is by day and id: until 28 Dec a signal's id had no date, so 8 were used on two days.
+    ev = table("silver.trade_events").where("pool = 'intraday'").withColumnRenamed("trade_date", "day")
+    one = ["day", "review_id"]
     rev = ev.where("event = 'review'").selectExpr(
-        "review_id", "trade_date AS day", "substr(at_ist, 12, 5) AS time", "symbol", "side", "setup",
+        "review_id", "day", "substr(at_ist, 12, 5) AS time", "symbol", "side", "setup",
         "raw:exit_rule::string AS exit_rule", "raw:gate.risk_rs::double AS gate_risk_rs",
         "raw:stop::double AS stop")
     # A signal's risk in rupees: from its fill (shares x the stop distance); older reviews carried it in the gate.
-    placed = ev.where("event = 'fill'").groupBy("review_id").agg(
+    placed = ev.where("event = 'fill'").groupBy(*one).agg(
         F.lit(True).alias("placed"), F.max_by("qty", "written_at").alias("fill_qty"),
         F.max_by("price", "written_at").alias("fill_price"))
     # The stop the trade really had: the cost floor when it moved the signal's stop out (25 Dec).
-    floors = ev.where("event = 'stop_floor'").groupBy("review_id").agg(
+    floors = ev.where("event = 'stop_floor'").groupBy(*one).agg(
         F.max_by(F.expr("raw:stop::double"), "written_at").alias("floor_stop"))
-    skipped = ev.where("event = 'skipped'").groupBy("review_id").agg(
+    skipped = ev.where("event = 'skipped'").groupBy(*one).agg(
         F.max_by(F.expr("raw:why::string"), "written_at").alias("skip_why"),
         F.max(F.coalesce(F.expr("raw:veto::boolean"), F.lit(False))).alias("veto"))
-    taken = ev.where("event = 'exit'").groupBy("review_id").agg(
+    taken = ev.where("event = 'exit'").groupBy(*one).agg(
         F.round(F.sum("net_rs"), 2).alias("net_rs"), F.max_by("reason", "written_at").alias("exit_reason"))
     # Only replays on the stop a real trade would get and after charges (from 28 Dec; they carry r_before_costs). The
     # older ones used the setup's narrow stop: down to -22R, and "vetoes saved 272R" on the Scorecard.
-    replay = ev.where("event = 'skip_outcome' AND raw:r_before_costs IS NOT NULL").groupBy("review_id").agg(
+    replay = ev.where("event = 'skip_outcome' AND raw:r_before_costs IS NOT NULL").groupBy(*one).agg(
         F.max_by(F.expr("raw:r::double"), "written_at").alias("replay_r"),
         F.max_by(F.expr("raw:exit_reason::string"), "written_at").alias("replay_exit"))
-    return (rev.join(placed, "review_id", "left").join(floors, "review_id", "left").join(skipped, "review_id", "left")
-            .join(taken, "review_id", "left").join(replay, "review_id", "left")
+    return (rev.join(placed, one, "left").join(floors, one, "left").join(skipped, one, "left")
+            .join(taken, one, "left").join(replay, one, "left")
             .withColumn("risk_rs", F.coalesce("gate_risk_rs", F.abs(F.col("fill_price") - F.coalesce("floor_stop", "stop")) * F.col("fill_qty")))
             .withColumn("decision", F.when(F.col("placed"), "taken").when(F.col("veto"), "vetoed")
                         .when(F.col("skip_why").isNotNull(), "skipped").otherwise("not placed"))

@@ -435,6 +435,7 @@ class NewRulesTest(unittest.TestCase):
         e05 = next(s for s in sigs if s["entry_rule"] == "E05")
         others = [s for s in sigs if s is not e05]
         self.ux.price["NSE_EQ|ABC"] = 503.5
+        self.assertIn(str(DAY).replace("-", ""), e05["signal_id"])  # the same minute on another day gets another id
         placed = self.e.take_signal(e05["signal_id"], why="fresh order news")
         self.assertEqual(placed["status"], "placed")
         p = self.e.state["positions"]["ABC"]
