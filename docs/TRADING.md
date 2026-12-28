@@ -124,7 +124,7 @@ A hand-started Pools run with "decide now" ticked makes a pool decide on any tra
 `trader/lessons.py` (Saturdays at 11:30, every 14 days) gives Claude (Opus) the last 14 days of each real pool:
 closed trades with their result in R, and for intraday the vetoed and skipped signals whose replay says what they would have
 done. It writes up to 5 lessons a pool, saved in `lessons/<pool>.json` and sent on Telegram:
-- each names its condition, what to do and the trades behind it; fewer than 5 trades is not kept;
+- each names its condition, what to do and the trades behind it; fewer than 5 trades is not kept (a stock's repeated vetoes in a day count once);
 - it lasts 6 weeks unless the next run finds it again;
 - intraday signals list the lessons for their setup, and a veto may cite one by id; swing and long-term plans see
   them, and a buy that matches one must say how it differs;

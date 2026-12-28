@@ -5,6 +5,7 @@ only at reviews. As of 25 Dec 2026. Dummy money only; nothing here is investment
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 28 Dec | A stock's repeated vetoes in a day count once (the first per stock and side) in the lessons and the Scorecard total: on 28 Dec 86 vetoes came from 12 stocks. January's taken-vs-vetoed test counts the same way | `once` in `trader/lessons.py`, `firstVetoes` in `app/index.html` |
 | 28 Dec | A Telegram warning from 7 days before any token expires (owner: "for all tokens"): the GitHub one expired and the whole morning was lost | `scripts/check_tokens.py`, `lakehouse.yml` |
 | 28 Dec | The platform is published as a skill anyone can install from this repo (owner). It sits in `skills/`, not `.claude/skills/`, so the live trader never loads it; it links to the code and docs, and a test keeps the links working and personal details out | `skills/paper-trading-platform/`, `.claude-plugin/marketplace.json` |
 | 26 Dec | The app's three biggest lists (forecast lines, shadow trades, bulk and block deals) get their own files, loaded when a page first needs them: `desk.json` had outgrown the 5 MB a phone can save. Not done: trimming history or changing the format | `appdata/export.py`, `app/index.html` |
