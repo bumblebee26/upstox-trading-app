@@ -63,7 +63,7 @@ How each step works:
    At 16:10 the shadow job replays each signal that wasn't taken, with its own exit rule, and reports what it
    would have done.
    It also writes them to the journal (`skip_outcome`) and its run log; `gold.review_log` joins every signal with
-   its decision and result, shown on the Scorecard as "Reviewed trades". From 28 Dec (review 2) a skipped signal
+   its decision and result, shown on the Scorecard as "Reviewed trades" (taken) and the "AI calls" matrix (taken and vetoed). From 28 Dec (review 2) a skipped signal
    is replayed on the stop the live trade would have had (the cost floor) and its `r` is after Upstox's charges,
    sized like a live trade (₹200 risk); `r_before_costs` keeps the old measure.
    Trades the AI took are replayed the same way (`taken_outcome`), beside their real result (`real_r`), so January's
