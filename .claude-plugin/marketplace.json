@@ -1,0 +1,18 @@
+{
+  "name": "upstox-trading-app",
+  "description": "A skill for building and running an AI paper-trading platform. Dummy money only; not investment advice.",
+  "owner": {
+    "name": "bumblebee26"
+  },
+  "plugins": [
+    {
+      "name": "paper-trading-platform",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/paper-trading-platform"],
+      "description": "Build and run an AI paper-trading platform with hard risk limits, shadow strategies and honest costs. Dummy money only; not investment advice.",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/bumblebee26/upstox-trading-app"
+    }
+  ]
+}
