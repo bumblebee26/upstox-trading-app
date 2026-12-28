@@ -457,12 +457,12 @@ function firstVetoes(rows) {
     .filter(r => { const k = `${r.day} ${r.symbol} ${r.side}`; return !seen.has(k) && seen.add(k); });
 }
 
-// Did the AI's calls come true? Took = it expected a win, vetoed = a loss. Only from 28 Dec, when vetoes are replayed on the
-// stop a real trade gets. A veto that only names a limit of the risk gate predicts nothing (as GATE_VETO, shadows/run.py).
+// Did the AI's calls come true? Took = it expected a win, vetoed = a loss. From 14 Dec, when signals began; the
+// vetoes of 14-24 Dec were replayed again on the stop a real trade gets (28 Dec). A veto that only names a limit of the risk gate predicts nothing (as GATE_VETO, shadows/run.py).
 function aiCalls(rows, lastDay) {
   const gate = /\bgate\b|cool-?off|positions? (already )?open|daily[- ]loss|day limit|per sector|tradable list/i;
   const won = r => r.result_r > 0;
-  let from = rows.filter(r => r.day >= "2026-12-28" && r.result_r != null && ["taken", "vetoed"].includes(r.decision));
+  let from = rows.filter(r => r.day >= "2026-12-14" && r.result_r != null && ["taken", "vetoed"].includes(r.decision));
   const day = from.reduce((d, r) => r.day > d ? r.day : d, "");
   if (lastDay) from = from.filter(r => r.day === day);
   const took = from.filter(r => r.decision === "taken"), vet = firstVetoes(from.filter(r => !gate.test(r.skip_why || ""))).reverse();  // newest first, like the rest

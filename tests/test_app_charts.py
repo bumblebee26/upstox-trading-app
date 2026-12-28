@@ -74,7 +74,7 @@ class AiCallsTest(unittest.TestCase):
             row("A", "taken", 1.0), row("B", "taken", -0.5), row("C", "vetoed", 2.0, "chasing"), row("D", "vetoed", -1.0, "chasing"),
             row("D", "vetoed", -1.0, "chasing again"), row("E", "vetoed", 0, "flat"),   # a repeat; break-even isn't a win
             row("F", "vetoed", 3.0, "the gate allows one per sector"), row("G", "skipped", 3.0), row("H", "taken", None),
-            row("I", "taken", 5.0, day="2026-12-24")], uses=["firstVetoes"])
+            row("I", "taken", 5.0, day="2026-12-11")], uses=["firstVetoes"])
         self.assertEqual({k: [r["symbol"] for r in got[k]] for k in ("tw", "tl", "vw", "vl")},
                          {"tw": ["A"], "tl": ["B"], "vw": ["C"], "vl": ["E", "D"]})
         self.assertEqual((got["n"], got["took"], got["tookAvg"]), (5, 2, 0.25))
