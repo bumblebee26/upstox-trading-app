@@ -11,7 +11,6 @@ import os
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from appdata import sql
 from core import ssm, storage, upstox
 from lambdas import kicker
 from trader import telegram
@@ -23,34 +22,32 @@ SEEN_KEY = "tokens/claude.json"
 CLAUDE_SINCE = date(2026, 11, 26)  # the platform's first secrets were added this day
 
 
-def _day(seconds):
-    return datetime.fromtimestamp(seconds, IST).date()
-
-
 def github():
     """GitHub puts the expiry date in every reply to a token that has one."""
     req = urllib.request.Request(f"https://api.github.com/repos/{kicker.REPO}/actions/workflows?per_page=1",
                                  headers={"Authorization": f"Bearer {ssm.get(kicker.TOKEN_PARAM)}"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         text = resp.headers.get(GITHUB_HEADER)
-    return [("", date.fromisoformat(text[:10]) if text else None)]
+    return date.fromisoformat(text[:10]) if text else None
 
 
 def upstox_token():
     """The Upstox token carries its own expiry date."""
     body = ssm.get(upstox.TOKEN_PARAM).split(".")[1]
     exp = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))).get("exp")
-    return [("", _day(exp) if exp else None)]
+    return datetime.fromtimestamp(exp, IST).date() if exp else None
 
 
-def databricks(today):
-    """Every live token of this Databricks user: the list doesn't say which one is in use, so each is named."""
-    out = []
-    for t in sql._call("GET", "/api/2.0/token/list").get("token_infos", []):
-        expires = _day(t["expiry_time"] / 1000) if t.get("expiry_time", -1) > 0 else None
-        if expires is None or expires >= today:
-            out.append((f" ({t.get('comment') or 'no name'})", expires))
-    return out
+def databricks():
+    """The date the owner saves beside the token: the token itself may not list tokens, and shouldn't (28 Dec)."""
+    saved = os.environ.get("DATABRICKS_TOKEN_EXPIRES", "").strip()
+    if saved.lower() == "never":
+        return None
+    try:
+        return date.fromisoformat(saved[:10])
+    except ValueError:
+        raise ValueError("add the variable DATABRICKS_TOKEN_EXPIRES, like 2027-02-24 or never, in the GitHub "
+                         "environment trading") from None
 
 
 def claude(today, store):
@@ -61,26 +58,25 @@ def claude(today, store):
     if not seen or seen["mark"] != mark:
         seen = {"mark": mark, "since": (today if seen else CLAUDE_SINCE).isoformat()}
         storage.put_json(SEEN_KEY, seen, store=store)
-    return [("", date.fromisoformat(seen["since"]) + timedelta(days=365))]
+    return date.fromisoformat(seen["since"]) + timedelta(days=365)
 
 
 def run(today, checks, store, send):
-    """checks: [(name, how to renew, function returning [(which one, expiry date or None)])]."""
+    """checks: [(name, how to renew, function returning its expiry date or None)]."""
     if not store.claim(f"claims/{today}-tokens"):
         return
     lines = []
     for name, renew, expiry in checks:
         try:
-            found = expiry()
+            expires = expiry()
         except Exception as err:  # noqa: BLE001 - one failed check must not hide the others
-            found = []
-            lines.append(f"{name}: could not check when it expires ({str(err)[:120]}).")
-        for which, expires in found:
-            print(f"{name}{which}: {expires or 'no expiry date'}")
-            left = (expires - today).days if expires else None
-            if left is not None and left <= WARN_DAYS:
-                when = "today" if left == 0 else "already past" if left < 0 else f"{left} day{'s' * (left != 1)} left"
-                lines.append(f"{name}{which} expires on {expires.day} {expires:%b} ({when}). {renew}")
+            lines.append(f"{name}: could not check when it expires ({str(err)[:160]}).")
+            continue
+        print(f"{name}: {expires or 'no expiry date'}")
+        left = (expires - today).days if expires else None
+        if left is not None and left <= WARN_DAYS:
+            when = "today" if left == 0 else "already past" if left < 0 else f"{left} day{'s' * (left != 1)} left"
+            lines.append(f"{name} expires on {expires.day} {expires:%b} ({when}). {renew}")
     if lines:
         send("🔑 Tokens\n" + "\n".join(lines))
 
@@ -92,8 +88,8 @@ if __name__ == "__main__":
          "/upx/github-dispatch-token.", github),
         ("The Upstox token", "Make a new Analytics token at Upstox, then save it in AWS Parameter Store as "
          "/upx/upstox-analytics-token.", upstox_token),
-        ("The Databricks token", "If it is the one in use, make a new one in Databricks, then save it as DATABRICKS_TOKEN "
-         "in the GitHub environments trading and infra.", lambda: databricks(day)),
+        ("The Databricks token", "Make a new one in Databricks, save it as DATABRICKS_TOKEN in the GitHub environments "
+         "trading and infra, and put its date in the variable DATABRICKS_TOKEN_EXPIRES (trading).", databricks),
         ("The Claude token", "Run claude setup-token, then save it as CLAUDE_CODE_OAUTH_TOKEN in the GitHub environment "
          "trading.", lambda: claude(day, state)),
     ], state, telegram.notify)
