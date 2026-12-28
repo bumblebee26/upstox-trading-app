@@ -84,7 +84,8 @@ shadow_holdings, shadow_intraday, shadow_trades, shadow_values, timeline, trades
 
 `/upx/upstox-analytics-token` (read-only), `/upx/telegram-bot-token`, `/upx/telegram-chat-id`,
 `/upx/github-dispatch-token` (the kicker), `/upx/massive-api-key` (US prices). The owner adds them; they never
-appear in code or chat. GitHub secrets are listed in `docs/SETUP.md`.
+appear in code or chat. GitHub secrets are listed in `docs/SETUP.md`. `tokens/claude.json` in the state bucket keeps a
+fingerprint of the Claude token and the day it was first seen, never the token.
 
 ## 5. Times
 

@@ -52,7 +52,7 @@ listed under the table.
 | Lakehouse `pipeline/`, `lakehouse/` | 13 | Bronze, silver and gold pipelines for trading, shadows and market data; the sync that copies the state bucket and starts them | `lakehouse/sync.py` |
 | App data and queries `appdata/` | 33 | The app's nightly and live files, markets, stock list, forecasts, the Databricks dashboard, the stories, 23 SQL queries | `export.py`, `live.py` |
 | Phone app and Lambdas `app/`, `lambdas/` | 8 | The one-file app; the kicker, app server, Telegram responder and guardian | `app/index.html`, `kicker.py` |
-| Operations scripts `scripts/` | 6 | Isolation check, once-a-day claim, transcripts, replay, rehearsal report | `check_isolation.py` |
+| Operations scripts `scripts/` | 7 | Isolation check, once-a-day claim, token expiry check, transcripts, replay, rehearsal report | `check_isolation.py` |
 | Infrastructure and CI `infra/`, `.github/` | 27 | Terraform for AWS (buckets, Lambdas, schedules, OIDC bootstrap, secure bucket module) and Databricks; 12 workflows | `infra/aws/kicker.tf`, `terraform.yml` |
 | Documentation | 13 pages | Goal, plan, this page and the others | `README.md` |
 
