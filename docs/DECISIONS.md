@@ -5,6 +5,7 @@ only at reviews. As of 25 Dec 2026. Dummy money only; nothing here is investment
 
 | Date | Decision | Where it lives |
 |---|---|---|
+| 28 Dec | The matrix says "AI helped" or "AI hurt" only when the gap between taken and vetoed is more than twice its standard error; until then "could be luck". On 14-28 Dec the gap is +0.18R and luck alone could make 0.26R | `aiCalls` in `app/index.html` |
 | 28 Dec | The matrix starts on 14 Dec: the vetoes of 14-24 Dec, first judged on the setup's narrow stop before charges, are replayed once like today's (owner). January also looks at the days from 28 Dec alone: the AI model changed on 22 Dec, the exit rule and the stock notes on 28 Dec | `shadows/replay_old.py`, `replay-vetoes.yml` (one-off, to remove) |
 | 28 Dec | Reviewed trades lists only trades taken; vetoes move to a matrix, "AI calls: prediction vs actual", with the trades taken, since most signals lose and vetoes alone would always look right. No verdict before 30 trades taken (owner) | `aiCalls` in `app/index.html` |
 | 28 Dec | A stock's repeated vetoes in a day count once (the first per stock and side) in the lessons and the Scorecard total: on 28 Dec 86 vetoes came from 12 stocks. January's taken-vs-vetoed test counts the same way | `once` in `trader/lessons.py`, `firstVetoes` in `app/index.html` |

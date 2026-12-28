@@ -467,7 +467,10 @@ function aiCalls(rows, lastDay) {
   if (lastDay) from = from.filter(r => r.day === day);
   const took = from.filter(r => r.decision === "taken"), vet = firstVetoes(from.filter(r => !gate.test(r.skip_why || ""))).reverse();  // newest first, like the rest
   const avg = l => l.length ? l.reduce((a, r) => a + r.result_r, 0) / l.length : null;
-  return {tw: took.filter(won), tl: took.filter(r => !won(r)), vw: vet.filter(won), vl: vet.filter(r => !won(r)),
+  // What luck alone could make of the gap between the two averages: twice its standard error.
+  const err2 = l => l.reduce((a, r) => a + (r.result_r - avg(l)) ** 2, 0) / (l.length - 1) / l.length;
+  const luck = took.length > 1 && vet.length > 1 ? 2 * Math.sqrt(err2(took) + err2(vet)) : null;
+  return {luck, tw: took.filter(won), tl: took.filter(r => !won(r)), vw: vet.filter(won), vl: vet.filter(r => !won(r)),
     day, n: took.length + vet.length, took: took.length, tookAvg: avg(took), vetAvg: avg(vet)};
 }
 
@@ -1053,10 +1056,10 @@ function ratingsTab() {
     const M = all ? everyCall : aiCalls(rl, true), mean = l => l.length ? r1(l.reduce((a, r) => a + r.result_r, 0) / l.length) : "–";
     const cell = (k, ok, t) => `<button class="mx ${ok ? "ok" : "no"}" data-mx="${k}" aria-pressed="${S.mx === k}"><b>${M[k].length}</b><span>${ok ? "✓" : "✗"} ${t}</span><small>avg ${mean(M[k])}</small></button>`;
     const side = (n, sub) => `<div class="mxs"><b>${n}</b><span>${sub}</span></div>`;
-    const gap = M.tookAvg != null && M.vetAvg != null ? M.tookAvg - M.vetAvg : null, early = M.took < 30;
+    const gap = M.tookAvg != null && M.vetAvg != null ? M.tookAvg - M.vetAvg : null, early = M.took < 30, unsure = !all || early || Math.abs(gap) <= M.luck;
     if (M.n) h += card("AI calls: prediction vs actual", `<div class="mxg"><i></i><em>Made money</em><em>Lost money</em>${side("Took", "expected a win")}${cell("tw", 1, "good pick")}${cell("tl", 0, "bad pick")}${side("Vetoed", "expected a loss")}${cell("vw", 0, "missed win")}${cell("vl", 1, "loss avoided")}</div>`
       + (S.mx ? topN("mx", M[S.mx].map(r => row(`${esc(r.symbol)} · ${esc(r.side || "")}`, `${dm(r.day)} ${r.time || ""} · ${esc(r.skip_why || r.setup || "")}`, r1(r.result_r), cls(r.result_r)))) : "")
-      + row(`Average result · ${M.n} call${M.n === 1 ? "" : "s"}`, `Took ${r1(M.tookAvg)}, vetoed ${r1(M.vetAvg)}`, gap == null ? "–" : two(r1(gap), !all ? "difference" : early ? `too early: ${M.took} of 30 taken` : gap > 0 ? "AI helped" : "AI hurt"), !all || early ? "mute" : cls(gap || 0)), mxb);
+      + row(`Average result · ${M.n} call${M.n === 1 ? "" : "s"}`, `Took ${r1(M.tookAvg)}, vetoed ${r1(M.vetAvg)}`, gap == null ? "–" : two(r1(gap), !all ? "difference" : early ? `too early: ${M.took} of 30 taken` : unsure ? "could be luck" : gap > 0 ? "AI helped" : "AI hurt"), unsure ? "mute" : cls(gap || 0)), mxb);
     const done = rl.filter(r => r.decision === "taken");
     if (done.length) h += card("Reviewed trades", topN("rlog", done.map(r => row(
       `${esc(r.symbol)} · ${esc(r.setup || "")}`,
