@@ -11,9 +11,9 @@ def parsed(table):
             .where("v IS NOT NULL"))
 
 
-def newest(df, *keys):
-    """One row per key: the copy from the most recently modified file."""
-    w = Window.partitionBy(*keys).orderBy(F.col("_file_modified_at").desc())
+def newest(df, *keys, then=None):
+    """One row per key: the copy from the most recently modified file; `then` decides between two in the same file."""
+    w = Window.partitionBy(*keys).orderBy(F.col("_file_modified_at").desc(), *([F.col(then).desc()] if then else []))
     return df.withColumn("_rn", F.row_number().over(w)).where("_rn = 1").drop("_rn", "_file_modified_at")
 
 
@@ -33,7 +33,9 @@ def trade_events():
         "v:side::string AS side", "v:setup::string AS setup", "v:qty::int AS qty", "v:price::double AS price",
         "v:net_rs::double AS net_rs", "v:charges_rs::double AS charges_rs", "v:reason::string AS reason",
         "v:review_id::string AS review_id", "v:rating::string AS rating", "v AS raw", "_file_modified_at")
-    return newest(df, "event_id")
+    # By day too: until 28 Dec a signal's id had no date, so 8 were used on two days. A replayed result is added to the
+    # same file as the one it replaces, so the later written_at wins.
+    return newest(df, "event_id", "trade_date", then="written_at")
 
 
 @dp.materialized_view(name="silver.trades",
