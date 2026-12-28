@@ -459,13 +459,16 @@ function firstVetoes(rows) {
 
 // Did the AI's calls come true? Took = it expected a win, vetoed = a loss. Only from 28 Dec, when vetoes are replayed on the
 // stop a real trade gets. A veto that only names a limit of the risk gate predicts nothing (as GATE_VETO, shadows/run.py).
-function aiCalls(rows) {
+function aiCalls(rows, lastDay) {
   const gate = /\bgate\b|cool-?off|positions? (already )?open|daily[- ]loss|day limit|per sector|tradable list/i;
-  const from = rows.filter(r => r.day >= "2026-12-28" && r.result_r != null), won = r => r.result_r > 0;
+  const won = r => r.result_r > 0;
+  let from = rows.filter(r => r.day >= "2026-12-28" && r.result_r != null && ["taken", "vetoed"].includes(r.decision));
+  const day = from.reduce((d, r) => r.day > d ? r.day : d, "");
+  if (lastDay) from = from.filter(r => r.day === day);
   const took = from.filter(r => r.decision === "taken"), vet = firstVetoes(from.filter(r => !gate.test(r.skip_why || ""))).reverse();  // newest first, like the rest
   const avg = l => l.length ? l.reduce((a, r) => a + r.result_r, 0) / l.length : null;
   return {tw: took.filter(won), tl: took.filter(r => !won(r)), vw: vet.filter(won), vl: vet.filter(r => !won(r)),
-    n: took.length + vet.length, took: took.length, tookAvg: avg(took), vetAvg: avg(vet)};
+    day, n: took.length + vet.length, took: took.length, tookAvg: avg(took), vetAvg: avg(vet)};
 }
 
 // ---- Stocks › Desk -------------------------------------------------------------------------------------------
@@ -1046,13 +1049,14 @@ function ratingsTab() {
   const rl = ds("review_log");
   if (rl.length) {
     const r1 = v => v == null ? "–" : `${v > 0 ? "+" : ""}${num(v, 2)}R`;
-    const M = aiCalls(rl), mean = l => l.length ? r1(l.reduce((a, r) => a + r.result_r, 0) / l.length) : "–";
+    const everyCall = aiCalls(rl), [mxb, mxd] = sw("aicalls", ["All", dm(everyCall.day)]), all = mxd === "All";
+    const M = all ? everyCall : aiCalls(rl, true), mean = l => l.length ? r1(l.reduce((a, r) => a + r.result_r, 0) / l.length) : "–";
     const cell = (k, ok, t) => `<button class="mx ${ok ? "ok" : "no"}" data-mx="${k}" aria-pressed="${S.mx === k}"><b>${M[k].length}</b><span>${ok ? "✓" : "✗"} ${t}</span><small>avg ${mean(M[k])}</small></button>`;
     const side = (n, sub) => `<div class="mxs"><b>${n}</b><span>${sub}</span></div>`;
     const gap = M.tookAvg != null && M.vetAvg != null ? M.tookAvg - M.vetAvg : null, early = M.took < 30;
     if (M.n) h += card("AI calls: prediction vs actual", `<div class="mxg"><i></i><em>Made money</em><em>Lost money</em>${side("Took", "expected a win")}${cell("tw", 1, "good pick")}${cell("tl", 0, "bad pick")}${side("Vetoed", "expected a loss")}${cell("vw", 0, "missed win")}${cell("vl", 1, "loss avoided")}</div>`
       + (S.mx ? topN("mx", M[S.mx].map(r => row(`${esc(r.symbol)} · ${esc(r.side || "")}`, `${dm(r.day)} ${r.time || ""} · ${esc(r.skip_why || r.setup || "")}`, r1(r.result_r), cls(r.result_r)))) : "")
-      + row("Average result", `Took ${r1(M.tookAvg)}, vetoed ${r1(M.vetAvg)}`, gap == null ? "–" : two(r1(gap), early ? `too early: ${M.took} of 30 taken` : gap > 0 ? "AI helped" : "AI hurt"), early ? "mute" : cls(gap || 0)), `<span class="lbl">${M.n} calls</span>`);
+      + row(`Average result · ${M.n} call${M.n === 1 ? "" : "s"}`, `Took ${r1(M.tookAvg)}, vetoed ${r1(M.vetAvg)}`, gap == null ? "–" : two(r1(gap), !all ? "difference" : early ? `too early: ${M.took} of 30 taken` : gap > 0 ? "AI helped" : "AI hurt"), !all || early ? "mute" : cls(gap || 0)), mxb);
     const done = rl.filter(r => r.decision === "taken");
     if (done.length) h += card("Reviewed trades", topN("rlog", done.map(r => row(
       `${esc(r.symbol)} · ${esc(r.setup || "")}`,

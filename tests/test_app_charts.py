@@ -80,6 +80,15 @@ class AiCallsTest(unittest.TestCase):
         self.assertEqual((got["n"], got["took"], got["tookAvg"]), (5, 2, 0.25))
         self.assertAlmostEqual(got["vetAvg"], 1 / 3)
 
+    def test_the_last_day_alone(self):
+        def row(day, symbol, decision, r):
+            return {"day": day, "time": "10:00", "symbol": symbol, "side": "BUY", "decision": decision, "result_r": r}
+        rows = [row("2026-12-30", "X", "not placed", 1.0),   # no call that day: 29 Dec is the last one
+                row("2026-12-29", "A", "taken", 1.0), row("2026-12-29", "B", "vetoed", -1.0), row("2026-12-28", "C", "taken", -1.0)]
+        got = run("aiCalls", rows, True, uses=["firstVetoes"])
+        self.assertEqual((got["day"], got["n"], got["tookAvg"]), ("2026-12-29", 2, 1.0))
+        self.assertEqual(run("aiCalls", rows, uses=["firstVetoes"])["n"], 3)
+
     def test_no_calls_yet(self):
         self.assertEqual(run("aiCalls", [], uses=["firstVetoes"])["n"], 0)
 
