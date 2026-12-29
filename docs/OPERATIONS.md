@@ -95,7 +95,7 @@ claim; use it outside market hours.
 
 ## 6. Reviews
 
-Monthly; the next is in January (date to be set). Review 2 was on 24–25 Dec. At each review:
+Monthly; the next is on Sat 30 Jan. Review 2 was on 24–25 Dec. At each review:
 
 1. List one-off jobs, dry runs and retired code to clean up; remove only what the owner picks.
 2. Update the docs, including the Field Guide (`docs/FIELD_GUIDE.md`, `docs/field-guide.src.html`).

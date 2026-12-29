@@ -32,7 +32,7 @@ made before them. That is too few trades to tell skill from luck.
 | Mon 28 Dec | First session where the AI sees results due today and big deals; first shadow day on the live cost floor (from 16:10: mornings-only O4 shadows, day types, taken trades replayed like vetoed ones) | automatic |
 | Early Jan, if a backtest is wanted | Run the backfill by hand (Actions › Backfill) to add December, then the backtest; its paper check gets its first shared days | owner |
 | From 12 Jan | Results season: check that "results due today" shows in the brief and that the AI uses it | Claude |
-| January review (date to be set) | **Does the AI add value?** The trades it took against the signals it vetoed from 28 Dec, both on the live stop floor and after charges; signals the risk gate blocked are kept apart. Taken trades are replayed the same way as the vetoed ones, so both sides are measured alike. About a month (100 or more taken trades) can show only a gap of roughly 0.2R or more. It replaces the plan to switch strategies by day type: the replay of 25 Dec found none that passes the bar | owner |
+| Sat 30 Jan: January review | **Does the AI add value?** The trades it took against the signals it vetoed from 28 Dec, both on the live stop floor and after charges; signals the risk gate blocked are kept apart. Taken trades are replayed the same way as the vetoed ones, so both sides are measured alike. About a month (100 or more taken trades) can show only a gap of roughly 0.2R or more. It replaces the plan to switch strategies by day type: the replay of 25 Dec found none that passes the bar | owner |
 | Monthly | Review: clean-up list, docs, Field Guide, code limits | owner |
 
 ## 3. Backlog (not started)
